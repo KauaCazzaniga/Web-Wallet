@@ -11,6 +11,16 @@ describe('CAT_ICONS', () => {
   it('CATS inclui "Assinaturas Online"', () => {
     expect(CATS).toContain('Assinaturas Online');
   });
+
+  // RW-1: "Investimentos" é categoria de primeira classe — precisa estar em CATS
+  // para aparecer no select de Nova Transação/Editar e habilitar o SeletorDestino.
+  it('inclui "Investimentos" com ícone 📈', () => {
+    expect(CAT_ICONS['Investimentos']).toBe('📈');
+  });
+
+  it('CATS inclui "Investimentos" (habilita roteamento de aporte na Nova Transação)', () => {
+    expect(CATS).toContain('Investimentos');
+  });
 });
 
 // ── resolveCatDisplay ─────────────────────────────────────────────────────────

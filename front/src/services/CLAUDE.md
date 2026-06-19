@@ -36,6 +36,22 @@ await api.put(`/wallet/${comp}/limites`, { limites });
 await api.delete(`/wallet/${comp}/transacao/${id}`);
 ```
 
+### `investments.js`
+
+Wrapper axios dos endpoints de investimentos/cofrinhos. Exporta `TIPOS_INVESTIMENTO`
+(`Object.freeze`) — espelha o enum `TIPOS_VALIDOS` do model `Investment.js`, fonte única
+no frontend.
+
+| Função | Endpoint |
+|--------|----------|
+| `aportarAtivo(id, valor, competencia?)` | `PATCH /investments/:id/aportar` |
+| `depositarCofrinho(id, valor, competencia?)` | `PATCH /investments/goals/:id/depositar` (competência opcional, 3º parâmetro) |
+| `obterConfigInvestimento()` | `GET /investments/config` → `{ rendaMensal, percentualSugestao, sugestaoMensal }` |
+| `salvarConfigInvestimento(payload)` | `PUT /investments/config` (body `{ rendaMensal?, percentualSugestao? }`) |
+
+`depositarCofrinho` só inclui `competencia` no body quando informada (compatível com
+chamadas antigas).
+
 ## Regras
 
 - **Não criar instâncias Axios avulsas** — importar sempre esta instância para

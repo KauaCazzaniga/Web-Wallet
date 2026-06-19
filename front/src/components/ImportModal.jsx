@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import styled from 'styled-components';
 import { FileText, X } from 'lucide-react';
 import TransacaoCategorizavel from './TransacaoCategorizavel';
+import SeletorDestinoInvestimento from './SeletorDestinoInvestimento';
 
 const Overlay = styled.div`
   position: fixed;
@@ -141,6 +142,25 @@ const Button = styled.button`
   }
 `;
 
+const Item = styled.div`
+  display: grid;
+  gap: 0.65rem;
+`;
+
+const DestinoBox = styled.div`
+  padding: 0.85rem 1rem;
+  border-radius: 0.95rem;
+  border: 1px solid var(--dash-border-strong);
+  background: var(--dash-surface-muted);
+
+  > p {
+    margin: 0 0 0.6rem;
+    color: var(--dash-muted);
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+`;
+
 const EmptyState = styled.div`
   padding: 2rem 1rem 2.6rem;
   text-align: center;
@@ -165,6 +185,8 @@ export default function ImportModal({
   onChangeCategory,
   onChangeType,
   onToggleInclude,
+  destinos = {},
+  onChangeDestino,
 }) {
   const transactions = useMemo(
     () => parsedData?.transacoes || [],
@@ -173,6 +195,14 @@ export default function ImportModal({
   const includedCount = useMemo(
     () => transactions.filter((transaction) => transaction.incluir).length,
     [transactions],
+  );
+  // Decisão #4 / RW-1: bloqueia confirmação enquanto alguma linha selecionada de
+  // Investimentos estiver sem destino atribuído.
+  const investimentoSemDestino = useMemo(
+    () => transactions.some(
+      (t) => t.incluir && t.categoria === 'Investimentos' && !destinos[t.idLocal],
+    ),
+    [transactions, destinos],
   );
 
   if (!open) return null;
@@ -219,22 +249,36 @@ export default function ImportModal({
               Nenhuma transação pronta para revisão.
             </EmptyState>
           ) : transactions.map((transaction) => (
-            <TransacaoCategorizavel
-              key={transaction.idLocal}
-              transaction={transaction}
-              categories={categories}
-              onChangeCategory={onChangeCategory}
-              onChangeType={onChangeType}
-              onToggleInclude={onToggleInclude}
-            />
+            <Item key={transaction.idLocal}>
+              <TransacaoCategorizavel
+                transaction={transaction}
+                categories={categories}
+                onChangeCategory={onChangeCategory}
+                onChangeType={onChangeType}
+                onToggleInclude={onToggleInclude}
+              />
+              {transaction.categoria === 'Investimentos' && (
+                <DestinoBox>
+                  <p>Destino do investimento</p>
+                  <SeletorDestinoInvestimento
+                    value={destinos[transaction.idLocal] || null}
+                    onChange={(destino) => onChangeDestino?.(transaction.idLocal, destino)}
+                  />
+                </DestinoBox>
+              )}
+            </Item>
           ))}
         </List>
 
         <Footer>
-          <CountText>{includedCount} transações serão importadas</CountText>
+          <CountText>
+            {investimentoSemDestino
+              ? 'Escolha um destino para cada linha de Investimentos'
+              : `${includedCount} transações serão importadas`}
+          </CountText>
           <Actions>
             <Button type="button" onClick={onClose} disabled={saving}>Cancelar</Button>
-            <Button type="button" $primary onClick={onConfirm} disabled={saving || includedCount === 0}>
+            <Button type="button" $primary onClick={onConfirm} disabled={saving || includedCount === 0 || investimentoSemDestino}>
               {saving ? 'Salvando...' : `Confirmar ${includedCount} transações`}
             </Button>
           </Actions>

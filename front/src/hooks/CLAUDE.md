@@ -50,6 +50,7 @@ sem sair da página.
 | `fetchMesSelecionado` | `Function` | `({ silent?, skipCache? })` — re-fetch manual |
 | `clearCache` | `Function` | Limpa todo o cache — usar antes de mutations externas |
 | `addTransaction` | `Function` | POST + invalida cache + re-fetch |
+| `editTransaction` | `Function` | `(id, changes)` — PATCH parcial + invalida cache + re-fetch |
 | `requestDelete` | `Function` | Abre modal de confirmação single |
 | `cancelDelete` | `Function` | Fecha modal |
 | `confirmDelete` | `Function` | DELETE otimista + invalida cache + re-fetch |

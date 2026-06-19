@@ -22,7 +22,9 @@ import {
 import {
   listarInvestimentos, criarInvestimento, atualizarInvestimento, removerInvestimento,
   listarCofrinhos, criarCofrinho, atualizarCofrinho, depositarCofrinho, removerCofrinho,
+  obterConfigInvestimento, salvarConfigInvestimento,
 } from '../services/investments';
+import MetaInvestimentoCard from '../components/dashboard/MetaInvestimentoCard';
 
 // ─────────────────────────────────────────────────────────────
 // CONSTANTES DE UI
@@ -714,6 +716,46 @@ const Toast = styled.div`
 `;
 
 // ─────────────────────────────────────────────────────────────
+// CONFIGURAÇÃO DE META DE INVESTIMENTO (renda + percentual)
+// ─────────────────────────────────────────────────────────────
+
+const ConfigGrid = styled.div`
+  display: grid; gap: 1.5rem; align-items: start;
+  grid-template-columns: 1fr;
+  @media (min-width: 760px) { grid-template-columns: 1fr 1fr; }
+`;
+const ConfigField = styled.div`
+  display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 1.1rem;
+  label {
+    font-size: 0.72rem; font-weight: 700; color: var(--dash-muted-strong);
+    text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  input[type="number"] {
+    padding: 0.7rem 0.875rem; border: 1px solid var(--dash-border); border-radius: 0.5rem;
+    font-size: 0.875rem; outline: none; background: var(--dash-input-bg); transition: all 0.15s;
+    color: var(--dash-heading); -webkit-text-fill-color: var(--dash-heading); appearance: none;
+    font-family: inherit;
+    &:focus { border-color: var(--dash-primary); background: var(--dash-surface); box-shadow: 0 0 0 3px rgba(96,165,250,0.14); }
+  }
+`;
+const SliderRow = styled.div`
+  display: flex; align-items: center; gap: 0.875rem;
+  input[type="range"] {
+    flex: 1; accent-color: var(--dash-primary); cursor: pointer;
+  }
+`;
+const SliderValue = styled.strong`
+  font-size: 0.95rem; font-weight: 700; color: var(--dash-primary); min-width: 3rem; text-align: right;
+`;
+const SugestaoBox = styled.div`
+  margin-top: 0.25rem; padding: 0.85rem 1.1rem; border-radius: 0.65rem;
+  background: var(--dash-primary-soft); border: 1px solid var(--dash-border-strong);
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  span   { font-size: 0.78rem; color: var(--dash-muted-strong); font-weight: 600; }
+  strong { font-size: 1.15rem; font-weight: 700; color: var(--dash-primary); }
+`;
+
+// ─────────────────────────────────────────────────────────────
 // COMPONENTE PRINCIPAL
 // ─────────────────────────────────────────────────────────────
 
@@ -758,6 +800,12 @@ export default function Investimentos() {
   const [depValor, setDepValor]   = useState('');
   const [depMode, setDepMode]     = useState('depositar'); // 'depositar' | 'sacar'
 
+  // ── Config: meta de investimento (renda + percentual) ─────
+  // rendaMensal em R$; percentualSugestao em 0..1 (0.10 = 10%). UI usa percentual inteiro.
+  const [rendaInput, setRendaInput]   = useState('');
+  const [percentInt, setPercentInt]   = useState(10); // percentual inteiro exibido no slider
+  const [savingCfg, setSavingCfg]     = useState(false);
+
   // ── Helpers ──────────────────────────────────────────────
   const notify = useCallback((message, type = 'success') => {
     setToast({ show: true, message, type });
@@ -768,12 +816,17 @@ export default function Investimentos() {
   const carregarDados = useCallback(async () => {
     setLoading(true);
     try {
-      const [resInv, resCof] = await Promise.all([
+      const [resInv, resCof, resCfg] = await Promise.all([
         listarInvestimentos(),
         listarCofrinhos(),
+        obterConfigInvestimento(),
       ]);
       setInvestimentos(resInv.investimentos || []);
       setCofrinhos(resCof.cofrinhos || []);
+      if (resCfg) {
+        setRendaInput(resCfg.rendaMensal > 0 ? String(resCfg.rendaMensal) : '');
+        setPercentInt(Math.round((resCfg.percentualSugestao ?? 0.10) * 100));
+      }
     } catch (err) {
       notify('Erro ao carregar dados. Tente recarregar a página.', 'error');
     } finally {
@@ -797,6 +850,40 @@ export default function Investimentos() {
 
   // Dados do gráfico de evolução derivados dos investimentos reais
   const evolucao = derivarEvolucao(investimentos);
+
+  // ── Meta de investimento — sugestão calculada em tempo real ─
+  // sugestaoMensal = rendaMensal × percentual (RM-1), arredondada a 2 casas.
+  const rendaMensal    = Math.max(0, Number(rendaInput) || 0);
+  const percentual     = Math.min(100, Math.max(0, percentInt)) / 100;
+  const sugestaoMensal = Math.round(rendaMensal * percentual * 100) / 100;
+
+  // Aporte do mês corrente também serve de progresso da meta (aportes brutos do mês).
+  const aportadoNoMes = aporteMes;
+
+  async function salvarConfig() {
+    const renda = Math.max(0, Number(rendaInput) || 0);
+    if (percentInt <= 0 || percentInt > 100) {
+      notify('O percentual deve estar entre 1% e 100%.', 'error');
+      return;
+    }
+    setSavingCfg(true);
+    try {
+      const cfg = await salvarConfigInvestimento({
+        rendaMensal: renda,
+        percentualSugestao: percentInt / 100,
+      });
+      if (cfg) {
+        setRendaInput(cfg.rendaMensal > 0 ? String(cfg.rendaMensal) : '');
+        setPercentInt(Math.round((cfg.percentualSugestao ?? 0.10) * 100));
+      }
+      notify('Meta de investimento salva!');
+    } catch (err) {
+      const msg = err?.response?.data?.erro || 'Erro ao salvar configuração.';
+      notify(msg, 'error');
+    } finally {
+      setSavingCfg(false);
+    }
+  }
 
   // ── CRUD Investimentos ────────────────────────────────────
   function openInvModal(inv = null) {
@@ -1029,6 +1116,61 @@ export default function Investimentos() {
                 <KpiSub>{cofrinhos.length} cofrinho{cofrinhos.length !== 1 ? 's' : ''} ativos</KpiSub>
               </KpiCard>
             </KpiGrid>
+
+            {/* ── Meta de Investimento (config renda/percentual) ── */}
+            <ConfigGrid>
+              <Panel>
+                <PanelHeader>
+                  <PanelTitle>
+                    <h2>Meta de Investimento</h2>
+                    <p>Defina sua renda e quanto deseja investir por mês</p>
+                  </PanelTitle>
+                </PanelHeader>
+
+                <ConfigField>
+                  <label htmlFor="meta-renda">Renda mensal (R$)</label>
+                  <input
+                    id="meta-renda"
+                    type="number" min="0" step="0.01" placeholder="0,00"
+                    value={rendaInput}
+                    onChange={e => setRendaInput(e.target.value)}
+                  />
+                </ConfigField>
+
+                <ConfigField>
+                  <label htmlFor="meta-percentual">Percentual de sugestão</label>
+                  <SliderRow>
+                    <input
+                      id="meta-percentual"
+                      type="range" min="1" max="100" step="1"
+                      value={percentInt}
+                      onChange={e => setPercentInt(Number(e.target.value))}
+                    />
+                    <SliderValue>{percentInt}%</SliderValue>
+                  </SliderRow>
+                </ConfigField>
+
+                <SugestaoBox>
+                  <span>Sugestão de aporte mensal</span>
+                  <strong>{fmt(sugestaoMensal)}</strong>
+                </SugestaoBox>
+
+                <ModalFoot style={{ marginTop: '1.25rem' }}>
+                  <button className="save" disabled={savingCfg} onClick={salvarConfig}>
+                    {savingCfg ? 'Salvando…' : 'Salvar meta'}
+                  </button>
+                </ModalFoot>
+              </Panel>
+
+              <MetaInvestimentoCard
+                aportadoNoMes={aportadoNoMes}
+                sugestaoMensal={sugestaoMensal}
+                onConfigurarRenda={() => {
+                  const el = document.getElementById('meta-renda');
+                  if (el) el.focus();
+                }}
+              />
+            </ConfigGrid>
 
             {/* ── Carteira ── */}
             <Panel>

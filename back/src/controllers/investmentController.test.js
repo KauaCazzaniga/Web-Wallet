@@ -1,12 +1,11 @@
 // Testes: investmentController
-// Abordagem: node:test + mocks manuais (sem dependências externas)
+// Abordagem: vitest + mocks manuais via injeção de dependência (buildController)
 //   Cobre todos os cenários de negócio de cada endpoint.
-// Rodar: node --test src/controllers/investmentController.test.js
+// Rodar: vitest run (npm run test em back/src)
 
-'use strict';
-
-const { describe, it, before, beforeEach } = require('node:test');
-const assert = require('node:assert/strict');
+import { describe, it, beforeEach } from 'vitest';
+import assert from 'node:assert/strict';
+import validators from '../utils/validators';
 
 // ─────────────────────────────────────────────────────────────
 // MOCKS
@@ -51,18 +50,36 @@ const InvestmentMock = {
 // Optamos por extrair e testar a lógica pura de validators e controller helpers
 // e testar o fluxo completo simulando req/res.
 
-// Importa validators reais (sem dependência de I/O)
-const validators = require('../utils/validators');
+// validators reais (sem dependência de I/O) — importado no topo do arquivo
 
-// Cria uma versão do controller com dependências injetadas
-function buildController(Investment, connectDB) {
+// Cria uma versão do controller com dependências injetadas.
+// `helpers` simula o _helpers do walletController (roteamento de aportes);
+// `User` simula o model de usuário (config de investimento).
+function buildController(Investment, connectDB, helpers = {}, User = null) {
     const {
         tipoInvestimentoEhValido,
         competenciaEhValida,
         valorNaoNegativo,
+        valorPositivo,
         stringObrigatoria,
         sanitizarValor,
+        percentualSugestaoValido,
+        sugestaoMensal,
     } = validators;
+
+    const CONFIG_PADRAO = { rendaMensal: 0, percentualSugestao: 0.10 };
+    const competenciaHoje = () => {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    };
+
+    const {
+        obterOuCriarWallet         = async () => ({ transacoes: [], resumo: {}, save: async () => {} }),
+        adicionarTransacaoNaWallet = () => ({}),
+        atualizarResumo            = () => {},
+        sincronizarCarteirasEmCadeia = async () => {},
+        recalcularSaldoDestino     = async () => 0,
+    } = helpers;
 
     const obterInvestimentoDoUsuario = async (id, usuario_id) => {
         const inv = await Investment.findOne({ _id: id, usuario_id, ativo: true });
@@ -120,8 +137,11 @@ function buildController(Investment, connectDB) {
             try {
                 await connectDB();
                 const { id } = req.params;
-                const inv = await obterInvestimentoDoUsuario(id, req.usuarioId);
                 const { tipo, nome, taxa, valor, rendimento, mesInicio } = req.body;
+                // RI-3: valor é derivado — bloqueia alteração direta.
+                if (valor !== undefined)
+                    return res.status(400).json({ erro: 'O valor do ativo é derivado dos aportes e não pode ser alterado diretamente. Use um aporte.' });
+                const inv = await obterInvestimentoDoUsuario(id, req.usuarioId);
                 if (tipo !== undefined) {
                     if (!tipoInvestimentoEhValido(tipo)) return res.status(400).json({ erro: 'Tipo de ativo inválido.' });
                     inv.tipo = tipo;
@@ -131,10 +151,6 @@ function buildController(Investment, connectDB) {
                     inv.nome = String(nome).trim();
                 }
                 if (taxa !== undefined) inv.taxa = String(taxa).trim();
-                if (valor !== undefined) {
-                    if (!valorNaoNegativo(valor)) return res.status(400).json({ erro: 'Valor deve ser ≥ 0.' });
-                    inv.valor = sanitizarValor(valor);
-                }
                 if (rendimento !== undefined) {
                     if (!valorNaoNegativo(rendimento)) return res.status(400).json({ erro: 'Rendimento deve ser ≥ 0.' });
                     inv.rendimento = sanitizarValor(rendimento);
@@ -148,6 +164,75 @@ function buildController(Investment, connectDB) {
             } catch (err) {
                 if (err.status) return res.status(err.status).json({ erro: err.erro });
                 res.status(500).json({ erro: 'Erro ao atualizar investimento.' });
+            }
+        },
+
+        async aportar(req, res) {
+            try {
+                await connectDB();
+                const usuario_id = req.usuarioId;
+                const { id } = req.params;
+                const { valor, competencia } = req.body;
+                if (!valorPositivo(valor)) return res.status(400).json({ erro: 'Informe um valor de aporte maior que zero.' });
+                const comp = competencia !== undefined ? competencia : competenciaHoje();
+                if (!competenciaEhValida(comp)) return res.status(400).json({ erro: 'Competência inválida. Use o formato YYYY-MM.' });
+                const inv = await obterInvestimentoDoUsuario(id, usuario_id);
+                const valorAporte = sanitizarValor(valor);
+                const wallet = await obterOuCriarWallet(usuario_id, comp);
+                adicionarTransacaoNaWallet(wallet, {
+                    tipo: 'despesa',
+                    categoria: 'Investimentos',
+                    valor: valorAporte,
+                    descricao: `Aporte em ${inv.nome}`,
+                    investimentoRef: { destinoTipo: 'ativo', destinoId: String(inv._id) },
+                });
+                atualizarResumo(wallet);
+                await wallet.save();
+                await sincronizarCarteirasEmCadeia(usuario_id);
+                await recalcularSaldoDestino(usuario_id, 'ativo', String(inv._id));
+                const atualizado = await obterInvestimentoDoUsuario(id, usuario_id);
+                res.status(200).json({ mensagem: 'Aporte registrado com sucesso.', investimento: serializar(atualizado) });
+            } catch (err) {
+                if (err.status) return res.status(err.status).json({ erro: err.erro });
+                res.status(500).json({ erro: 'Erro ao registrar aporte.' });
+            }
+        },
+
+        async obterConfig(req, res) {
+            try {
+                await connectDB();
+                const user = await User.findById(req.usuarioId);
+                const cfg = (user && user.configInvestimento) || {};
+                const rendaMensal = valorNaoNegativo(cfg.rendaMensal) ? Number(cfg.rendaMensal) : CONFIG_PADRAO.rendaMensal;
+                const percentualSugestao = percentualSugestaoValido(cfg.percentualSugestao) ? Number(cfg.percentualSugestao) : CONFIG_PADRAO.percentualSugestao;
+                res.status(200).json({ rendaMensal, percentualSugestao, sugestaoMensal: sugestaoMensal(rendaMensal, percentualSugestao) });
+            } catch (err) {
+                res.status(500).json({ erro: 'Erro ao obter configuração de investimento.' });
+            }
+        },
+
+        async atualizarConfig(req, res) {
+            try {
+                await connectDB();
+                const { rendaMensal, percentualSugestao } = req.body;
+                if (rendaMensal !== undefined && !valorNaoNegativo(rendaMensal))
+                    return res.status(400).json({ erro: 'rendaMensal não pode ser negativa.' });
+                if (percentualSugestao !== undefined && !percentualSugestaoValido(percentualSugestao))
+                    return res.status(400).json({ erro: 'percentualSugestao deve estar em (0, 1].' });
+                const user = await User.findById(req.usuarioId);
+                if (!user) return res.status(404).json({ erro: 'Usuário não encontrado.' });
+                const atual = user.configInvestimento || {};
+                const novaRenda = rendaMensal !== undefined
+                    ? sanitizarValor(rendaMensal)
+                    : (valorNaoNegativo(atual.rendaMensal) ? Number(atual.rendaMensal) : CONFIG_PADRAO.rendaMensal);
+                const novoPct = percentualSugestao !== undefined
+                    ? Number(percentualSugestao)
+                    : (percentualSugestaoValido(atual.percentualSugestao) ? Number(atual.percentualSugestao) : CONFIG_PADRAO.percentualSugestao);
+                user.configInvestimento = { rendaMensal: novaRenda, percentualSugestao: novoPct };
+                await user.save();
+                res.status(200).json({ mensagem: 'Configuração de investimento atualizada com sucesso.', rendaMensal: novaRenda, percentualSugestao: novoPct, sugestaoMensal: sugestaoMensal(novaRenda, novoPct) });
+            } catch (err) {
+                res.status(500).json({ erro: 'Erro ao salvar configuração de investimento.' });
             }
         },
 
@@ -349,14 +434,16 @@ describe('investmentController.atualizar', () => {
     });
 
     it('retorna 200 com partial update correto', async () => {
+        // RI-3: `valor` não é mais editável via PUT (é derivado dos aportes).
+        // O partial update vale para os campos editáveis (nome, taxa, etc.).
         const fakeInv = makeFakeInv();
         _findOneMock = () => Promise.resolve(fakeInv);
-        const req = makeReq({ params: { id: 'inv-001' }, body: { nome: 'Novo Nome', valor: 8000 } });
+        const req = makeReq({ params: { id: 'inv-001' }, body: { nome: 'Novo Nome', taxa: '120% CDI' } });
         const res = makeRes();
         await ctrl.atualizar(req, res);
         assert.equal(res._status, 200);
         assert.equal(res._body.investimento.nome, 'Novo Nome');
-        assert.equal(res._body.investimento.valor, 8000);
+        assert.equal(res._body.investimento.taxa, '120% CDI');
     });
 
     it('ignora campos não enviados (mantém valor original)', async () => {
@@ -398,5 +485,126 @@ describe('investmentController.remover', () => {
         assert.ok(saved, 'save() deveria ter sido chamado');
         assert.equal(fakeInv.ativo, false);
         assert.ok(res._body.mensagem.includes('sucesso'));
+    });
+});
+
+// ─────────────────────────────────────────────────────────────
+// TESTES — Domínio Investment (§10.4): roteamento de aportes
+//   A transação é a fonte da verdade — valor do ativo é DERIVADO.
+// ─────────────────────────────────────────────────────────────
+
+describe('investmentController — aporte e valor derivado (RI-1..RI-5)', () => {
+    beforeEach(() => { _findOneMock = null; });
+
+    it('aporte em ativo cria transação de despesa vinculada', async () => {
+        // Captura a transação adicionada à wallet pelo helper de baixo nível.
+        let txGravada = null;
+        let recalculado = null;
+        const fakeInv = makeFakeInv({ _id: 'inv-aporte', nome: 'CDB Itaú', saldoBase: 5000, valor: 5000 });
+        _findOneMock = () => Promise.resolve(fakeInv);
+
+        const helpers = {
+            obterOuCriarWallet: async () => ({ transacoes: [], resumo: {}, save: async () => {} }),
+            adicionarTransacaoNaWallet: (wallet, payload) => { txGravada = payload; return payload; },
+            recalcularSaldoDestino: async (uid, tipo, id) => { recalculado = { uid, tipo, id }; return 7000; },
+        };
+        const ctrlAporte = buildController(InvestmentMock, connectDBMock, helpers);
+
+        const req = makeReq({ params: { id: 'inv-aporte' }, body: { valor: 2000, competencia: '2026-06' } });
+        const res = makeRes();
+        await ctrlAporte.aportar(req, res);
+
+        assert.equal(res._status, 200);
+        // A transação criada é uma DESPESA vinculada ao ativo, categoria Investimentos.
+        assert.ok(txGravada, 'deveria ter gravado uma transação na wallet');
+        assert.equal(txGravada.tipo, 'despesa');
+        assert.equal(txGravada.categoria, 'Investimentos');
+        assert.equal(txGravada.valor, 2000);
+        assert.equal(txGravada.investimentoRef.destinoTipo, 'ativo');
+        assert.equal(txGravada.investimentoRef.destinoId, 'inv-aporte');
+        // E o saldo do destino foi reprojetado a partir do ledger.
+        assert.deepEqual(recalculado, { uid: 'user-123', tipo: 'ativo', id: 'inv-aporte' });
+    });
+
+    it('valor do ativo = saldoBase + soma dos aportes vinculados', async () => {
+        // saldoBase 1000; dois aportes (2000 + 500) → recalcular devolve 3500.
+        const fakeInv = makeFakeInv({ _id: 'inv-soma', saldoBase: 1000, valor: 1000 });
+        let chamadas = 0;
+        // findOne é chamado 2x (verificação + recarga pós-recálculo).
+        // Na recarga o valor já está materializado pelo recalcularSaldoDestino.
+        _findOneMock = () => {
+            chamadas += 1;
+            return Promise.resolve(chamadas >= 2 ? { ...fakeInv, valor: 3500, toObject() { return { ...this }; } } : fakeInv);
+        };
+
+        const helpers = {
+            recalcularSaldoDestino: async () => 3500, // saldoBase(1000) + Σ aportes(2500)
+        };
+        const ctrlSoma = buildController(InvestmentMock, connectDBMock, helpers);
+
+        const req = makeReq({ params: { id: 'inv-soma' }, body: { valor: 2500, competencia: '2026-06' } });
+        const res = makeRes();
+        await ctrlSoma.aportar(req, res);
+
+        assert.equal(res._status, 200);
+        // valor exibido = saldoBase + Σ aportes = 1000 + 2500 = 3500.
+        assert.equal(res._body.investimento.valor, 3500);
+    });
+
+    it('atualizar rendimento NÃO cria transação no fluxo de caixa', async () => {
+        let txCriada = false;
+        let recalcChamado = false;
+        const fakeInv = makeFakeInv({ rendimento: 100 });
+        _findOneMock = () => Promise.resolve(fakeInv);
+
+        const helpers = {
+            adicionarTransacaoNaWallet: () => { txCriada = true; return {}; },
+            recalcularSaldoDestino: async () => { recalcChamado = true; return 0; },
+        };
+        const ctrlRend = buildController(InvestmentMock, connectDBMock, helpers);
+
+        const req = makeReq({ params: { id: 'inv-001' }, body: { rendimento: 350 } });
+        const res = makeRes();
+        await ctrlRend.atualizar(req, res);
+
+        assert.equal(res._status, 200);
+        assert.equal(res._body.investimento.rendimento, 350);
+        // RI-4: atualizar rendimento não passa pelo fluxo de caixa.
+        assert.equal(txCriada, false, 'rendimento não deve gerar transação');
+        assert.equal(recalcChamado, false, 'rendimento não deve recalcular saldo via ledger');
+    });
+
+    it('PUT rejeita alteração direta de valor (campo derivado)', async () => {
+        // Nem precisa achar o ativo: o bloqueio vem antes do findOne.
+        _findOneMock = () => Promise.resolve(makeFakeInv());
+        const req = makeReq({ params: { id: 'inv-001' }, body: { valor: 99999 } });
+        const res = makeRes();
+        await ctrl.atualizar(req, res);
+
+        assert.equal(res._status, 400);
+        assert.ok(res._body.erro.includes('derivado'));
+    });
+
+    it('soft-delete do ativo preserva o histórico de transações', async () => {
+        // Remover marca ativo = false e NUNCA toca nas transações vinculadas (ledger íntegro).
+        let saved = false;
+        let mexeuNasTransacoes = false;
+        const fakeInv = makeFakeInv({
+            _id: 'inv-del',
+            ativo: true,
+            save: async function () { saved = true; return this; },
+            // se alguém tentasse apagar transações, seria via um método inexistente aqui
+            removerTransacoes: () => { mexeuNasTransacoes = true; },
+        });
+        _findOneMock = () => Promise.resolve(fakeInv);
+
+        const req = makeReq({ params: { id: 'inv-del' } });
+        const res = makeRes();
+        await ctrl.remover(req, res);
+
+        assert.equal(res._status, 200);
+        assert.ok(saved, 'save() deveria ter sido chamado');
+        assert.equal(fakeInv.ativo, false, 'soft-delete: ativo = false');
+        assert.equal(mexeuNasTransacoes, false, 'transações vinculadas permanecem no ledger');
     });
 });

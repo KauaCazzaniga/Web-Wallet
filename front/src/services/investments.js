@@ -6,6 +6,20 @@
 import api from './api';
 
 // ─────────────────────────────────────────────────────────────
+// CONSTANTES
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Tipos genéricos de ativo válidos — espelha o enum `TIPOS_VALIDOS` do
+ * model `back/src/models/Investment.js`. Fonte única no frontend para
+ * o seletor de destino de investimento.
+ * @type {readonly string[]}
+ */
+export const TIPOS_INVESTIMENTO = Object.freeze([
+  'CDB', 'LCI', 'LCA', 'Tesouro', 'Poupança', 'Ações', 'FII', 'Cripto', 'Outro',
+]);
+
+// ─────────────────────────────────────────────────────────────
 // NORMALIZAÇÃO
 // ─────────────────────────────────────────────────────────────
 
@@ -117,12 +131,18 @@ export const atualizarCofrinho = async (id, payload) => {
 /**
  * Deposita ou retira valor de um cofrinho.
  * Valor positivo = depósito. Valor negativo = retirada.
+ * Cria uma transação vinculada no fluxo de caixa na competência informada
+ * (despesa para depósito, receita para saque). Se `competencia` for omitida,
+ * o backend usa a competência atual — mantém compatibilidade com chamadas antigas.
  * @param {string} id
  * @param {number} valor
+ * @param {string} [competencia] - competência alvo no formato 'YYYY-MM' (opcional)
  * @returns {Promise<object>} cofrinho atualizado (normalizado)
  */
-export const depositarCofrinho = async (id, valor) => {
-  const { data } = await api.patch(`/investments/goals/${id}/depositar`, { valor });
+export const depositarCofrinho = async (id, valor, competencia) => {
+  const body = { valor };
+  if (competencia) body.competencia = competencia;
+  const { data } = await api.patch(`/investments/goals/${id}/depositar`, body);
   return normalizarCofrinho(data.cofrinho);
 };
 
@@ -133,4 +153,46 @@ export const depositarCofrinho = async (id, valor) => {
  */
 export const removerCofrinho = async (id) => {
   await api.delete(`/investments/goals/${id}`);
+};
+
+// ─────────────────────────────────────────────────────────────
+// APORTE EM ATIVO
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Registra um aporte em um ativo da carteira. Cria uma transação `despesa`
+ * vinculada no fluxo de caixa e recalcula o saldo derivado do ativo.
+ * @param {string} id - id do investimento (ativo)
+ * @param {number} valor - valor aportado (> 0)
+ * @param {string} [competencia] - competência alvo 'YYYY-MM' (default: atual no backend)
+ * @returns {Promise<object>} investimento atualizado
+ */
+export const aportarAtivo = async (id, valor, competencia) => {
+  const body = { valor };
+  if (competencia) body.competencia = competencia;
+  const { data } = await api.patch(`/investments/${id}/aportar`, body);
+  return data.investimento;
+};
+
+// ─────────────────────────────────────────────────────────────
+// CONFIGURAÇÃO DE INVESTIMENTO (META MENSAL)
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Obtém a configuração de meta de investimento do usuário.
+ * @returns {Promise<{ rendaMensal: number, percentualSugestao: number, sugestaoMensal: number }>}
+ */
+export const obterConfigInvestimento = async () => {
+  const { data } = await api.get('/investments/config');
+  return data;
+};
+
+/**
+ * Salva a configuração de meta de investimento do usuário.
+ * @param {{ rendaMensal?: number, percentualSugestao?: number }} payload
+ * @returns {Promise<{ rendaMensal: number, percentualSugestao: number, sugestaoMensal: number }>}
+ */
+export const salvarConfigInvestimento = async (payload) => {
+  const { data } = await api.put('/investments/config', payload);
+  return data;
 };

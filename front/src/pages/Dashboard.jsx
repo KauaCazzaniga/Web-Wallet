@@ -4,7 +4,8 @@ import { useTransactions } from '../hooks/useTransactions';
 import styled, { css, keyframes } from "styled-components";
 import { useNavigate, useLocation } from "react-router-dom";
 import api from '../services/api';
-import { listarInvestimentos, listarCofrinhos } from '../services/investments';
+import { listarInvestimentos, listarCofrinhos, obterConfigInvestimento } from '../services/investments';
+import SeletorDestinoInvestimento from '../components/SeletorDestinoInvestimento';
 import { AuthContext } from '../contexts/AuthContext';
 import { ThemeContext } from '../contexts/ThemeContext';
 import { useFinance } from '../context/FinanceContext';
@@ -25,6 +26,7 @@ import AIAdvisor from '../components/AIAdvisor';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
 import InvestmentPanel from '../components/dashboard/InvestmentPanel';
 import GoalCards from '../components/dashboard/GoalCards';
+import MetaInvestimentoCard from '../components/dashboard/MetaInvestimentoCard';
 import TransactionList from '../components/dashboard/TransactionList';
 import SubscriptionPanel from '../components/SubscriptionPanel';
 
@@ -33,7 +35,7 @@ import { ModalOverlay, ModalContent, ModalHeader, FormGroup, ModalFooter } from 
 import {
   EMPTY_IMPORT_STATE,
   CAT_ICONS, CATS, fmt, fmtCurrency, competenciaHoje, formatarCompetencia,
-  getTransactionRawDate, getTransactionCompetencia,
+  getTransactionRawDate, getTransactionCompetencia, resolveCatDisplay,
 } from '../components/dashboard/dashboardUtils';
 
 // ── Animações ────────────────────────────────────────────────────────────────
@@ -443,9 +445,18 @@ function DashboardContent() {
 
   // Formulários
   const [txForm, setTxForm] = useState({ tipo: 'despesa', valor: '', descricao: '', categoria: 'Alimentação' });
+  // Destino de investimento da Nova Transação (quando categoria === 'Investimentos')
+  const [txDestino, setTxDestino] = useState(null);
+  // Edição de transação — editTx guarda a transação sendo editada (null = modal fechado)
+  const [editTx, setEditTx] = useState(null);
+  const [editForm, setEditForm] = useState({ categoria: 'Alimentação', valor: '', data: '' });
   const [investmentModal, setInvestmentModal] = useState(false);
   const [savingInvestment, setSavingInvestment] = useState(false);
   const [investmentForm, setInvestmentForm] = useState({ mes: competenciaHoje(), valor: '', descricao: '' });
+  // Destino de investimento do modal Registrar Aporte (unificação — decisão #5)
+  const [investDestino, setInvestDestino] = useState(null);
+  // Destinos de investimento por linha do import (idLocal → { investimentoRef | novoDestino })
+  const [importDestinos, setImportDestinos] = useState({});
 
   // Toast — via hook reutilizável
   const { toast, notify } = useToast();
@@ -489,6 +500,8 @@ function DashboardContent() {
   const [portfolioTotal, setPortfolioTotal] = useState(0);
   // Total acumulado nos cofrinhos
   const [cofrinhoTotal, setCofrinhoTotal] = useState(0);
+  // Sugestão mensal de investimento (renda × percentual — config do usuário)
+  const [sugestaoMensal, setSugestaoMensal] = useState(0);
 
   // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -556,6 +569,7 @@ function DashboardContent() {
     fetchMesSelecionado,
     clearCache,
     addTransaction,
+    editTransaction,
     requestDelete,
     cancelDelete,
     confirmDelete,
@@ -568,6 +582,7 @@ function DashboardContent() {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key !== 'Escape') return;
+      if (editTx)               { setEditTx(null); return; }
       if (txModal)              { setTxModal(false); return; }
       if (investmentModal)      { setInvestmentModal(false); setInvestmentForm({ mes: competenciaHoje(), valor: '', descricao: '' }); return; }
       if (addMesModal)          { setAddMesModal(false); return; }
@@ -576,7 +591,7 @@ function DashboardContent() {
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [txModal, investmentModal, addMesModal, delConfirm.open, importModal, cancelDelete]);
+  }, [editTx, txModal, investmentModal, addMesModal, delConfirm.open, importModal, cancelDelete]);
 
   const handleAddMes = () => {
     const comp = `${addMesForm.ano}-${String(addMesForm.mes).padStart(2, '0')}`;
@@ -602,28 +617,45 @@ function DashboardContent() {
   }, [transactions, mesSelecionado]);
 
   // ── Portfólio + cofrinhos (/investments — aba Investimentos) ─────────────
-  // Atualiza ao montar e ao voltar para a aba (visibilitychange), pois o usuário
-  // pode ter adicionado investimentos/cofrinhos na página Investimentos e voltado.
+  // Os saldos de ativos/cofrinhos ("goals") são derivados do ledger no backend
+  // (recalcularSaldoDestino). Por isso, além de montar/voltar à aba, é preciso
+  // re-buscar após cada aporte feito aqui no Dashboard — senão o painel exibe o
+  // saldo do destino desatualizado (integração Investimentos ↔ goals).
+  const refetchPatrimonio = useCallback(() => {
+    listarInvestimentos()
+      .then(res => {
+        const total = (res.investimentos || [])
+          .reduce((sum, inv) => sum + Number(inv.valor || 0) + Number(inv.rendimento || 0), 0);
+        setPortfolioTotal(total);
+      })
+      .catch(() => {});
+    listarCofrinhos()
+      .then(res => {
+        const total = (res.cofrinhos || [])
+          .reduce((sum, c) => sum + Number(c.atual || 0), 0);
+        setCofrinhoTotal(total);
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
-    const fetchExtras = () => {
-      listarInvestimentos()
-        .then(res => {
-          const total = (res.investimentos || [])
-            .reduce((sum, inv) => sum + Number(inv.valor || 0) + Number(inv.rendimento || 0), 0);
-          setPortfolioTotal(total);
-        })
-        .catch(() => {});
-      listarCofrinhos()
-        .then(res => {
-          const total = (res.cofrinhos || [])
-            .reduce((sum, c) => sum + Number(c.atual || 0), 0);
-          setCofrinhoTotal(total);
-        })
+    refetchPatrimonio();
+    document.addEventListener('visibilitychange', refetchPatrimonio);
+    return () => document.removeEventListener('visibilitychange', refetchPatrimonio);
+  }, [refetchPatrimonio]);
+
+  // ── Config da meta de investimento mensal (renda × percentual) ────────────
+  // Recarrega ao montar e ao voltar para a aba, pois a renda pode ter sido
+  // configurada na página Investimentos.
+  useEffect(() => {
+    const fetchConfig = () => {
+      obterConfigInvestimento()
+        .then(cfg => setSugestaoMensal(Number(cfg?.sugestaoMensal || 0)))
         .catch(() => {});
     };
-    fetchExtras();
-    document.addEventListener('visibilitychange', fetchExtras);
-    return () => document.removeEventListener('visibilitychange', fetchExtras);
+    fetchConfig();
+    document.addEventListener('visibilitychange', fetchConfig);
+    return () => document.removeEventListener('visibilitychange', fetchConfig);
   }, []);
 
   // ── Migração de importações legadas ──────────────────────────────────────
@@ -700,7 +732,7 @@ function DashboardContent() {
   ]);
 
   // ── Import de extrato PDF ─────────────────────────────────────────────────
-  const closeImportModal = () => { setImportModal(false); setImportData(EMPTY_IMPORT_STATE); };
+  const closeImportModal = () => { setImportModal(false); setImportData(EMPTY_IMPORT_STATE); setImportDestinos({}); };
 
   const handleImportFile = async (file) => {
     setImportingExtract(true);
@@ -748,15 +780,27 @@ function DashboardContent() {
   const handleToggleImportedSelection = (idLocal) => {
     setImportData(cur => ({ ...cur, transacoes: cur.transacoes.map(tx => tx.idLocal === idLocal ? { ...tx, incluir: !tx.incluir } : tx) }));
   };
+  const handleImportDestinoChange = (idLocal, destino) => {
+    setImportDestinos(cur => ({ ...cur, [idLocal]: destino }));
+  };
   const handleConfirmImport = async () => {
     const selecionadas = importData.transacoes.filter(tx => tx.incluir);
     if (!selecionadas.length) { notify('Selecione ao menos uma transação para importar', 'error'); return; }
+    // Decisão #4 / RW-1: toda linha 'Investimentos' exige destino antes de confirmar.
+    const semDestino = selecionadas.some(
+      tx => tx.categoria === 'Investimentos' && !importDestinos[tx.idLocal],
+    );
+    if (semDestino) {
+      notify('Escolha um destino para cada linha de Investimentos', 'error');
+      return;
+    }
     setImportingSave(true);
     try {
       const payload = selecionadas.map(tx => ({
         tipo: tx.tipo, categoria: tx.categoria, valor: Number(tx.valor), descricao: tx.descricao,
         tags: Array.isArray(tx.tags) ? tx.tags : [],
         competencia: tx.data?.slice(0, 7) || mesSelecionado || competenciaHoje(), data_hora: tx.data,
+        ...(tx.categoria === 'Investimentos' ? (importDestinos[tx.idLocal] || {}) : {}),
       }));
       const { data } = await api.post('/wallet/transacoes/importar', { transacoes: payload });
       const adicionadas = await importTransactionsBatch(data?.transacoes || []);
@@ -765,6 +809,8 @@ function DashboardContent() {
       clearCache();
       await fetchMesSelecionado({ silent: true, skipCache: true });
       fetchMesesDisponiveis();
+      // Linhas de Investimentos no import alteram saldos de cofrinhos/ativos.
+      if (selecionadas.some(tx => tx.categoria === 'Investimentos')) refetchPatrimonio();
       notify(`${adicionadas.length} transações importadas com sucesso`);
     } catch (err) {
       notify(err?.message || 'Não foi possível salvar as transações importadas', 'error');
@@ -779,19 +825,57 @@ function DashboardContent() {
     if (!desc) return notify('Informe uma descrição', 'error');
     if (!txForm.valor) return notify('Informe o valor', 'error');
     if (Number(txForm.valor) <= 0) return notify('O valor deve ser maior que zero', 'error');
-    const ok = await addTransaction({ ...txForm, descricao: desc });
+    // RW-1 / decisão #5: categoria 'Investimentos' exige destino.
+    if (txForm.categoria === 'Investimentos' && !txDestino) {
+      return notify('Escolha um destino para o investimento', 'error');
+    }
+    const extra = txForm.categoria === 'Investimentos' ? (txDestino || {}) : {};
+    const ok = await addTransaction({ ...txForm, descricao: desc, ...extra });
     if (ok) {
+      // Aporte atualiza o saldo do destino (cofrinho/ativo) no backend — re-busca
+      // os totais do painel de patrimônio para refletir o novo saldo do "goal".
+      if (txForm.categoria === 'Investimentos') refetchPatrimonio();
       setTxModal(false);
       setTxForm({ tipo: 'despesa', valor: '', descricao: '', categoria: 'Alimentação' });
+      setTxDestino(null);
     }
   };
 
+  // ── Editar transação ──────────────────────────────────────────────────────
+  // Abre o modal pré-preenchido. A data vem como "YYYY-MM-DD" para o input type="date".
+  const openEditTransaction = useCallback((tx) => {
+    setEditForm({
+      categoria: tx.categoria || 'Outros',
+      valor: String(tx.valor ?? ''),
+      data: String(getTransactionRawDate(tx) || '').slice(0, 10),
+    });
+    setEditTx(tx);
+  }, []);
+
+  const closeEditTransaction = () => setEditTx(null);
+
+  const handleSaveEdit = async () => {
+    if (!editForm.valor || Number(editForm.valor) <= 0) return notify('Informe um valor válido', 'error');
+    if (!editForm.categoria) return notify('Selecione uma categoria', 'error');
+    const changes = {
+      categoria: editForm.categoria,
+      valor: Number(editForm.valor),
+      ...(editForm.data ? { data_hora: editForm.data } : {}),
+    };
+    const ok = await editTransaction(editTx._id, changes);
+    if (ok) closeEditTransaction();
+  };
+
   // ── Investimentos ─────────────────────────────────────────────────────────
-  const resetInvestmentForm = () => setInvestmentForm({ mes: competenciaHoje(), valor: '', descricao: '' });
+  const resetInvestmentForm = () => { setInvestmentForm({ mes: competenciaHoje(), valor: '', descricao: '' }); setInvestDestino(null); };
   const openInvestmentModal = () => { resetInvestmentForm(); setInvestmentModal(true); };
   const handleSaveInvestment = async () => {
     if (!investmentForm.valor || Number(investmentForm.valor) <= 0) {
       notify('Informe um valor válido para o aporte', 'error'); return;
+    }
+    // RW-1 / decisão #5: aporte agora exige destino concreto (unificação).
+    if (!investDestino) {
+      notify('Escolha um destino para o aporte', 'error'); return;
     }
     setSavingInvestment(true);
     try {
@@ -799,12 +883,14 @@ function DashboardContent() {
         competencia: investmentForm.mes || competenciaHoje(),
         tipo: 'despesa', categoria: 'Investimentos',
         valor: Number(investmentForm.valor), descricao: investmentForm.descricao || 'Aporte',
+        ...investDestino,
       });
       setInvestmentModal(false);
       resetInvestmentForm();
       clearCache();
       await fetchMesSelecionado({ silent: true, skipCache: true });
       fetchMesesDisponiveis();
+      refetchPatrimonio();
       notify('Aporte registrado com sucesso!');
     } catch {
       notify('Não foi possível registrar o aporte', 'error');
@@ -977,7 +1063,7 @@ function DashboardContent() {
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <AppContainer $dark={isDark}>
+    <AppContainer id="dashboard-root" $dark={isDark}>
 
       <MobileOverlay $visible={sidebarOpen} onClick={() => setSidebarOpen(false)} />
 
@@ -1042,11 +1128,11 @@ function DashboardContent() {
 
       {/* Modal: nova transação */}
       {txModal && (
-        <ModalOverlay onClick={e => e.target === e.currentTarget && setTxModal(false)}>
+        <ModalOverlay onClick={e => { if (e.target === e.currentTarget) { setTxModal(false); setTxDestino(null); } }}>
           <ModalContent>
             <ModalHeader>
               <h3>Nova Transação</h3>
-              <button onClick={() => setTxModal(false)}><X size={18} /></button>
+              <button onClick={() => { setTxModal(false); setTxDestino(null); }}><X size={18} /></button>
             </ModalHeader>
             <FormGroup>
               <label htmlFor="tx-tipo">Tipo</label>
@@ -1067,7 +1153,80 @@ function DashboardContent() {
             </FormGroup>
             <FormGroup>
               <label htmlFor="tx-cat">Categoria</label>
-              <select id="tx-cat" aria-label="Categoria da transação" value={txForm.categoria} onChange={e => setTxForm({ ...txForm, categoria: e.target.value })}>
+              <select id="tx-cat" aria-label="Categoria da transação" value={txForm.categoria}
+                onChange={e => {
+                  const categoria = e.target.value;
+                  setTxForm({ ...txForm, categoria });
+                  if (categoria !== 'Investimentos') setTxDestino(null);
+                }}>
+                {visibleCats.filter(c => !customCatLabels.has(c)).map(c => <option key={c} value={c}>{visibleCatIcons[c]} {c}</option>)}
+                {visibleGastosFix.length > 0 && (
+                  <optgroup label="── Gastos Fixos ──">
+                    {visibleGastosFix.map(({ key, label, icon }) => (
+                      <option key={key} value={GASTOS_FIXOS_PREFIX + key}>{icon} {label}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {customCats.length > 0 && (
+                  <optgroup label="── Gastos Personalizados ──">
+                    {customCats.map(({ label, icon }) => (
+                      <option key={label} value={label}>{icon} {label}</option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </FormGroup>
+            {/* Roteamento de aporte — destino obrigatório quando categoria é Investimentos (RW-1) */}
+            {txForm.categoria === 'Investimentos' && (
+              <FormGroup>
+                <SeletorDestinoInvestimento value={txDestino} onChange={setTxDestino} />
+              </FormGroup>
+            )}
+            <ModalFooter>
+              <button className="cancel" onClick={() => { setTxModal(false); setTxDestino(null); }} disabled={saving}>Cancelar</button>
+              <button className="save" onClick={handleSaveTransaction} disabled={saving}>
+                {saving ? 'Salvando...' : 'Salvar'}
+              </button>
+            </ModalFooter>
+          </ModalContent>
+        </ModalOverlay>
+      )}
+
+      {/* Modal: editar transação */}
+      {editTx && (
+        <ModalOverlay onClick={e => e.target === e.currentTarget && closeEditTransaction()}>
+          <ModalContent>
+            <ModalHeader>
+              <h3>Editar Transação</h3>
+              <button onClick={closeEditTransaction}><X size={18} /></button>
+            </ModalHeader>
+            <FormGroup>
+              <label htmlFor="edit-desc">Descrição</label>
+              <input id="edit-desc" type="text" value={editTx.descricao || ''} disabled aria-label="Descrição da transação (não editável)" />
+            </FormGroup>
+            <FormGroup>
+              <label htmlFor="edit-data">Data</label>
+              <input id="edit-data" type="date" aria-label="Data da transação"
+                value={editForm.data} onChange={e => setEditForm({ ...editForm, data: e.target.value })} />
+            </FormGroup>
+            <FormGroup>
+              <label htmlFor="edit-valor">Valor (R$)</label>
+              <input id="edit-valor" type="number" min="0.01" step="0.01" placeholder="0,00" aria-label="Valor em reais"
+                value={editForm.valor} onChange={e => setEditForm({ ...editForm, valor: e.target.value })} />
+            </FormGroup>
+            <FormGroup>
+              <label htmlFor="edit-cat">Categoria</label>
+              <select id="edit-cat" aria-label="Categoria da transação" value={editForm.categoria} onChange={e => setEditForm({ ...editForm, categoria: e.target.value })}>
+                {/* Preserva a categoria atual quando ela não está nas opções padrão (ex.: assinaturas.* ou custom removida) */}
+                {!(
+                  visibleCats.filter(c => !customCatLabels.has(c)).includes(editForm.categoria) ||
+                  visibleGastosFix.some(({ key }) => GASTOS_FIXOS_PREFIX + key === editForm.categoria) ||
+                  customCats.some(({ label }) => label === editForm.categoria)
+                ) && (
+                  <option value={editForm.categoria}>
+                    {resolveCatDisplay(editForm.categoria).icon} {resolveCatDisplay(editForm.categoria).label}
+                  </option>
+                )}
                 {visibleCats.filter(c => !customCatLabels.has(c)).map(c => <option key={c} value={c}>{visibleCatIcons[c]} {c}</option>)}
                 {visibleGastosFix.length > 0 && (
                   <optgroup label="── Gastos Fixos ──">
@@ -1086,8 +1245,8 @@ function DashboardContent() {
               </select>
             </FormGroup>
             <ModalFooter>
-              <button className="cancel" onClick={() => setTxModal(false)} disabled={saving}>Cancelar</button>
-              <button className="save" onClick={handleSaveTransaction} disabled={saving}>
+              <button className="cancel" onClick={closeEditTransaction} disabled={saving}>Cancelar</button>
+              <button className="save" onClick={handleSaveEdit} disabled={saving}>
                 {saving ? 'Salvando...' : 'Salvar'}
               </button>
             </ModalFooter>
@@ -1120,6 +1279,10 @@ function DashboardContent() {
                 value={investmentForm.descricao}
                 onChange={e => setInvestmentForm({ ...investmentForm, descricao: e.target.value })} />
             </FormGroup>
+            {/* Destino obrigatório do aporte (RW-1 / decisão #5) */}
+            <FormGroup>
+              <SeletorDestinoInvestimento value={investDestino} onChange={setInvestDestino} />
+            </FormGroup>
             <ModalFooter>
               <button className="cancel" onClick={() => { setInvestmentModal(false); resetInvestmentForm(); }} disabled={savingInvestment}>Cancelar</button>
               <button className="save" onClick={handleSaveInvestment} disabled={savingInvestment}>
@@ -1138,6 +1301,7 @@ function DashboardContent() {
         saving={importingSave} onClose={closeImportModal} onConfirm={handleConfirmImport}
         onChangeCategory={handleImportCategoryChange} onChangeType={handleImportTypeChange}
         onToggleInclude={handleToggleImportedSelection}
+        destinos={importDestinos} onChangeDestino={handleImportDestinoChange}
       />
 
       {/* Sidebar */}
@@ -1267,6 +1431,15 @@ function DashboardContent() {
               />
             </RevealSection>
 
+            {/* Meta de investimento mensal — semântica de cores invertida (RM-4) */}
+            <RevealSection $visible={visGoal} $delay={80}>
+              <MetaInvestimentoCard
+                aportadoNoMes={aporteMesSelecionado}
+                sugestaoMensal={sugestaoMensal}
+                onConfigurarRenda={() => navigate('/investimentos')}
+              />
+            </RevealSection>
+
             {/* Assinaturas recorrentes */}
             <RevealSection ref={refSub} $visible={visSub} $delay={40}>
               <SubscriptionPanel notify={notify} />
@@ -1280,6 +1453,7 @@ function DashboardContent() {
                 loadingMes={loadingMes}
                 labelMes={labelMes}
                 highlightedIds={highlightedIds}
+                onEdit={openEditTransaction}
                 onDelete={requestDelete}
                 onDeleteAll={requestDeleteAll}
                 onAddFirst={() => setTxModal(true)}

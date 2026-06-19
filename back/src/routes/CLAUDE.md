@@ -29,10 +29,33 @@ Prefixo montado em `server.js`: `/api/wallet`.
 | POST | `/transacao` | — | `adicionarTransacao` |
 | POST | `/transacoes/importar` | — | `importarTransacoes` |
 | GET | `/extrato/:competencia` | — | `obterExtrato` |
+| PATCH | `/transacao/:transacaoId` | `verifyTransactionOwnership` + `validate(editarTransacao)` | `editarTransacao` |
+| PATCH | `/:competencia/transacao/:transacaoId` | `verifyTransactionOwnership` + `validate(editarTransacao)` | `editarTransacao` |
 | DELETE | `/transacao/:transacaoId` | `verifyTransactionOwnership` | `deletarTransacao` |
 | DELETE | `/:competencia/transacao/:transacaoId` | `verifyTransactionOwnership` | `deletarTransacao` |
 | DELETE | `/:competencia/transacoes` | — | `deletarTodasTransacoes` |
 | PUT | `/:competencia/limites` | — | `definirLimites` |
+
+### `investmentRoutes.js`
+Todas protegidas por `authMiddleware` (via `router.use`). Prefixo em `server.js`: `/api/investments`.
+
+| Método | Caminho | Middleware extra | Controller |
+|--------|---------|-----------------|-----------|
+| GET | `/config` | — | `investmentController.obterConfig` |
+| PUT | `/config` | `validate(investmentConfig)` | `investmentController.atualizarConfig` |
+| GET | `/` | — | `investmentController.listar` |
+| POST | `/` | — | `investmentController.criar` |
+| PATCH | `/:id/aportar` | — | `investmentController.aportar` |
+| PUT | `/:id` | — | `investmentController.atualizar` |
+| DELETE | `/:id` | — | `investmentController.remover` |
+| GET | `/goals` | — | `goalController.listar` |
+| POST | `/goals` | — | `goalController.criar` |
+| PUT | `/goals/:id` | — | `goalController.atualizar` |
+| PATCH | `/goals/:id/depositar` | — | `goalController.depositar` |
+| DELETE | `/goals/:id` | — | `goalController.remover` |
+
+- **`/config` e `/goals` são estáticas → declaradas ANTES de `/:id`** (senão `:id` captura
+  `config`/`goals`). `/:id/aportar` é seguro (sufixo fixo após o parâmetro).
 
 ## Regras
 

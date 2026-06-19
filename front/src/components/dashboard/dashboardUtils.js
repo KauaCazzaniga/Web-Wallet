@@ -28,6 +28,7 @@ export const CAT_ICONS = {
   'Lazer': '🎉',
   'Saúde': '💊',
   'Salário': '💰',
+  'Investimentos': '📈',
   'Outros': '📦',
   'Assinaturas Online': '📱',
 };

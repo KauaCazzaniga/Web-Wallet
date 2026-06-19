@@ -18,16 +18,55 @@ Modal de revisão das transações extraídas do PDF antes de confirmar a import
 Recebe `transacoes` (brutas), exibe `TransacaoCategorizavel` para cada item,
 e ao confirmar chama `importTransactionsBatch` do `FinanceContext`.
 
+Aceita `destinos` (mapa `idLocal → { investimentoRef | novoDestino }`) e `onChangeDestino`.
+Cada linha com `categoria === 'Investimentos'` exibe um `SeletorDestinoInvestimento` por
+linha; o botão **Confirmar fica desabilitado** enquanto alguma linha de investimento incluída
+estiver sem destino (decisão #4 / RW-1).
+
+### `dashboard/MetaInvestimentoCard.jsx`
+Indicador da meta de investimento mensal. Props `{ aportadoNoMes, sugestaoMensal, onConfigurarRenda }`.
+Semântica de cores **invertida** (RM-4): aportado `<` sugestão = vermelho ("faltam R$ X");
+`≥` = verde (meta batida); `sugestaoMensal === 0` (renda não configurada) = neutro com CTA
+"Informe sua renda". Moeda via `Intl` pt-BR com arredondamento; cores de status via variáveis
+locais que reusam `--dash-*` (positivo = `--dash-primary`, déficit = `--dash-danger-*`). Expõe
+`data-state` para testes. Reutilizado no Dashboard (junto dos `GoalCards`) e na aba Investimentos.
+
 ### `TransacaoCategorizavel.jsx`
 Linha editável dentro do `ImportModal` — permite ao usuário ajustar categoria,
 tipo e valor de cada transação antes de importar.
+
+### `SeletorDestinoInvestimento.jsx`
+Seletor do destino de um aporte de investimento. Lista os cofrinhos existentes pelo nome
+(via `listarCofrinhos`) + os 9 tipos genéricos de ativo (`TIPOS_INVESTIMENTO`) + opção
+"➕ Novo cofrinho". Mini-forms inline para criar cofrinho (nome, meta, cor, ícone) ou
+personalizar um ativo (nome, taxa).
+
+Props `{ value, onChange }`:
+- `value`: `{ investimentoRef } | { novoDestino } | null`.
+- `onChange(destino)`: cofrinho existente → `{ investimentoRef:{ destinoTipo:'cofrinho', destinoId } }`;
+  novo cofrinho → `{ novoDestino:{ destinoTipo:'cofrinho', nome, valorMeta, cor, icone } }`;
+  novo ativo → `{ novoDestino:{ destinoTipo:'ativo', nome, tipo, taxa } }`; ou `null`. Só emite
+  destino válido quando os campos mínimos estão preenchidos.
+
+Reutilizado em: Nova Transação, Registrar Aporte (Dashboard), `ImportModal` (por linha) e edição.
 
 ### `GerenciarMetas.jsx`
 Modal autônomo de gerenciamento de metas de gastos. Lê e salva `metas` e
 `gastosFixosMetas` via `useFinance()`. Sincroniza limites no backend via
 `PUT /wallet/:competencia/limites` como operação secundária.
 
-Props: `{ mesSelecionado, notify }`
+O overlay é renderizado via `createPortal` em `z-index: 600` (mesma camada de
+`ImportModal`/`AIAdvisor`). **Obrigatório**: o gatilho fica dentro de `GoalCards`, cujos
+ancestrais (panels do Dashboard) usam `transform` (scroll-reveal e hover) — isso cria
+stacking context e faz `position: fixed` se ancorar ao ancestral, prendendo o modal dentro
+da coluna e neutralizando qualquer `z-index`. O portal tira o modal dessa subárvore.
+
+O alvo do portal é `document.getElementById('dashboard-root')` (o `AppContainer` do Dashboard,
+que **não** tem `transform`), **não `document.body`** — porque as variáveis `--dash-*` são
+declaradas no `AppContainer`. Portalar para fora dele deixa o modal sem tema (`var(--dash-*)`
+não resolve → fundo/inputs transparentes). Fallback para `document.body` se o id não existir.
+
+Props: `{ mesSelecionado, notify, onSaved }`
 
 ## Subpastas
 

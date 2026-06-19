@@ -10,20 +10,29 @@ const express = require('express');
 const authMiddleware        = require('../middlewares/auth');
 const investmentController  = require('../controllers/investmentController');
 const goalController        = require('../controllers/goalController');
+const { validate, schemas } = require('../middlewares/validate');
 
 const router = express.Router();
 
 // Aplica autenticação em todas as rotas deste arquivo
 router.use(authMiddleware);
 
+// ── Config de investimento (estática → ANTES de /:id) ─────────────────────────
+// GET /api/investments/config → { rendaMensal, percentualSugestao, sugestaoMensal }
+// PUT /api/investments/config → salva rendaMensal/percentualSugestao (RM-1/RM-2)
+router.get('/config', investmentController.obterConfig);
+router.put('/config', validate(schemas.investmentConfig), investmentController.atualizarConfig);
+
 // ── Investimentos (Carteira) ──────────────────────────────────────────────────
-// GET    /api/investments           → lista todos os ativos ativos + resumo
-// POST   /api/investments           → cria novo investimento
-// PUT    /api/investments/:id       → atualiza campos de um investimento
-// DELETE /api/investments/:id       → soft-delete (ativo = false)
+// GET    /api/investments              → lista todos os ativos ativos + resumo
+// POST   /api/investments              → cria novo investimento
+// PATCH  /api/investments/:id/aportar  → registra aporte (cria tx vinculada, RI-1)
+// PUT    /api/investments/:id          → atualiza campos editáveis (bloqueia `valor`, RI-3)
+// DELETE /api/investments/:id          → soft-delete (ativo = false)
 
 router.get('/',    investmentController.listar);
 router.post('/',   investmentController.criar);
+router.patch('/:id/aportar', investmentController.aportar);
 router.put('/:id', investmentController.atualizar);
 router.delete('/:id', investmentController.remover);
 

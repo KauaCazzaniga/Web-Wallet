@@ -6,6 +6,7 @@
 'use strict';
 
 const Investment = require('../models/Investment');
+const User       = require('../models/User');
 const connectDB  = require('../config/database');
 const {
     tipoInvestimentoEhValido,
@@ -14,7 +15,32 @@ const {
     valorPositivo,
     stringObrigatoria,
     sanitizarValor,
+    percentualSugestaoValido,
+    sugestaoMensal,
 } = require('../utils/validators');
+
+// Roteamento de aportes (§3.3 / §6.1): o ativo não muta `valor` diretamente.
+// Cada aporte vira uma transação `despesa` vinculada no fluxo de caixa (Wallet) e o
+// `valor` do ativo é derivado dessas transações via recalcularSaldoDestino (RI-1/RI-2).
+const {
+    obterOuCriarWallet,
+    adicionarTransacaoNaWallet,
+    atualizarResumo,
+    sincronizarCarteirasEmCadeia,
+    recalcularSaldoDestino,
+} = require('./walletController')._helpers;
+
+/** Defaults de configInvestimento (espelha o schema do User). */
+const CONFIG_PADRAO = { rendaMensal: 0, percentualSugestao: 0.10 };
+
+/**
+ * Competência "YYYY-MM" do mês corrente (padrão usado em todo o backend).
+ * @returns {string}
+ */
+const competenciaHoje = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
 
 // ─────────────────────────────────────────────────────────────
 // HELPERS PRIVADOS
@@ -143,6 +169,148 @@ module.exports = {
     },
 
     /**
+     * PATCH /api/investments/:id/aportar  (RI-1)
+     * Registra um aporte no ativo. NÃO muta `valor` diretamente: cria uma transação
+     * `despesa` vinculada (categoria 'Investimentos', investimentoRef → este ativo) no
+     * fluxo de caixa e deriva o novo `valor` via recalcularSaldoDestino (RI-2).
+     *
+     * Body: { valor: number > 0, competencia?: "YYYY-MM" }
+     */
+    async aportar(req, res) {
+        try {
+            await connectDB();
+            const usuario_id = req.usuarioId;
+            const { id } = req.params;
+            const { valor, competencia } = req.body;
+
+            // Aporte é sempre uma entrada positiva (resgate de ativo está fora de escopo).
+            if (!valorPositivo(valor))
+                return res.status(400).json({ erro: 'Informe um valor de aporte maior que zero.' });
+
+            const comp = competencia !== undefined ? competencia : competenciaHoje();
+            if (!competenciaEhValida(comp))
+                return res.status(400).json({ erro: 'Competência inválida. Use o formato YYYY-MM.' });
+
+            // Garante existência + ownership do ativo (ativo = true).
+            const inv = await obterInvestimentoDoUsuario(id, usuario_id);
+
+            const valorAporte = sanitizarValor(valor);
+
+            // Cria a transação de despesa vinculada ao ativo (a transação é a fonte da verdade).
+            const wallet = await obterOuCriarWallet(usuario_id, comp);
+            adicionarTransacaoNaWallet(wallet, {
+                tipo:      'despesa',
+                categoria: 'Investimentos',
+                valor:     valorAporte,
+                descricao: `Aporte em ${inv.nome}`,
+                investimentoRef: { destinoTipo: 'ativo', destinoId: String(inv._id) },
+            });
+
+            atualizarResumo(wallet);
+            await wallet.save();
+            await sincronizarCarteirasEmCadeia(usuario_id);
+
+            // RI-2: reprojetar o `valor` do ativo a partir do ledger.
+            await recalcularSaldoDestino(usuario_id, 'ativo', String(inv._id));
+
+            // Recarrega o documento com o valor materializado.
+            const atualizado = await obterInvestimentoDoUsuario(id, usuario_id);
+
+            return res.status(200).json({
+                mensagem: 'Aporte registrado com sucesso.',
+                investimento: serializar(atualizado),
+            });
+        } catch (err) {
+            if (err.status) return res.status(err.status).json({ erro: err.erro });
+            return res.status(500).json({ erro: 'Erro ao registrar aporte.' });
+        }
+    },
+
+    /**
+     * GET /api/investments/config  (RM-1)
+     * Retorna a config de investimento do PRÓPRIO usuário (isolada por usuario_id):
+     * { rendaMensal, percentualSugestao, sugestaoMensal }. sugestaoMensal é DERIVADO.
+     * Sem config → defaults (rendaMensal 0, percentualSugestao 0.10, sugestaoMensal 0).
+     */
+    async obterConfig(req, res) {
+        try {
+            await connectDB();
+            const usuario_id = req.usuarioId;
+
+            const user = await User.findById(usuario_id).select('configInvestimento').lean();
+            const cfg = (user && user.configInvestimento) || {};
+
+            const rendaMensal = valorNaoNegativo(cfg.rendaMensal) ? Number(cfg.rendaMensal) : CONFIG_PADRAO.rendaMensal;
+            const percentualSugestao = percentualSugestaoValido(cfg.percentualSugestao)
+                ? Number(cfg.percentualSugestao)
+                : CONFIG_PADRAO.percentualSugestao;
+
+            return res.status(200).json({
+                rendaMensal,
+                percentualSugestao,
+                sugestaoMensal: sugestaoMensal(rendaMensal, percentualSugestao),
+            });
+        } catch (err) {
+            return res.status(500).json({ erro: 'Erro ao obter configuração de investimento.' });
+        }
+    },
+
+    /**
+     * PUT /api/investments/config  (RM-2)
+     * Salva rendaMensal/percentualSugestao em User.configInvestimento.
+     * Invariantes reforçados no controller (testes chamam direto, sem middleware):
+     *   rendaMensal ≥ 0 e percentualSugestao em (0, 1] → senão 400.
+     * PATCH parcial: campos ausentes preservam o valor atual (ou default).
+     *
+     * Body: { rendaMensal?, percentualSugestao? }
+     */
+    async atualizarConfig(req, res) {
+        try {
+            await connectDB();
+            const usuario_id = req.usuarioId;
+            const { rendaMensal, percentualSugestao } = req.body;
+
+            if (rendaMensal !== undefined && !valorNaoNegativo(rendaMensal))
+                return res.status(400).json({ erro: 'rendaMensal não pode ser negativa.' });
+
+            if (percentualSugestao !== undefined && !percentualSugestaoValido(percentualSugestao))
+                return res.status(400).json({ erro: 'percentualSugestao deve estar em (0, 1].' });
+
+            const user = await User.findById(usuario_id).select('configInvestimento');
+            if (!user) return res.status(404).json({ erro: 'Usuário não encontrado.' });
+
+            const atual = user.configInvestimento || {};
+            const novaRenda = rendaMensal !== undefined
+                ? sanitizarValor(rendaMensal)
+                : (valorNaoNegativo(atual.rendaMensal) ? Number(atual.rendaMensal) : CONFIG_PADRAO.rendaMensal);
+            const novoPct = percentualSugestao !== undefined
+                ? Number(percentualSugestao)
+                : (percentualSugestaoValido(atual.percentualSugestao) ? Number(atual.percentualSugestao) : CONFIG_PADRAO.percentualSugestao);
+
+            user.configInvestimento = { rendaMensal: novaRenda, percentualSugestao: novoPct };
+            // `configInvestimento` é um nested path tipado; atribuir o objeto inteiro nem sempre
+            // é detectado pelo Mongoose no save() — sem markModified a escrita pode virar no-op
+            // (a resposta do PUT mostra o valor calculado em memória, mas um GET seguinte lê o
+            // default e a meta aparece como R$ 0 no Dashboard). markModified garante a persistência.
+            user.markModified('configInvestimento');
+            await user.save();
+
+            return res.status(200).json({
+                mensagem: 'Configuração de investimento atualizada com sucesso.',
+                rendaMensal: novaRenda,
+                percentualSugestao: novoPct,
+                sugestaoMensal: sugestaoMensal(novaRenda, novoPct),
+            });
+        } catch (err) {
+            if (err.name === 'ValidationError') {
+                const msgs = Object.values(err.errors).map((e) => e.message).join(' ');
+                return res.status(400).json({ erro: msgs });
+            }
+            return res.status(500).json({ erro: 'Erro ao salvar configuração de investimento.' });
+        }
+    },
+
+    /**
      * PUT /api/investments/:id
      * Atualiza os campos editáveis de um investimento existente do usuário.
      *
@@ -154,9 +322,16 @@ module.exports = {
             const usuario_id = req.usuarioId;
             const { id } = req.params;
 
-            const inv = await obterInvestimentoDoUsuario(id, usuario_id);
-
             const { tipo, nome, taxa, valor, rendimento, mesInicio } = req.body;
+
+            // RI-3: `valor` é campo derivado (saldoBase + Σ aportes vinculados).
+            // Não pode ser alterado diretamente — use PATCH /:id/aportar.
+            if (valor !== undefined)
+                return res.status(400).json({
+                    erro: 'O valor do ativo é derivado dos aportes e não pode ser alterado diretamente. Use um aporte.',
+                });
+
+            const inv = await obterInvestimentoDoUsuario(id, usuario_id);
 
             // Aplica somente os campos enviados — partial update
             if (tipo !== undefined) {
@@ -173,12 +348,6 @@ module.exports = {
 
             if (taxa !== undefined) {
                 inv.taxa = String(taxa).trim().slice(0, 60);
-            }
-
-            if (valor !== undefined) {
-                if (!valorNaoNegativo(valor))
-                    return res.status(400).json({ erro: 'Valor deve ser ≥ 0.' });
-                inv.valor = sanitizarValor(valor);
             }
 
             if (rendimento !== undefined) {
