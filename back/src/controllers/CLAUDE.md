@@ -39,7 +39,19 @@ Toda a lógica financeira. Funções internas (não exportadas):
 | `montarExtratoVirtual(uid, c)` | Extrato para meses sem wallet criada |
 | `sincronizarCarteirasEmCadeia(uid)` | Propaga saldo entre meses em ordem |
 | `obterOuCriarWallet(uid, c)` | findOne ou create |
-| `adicionarTransacaoNaWallet(wallet, payload)` | Push e retorna a transação criada |
+| `adicionarTransacaoNaWallet(wallet, payload)` | Push e retorna a transação criada; carrega `investimentoRef` quando informado |
+| `extrairInvestimentoRef(tx)` | `{ destinoTipo, destinoId:string }` ou `null` (subdoc Mongoose ou plain) |
+| `contribuicaoTransacao(tx)` | Sinal §3.1: `despesa → +valor` (entra), `receita → −valor` (saque) |
+| `recalcularSaldoDestino(uid, destinoTipo, destinoId)` | **Custo de mutação.** Varre todas as `Wallet.transacoes` ativas vinculadas ao destino, soma com sinal, soma `saldoBase` e persiste em `Goal.valorAtual`/`Investment.valor`. Idempotente. Retorna o novo saldo |
+| `projetarSaldoDestino(uid, tipo, id, ajustes)` | Projeta o saldo do destino com `{ excluirIds, overrides, extras }` **sem** persistir — usado para validar RW-4 (saldo ≥ 0) antes de salvar |
+| `resolverDestinoInvestimento(uid, comp, payload)` | RW-1/RW-6: se vier `novoDestino` cria Goal/Investment (mesmas validações de criação) e devolve a ref; senão valida `investimentoRef` (estrutura + existência + ownership). Lança `Error` com `.status` 400/404 |
+
+### Helpers compartilhados (`_helpers`)
+Além de `obterOuCriarWallet`, `adicionarTransacaoNaWallet`, `atualizarResumo`,
+`sincronizarCarteirasEmCadeia`, `competenciaEhValida` (usados pelo `subscriptionController`),
+o `_helpers` expõe para os controllers de Goal/Investment reutilizarem o roteamento de aportes:
+`recalcularSaldoDestino`, `resolverDestinoInvestimento`, `projetarSaldoDestino`,
+`extrairInvestimentoRef`. Importar via `require('./walletController')._helpers`.
 
 Métodos exportados (rotas):
 
@@ -47,10 +59,11 @@ Métodos exportados (rotas):
 |--------|------|-----------|
 | `obterDashboard` | GET /dashboard | Resumo + últimas 5 transações + gastos por categoria |
 | `iniciarMes` | POST /iniciar | Cria wallet para competência |
-| `adicionarTransacao` | POST /transacao | Adiciona e sincroniza |
-| `importarTransacoes` | POST /transacoes/importar | Bulk import (PDF) |
+| `adicionarTransacao` | POST /transacao | Adiciona e sincroniza; aceita `investimentoRef`/`novoDestino` e roteia o aporte (RW-1..RW-3, RW-6) |
+| `editarTransacao` | PATCH /transacao/:id | Edita campos (PATCH parcial); move de mês se a data mudar de competência; preserva `investimentoRef` (RW-5) e bloqueia saldo negativo do destino (RW-4) |
+| `importarTransacoes` | POST /transacoes/importar | Bulk import (PDF); valida/roteia destino por item (RW-1/RW-2) e recalcula cada destino afetado |
 | `obterExtrato` | GET /extrato/:competencia | Retorna wallet ou extrato virtual |
-| `deletarTransacao` | DELETE …/transacao/:id | Soft-delete individual |
+| `deletarTransacao` | DELETE …/transacao/:id | Soft-delete individual; recalcula o destino e bloqueia saldo negativo (RW-4) |
 | `deletarTodasTransacoes` | DELETE /:competencia/transacoes | Soft-delete em lote |
 | `listarMeses` | GET /meses | Meses com transações ativas |
 | `totalInvestido` | GET /total-investido?ate=YYYY-MM | Soma acumulada de investimentos até o mês |
@@ -69,8 +82,91 @@ Métodos exportados (rotas):
   via `obterDashboard`. O frontend invalida o cache após toda mutação, então o próximo fetch
   de qualquer mês virá direto do banco (sem servir dado stale).
 - **Soft-delete obrigatório**: nunca remover transação do array — setar `deletadoEm`.
+  Isso também vale para o `editarTransacao` quando a data muda de mês: a transação é
+  soft-deletada na carteira de origem e recriada na carteira do mês destino (não é um
+  hard-move), preservando histórico e o encadeamento de saldos.
 - **Competência**: validar com `competenciaEhValida` antes de qualquer operação.
 - `totalInvestido` filtra `categoria === 'Investimentos'` **e** `tipo === 'despesa'`
   para evitar dupla contagem caso alguém registre receita com essa categoria.
 - O parâmetro `ate` (query string) em `totalInvestido` é `$lte` na competência —
   permite calcular patrimônio acumulado até determinado mês.
+
+### Roteamento de aportes (Wallet RW-1..RW-6) — a transação é a fonte da verdade
+
+O saldo de cada cofrinho/ativo é **derivado** das transações vinculadas (`investimentoRef`),
+nunca editado à mão. Convenção de sinais (§3.1): `despesa = +valor` (entra no destino),
+`receita = −valor` (saque). `Goal.valorAtual` / `Investment.valor` = `saldoBase + Σ contribuições`.
+
+- **RW-1** Transação `categoria === 'Investimentos'` **exige** destino (`investimentoRef`
+  existente **ou** `novoDestino` para criar na hora). Sem destino → `400`. `investimentoRef`/
+  `novoDestino` só são aceitos quando a categoria é `Investimentos` → senão `400`.
+- **RW-2** Coerência tipo×movimento via `movimentoCoerente(destinoTipo, tipo)`: cofrinho aceita
+  `despesa` (depósito) e `receita` (saque); ativo aceita **só** `despesa` (aporte). Incoerente → `400`.
+- **RW-3** Após `wallet.save()` + `sincronizarCarteirasEmCadeia`, chamar
+  `recalcularSaldoDestino(uid, tipo, id)` para materializar o saldo do destino.
+  É **custo de mutação** — nunca chamar em leituras.
+- **RW-4** Edição/exclusão que deixaria o saldo do destino **negativo** → `409`. Calculado
+  **antes** de persistir via `projetarSaldoDestino` (deleção: `excluirIds`; edição de valor/tipo:
+  `overrides`). Invariante: o saldo persistido nunca é negativo (RG-3).
+- **RW-5** Ao mover uma transação de mês (soft-delete na origem + recriação no destino), o
+  `investimentoRef` é **preservado** na recriação; a soma é a mesma → saldo do destino inalterado.
+- **RW-6** Criação na hora (`novoDestino`): `resolverDestinoInvestimento` cria Goal/Investment
+  (mesmas validações de criação — cofrinho `valorMeta ≥ 1`, `cor #rrggbb`; ativo `tipo` válido)
+  **antes** de gravar a transação e vincula o `_id` resultante.
+
+`editarTransacao` não edita `investimentoRef` diretamente (preserva o vínculo existente).
+Ownership continua sendo regra de negócio: `verifyTransactionOwnership` injeta `req.wallet`
+apenas para transações do próprio usuário; transação de outro → `403/404`.
+
+### `goalController.js` (Cofrinho)
+
+Saldo derivado do ledger (a transação é a fonte da verdade). `depositar` importa
+`obterOuCriarWallet`, `adicionarTransacaoNaWallet`, `atualizarResumo`,
+`sincronizarCarteirasEmCadeia`, `recalcularSaldoDestino`, `projetarSaldoDestino` de
+`require('./walletController')._helpers`.
+
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `criar` | POST /investments/goals | Valida `nome`, `valorMeta ≥ 1`, `cor #rrggbb`, `prazo` (reusado na criação-na-hora pelo walletController) |
+| `listar` | GET /investments/goals | Lista cofrinhos ativos do usuário |
+| `depositar` | PATCH /investments/goals/:id/depositar | RG-1: cria tx vinculada e recalcula (não muta `valorAtual` direto) |
+| `remover` | DELETE /investments/goals/:id | RG-5: soft-delete (`ativo=false`), não toca nas transações |
+
+- **RG-1** `depositar(valor, competencia?)` cria uma transação vinculada na Wallet
+  (`categoria: 'Investimentos'`, `investimentoRef.destinoTipo: 'cofrinho'`, `destinoId`),
+  `tipo` `despesa` se `valor > 0` (depósito) ou `receita` se `valor < 0` (saque), valor sempre
+  positivo, na `competencia` informada (default = mês corrente). Depois `sync` + `recalcularSaldoDestino`.
+- **RG-2** Saque rejeitado (`400`, com o máximo disponível) se `saldoBase + Σ < 0`
+  (projetado via `projetarSaldoDestino` antes de persistir).
+- **RG-3** Invariante `valorAtual ≥ 0` (chega a 0, nunca abaixo).
+- **RG-4** `valorAtual = saldoBase + Σ contribuição(tx ativa vinculada)`, materializado a cada mutação.
+- **RG-5** Soft-delete preserva as transações vinculadas no extrato.
+- **RG-6** `criar` é reaproveitado pelo walletController na criação-na-hora (mesmas validações).
+
+### `investmentController.js` (Ativo + Config)
+
+`valor` do ativo é projeção derivada (`saldoBase + Σ aportes`). `aportar` reusa os mesmos
+`_helpers` do walletController. A config de investimento (User) vive **neste** controller.
+
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `criar` | POST /investments | Cria ativo (`tipo` válido, `valor ≥ 0`, `mesInicio` YYYY-MM) |
+| `listar` | GET /investments | Lista ativos ativos do usuário |
+| `aportar` | PATCH /investments/:id/aportar | RI-1: cria tx `despesa` vinculada (`investimentoRef`→ativo) e deriva `valor` (RI-2) |
+| `atualizar` | PUT /investments/:id | RI-3: rejeita `valor` no body (`400`, campo derivado). Editáveis: `nome`, `taxa`, `tipo`, `rendimento`, `mesInicio` |
+| `remover` | DELETE /investments/:id | RI-5: soft-delete preserva as transações vinculadas |
+| `obterConfig` | GET /investments/config | RM-1: `{ rendaMensal, percentualSugestao, sugestaoMensal }` do próprio usuário; defaults `{0, 0.10, 0}` |
+| `atualizarConfig` | PUT /investments/config | RM-2: salva em `User.configInvestimento`; `rendaMensal ≥ 0`, `percentualSugestao ∈ (0,1]` |
+
+- **RI-1/RI-2** `aportar` cria transação `despesa` vinculada e materializa `valor` via
+  `recalcularSaldoDestino`. Aporte exige `valor > 0`; resgate de ativo está fora de escopo.
+- **RI-3** PUT com `valor` no body → `400` (bloqueado antes do `findOne`). **RI-4** atualizar
+  `rendimento` **não** gera transação nem recalcula. **RI-5** soft-delete não toca no ledger.
+- **RM-1** `sugestaoMensal` é **derivado** (`rendaMensal × percentualSugestao`, via função pura),
+  nunca armazenado. **RM-2** validação fina reforçada no controller (`valorNaoNegativo`,
+  `percentualSugestaoValido`) além do middleware `validate(schemas.investmentConfig)`, porque os
+  testes chamam o controller direto. `atualizarConfig` faz partial update (preserva campo ausente).
+  **`configInvestimento` é um nested path tipado** → `atualizarConfig` chama
+  `user.markModified('configInvestimento')` antes de `save()`; sem isso o Mongoose pode não
+  persistir a atribuição do objeto inteiro (a resposta do PUT mostra o valor calculado, mas um
+  `GET /config` seguinte lê o default e a meta aparece como R$ 0 no Dashboard).

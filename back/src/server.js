@@ -45,7 +45,7 @@ const corsOptions = {
         }
         callback(new Error(`Origem bloqueada pelo CORS: ${origin}`));
     },
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: true,
     optionsSuccessStatus: 204,
@@ -92,6 +92,8 @@ async function runMigrations() {
     try {
         const connectDB = require('./config/database');
         const Wallet = require('./models/Wallet');
+        const Goal = require('./models/Goal');
+        const Investment = require('./models/Investment');
         await connectDB();
 
         const [r1, r2] = await Promise.all([
@@ -110,6 +112,28 @@ async function runMigrations() {
         const total = r1.modifiedCount + r2.modifiedCount;
         if (total > 0) {
             logger.info(`Migration: ${r1.modifiedCount} streaming + ${r2.modifiedCount} assinaturasIA remapeadas.`);
+        }
+
+        // --- Migração saldoBase (idempotente) ---
+        // Congela o saldo que cada cofrinho/ativo já tinha antes da feature de
+        // roteamento de aportes. Guarda { saldoBase: { $exists: false } } garante
+        // que rodar repetidas vezes é seguro (só escreve quando o campo está ausente).
+        // Transações legadas 'Investimentos' sem investimentoRef NÃO são tocadas
+        // (preservadas como histórico genérico; ainda contam em totalInvestido).
+        const [g, i] = await Promise.all([
+            Goal.updateMany(
+                { saldoBase: { $exists: false } },
+                [{ $set: { saldoBase: '$valorAtual' } }],
+            ),
+            Investment.updateMany(
+                { saldoBase: { $exists: false } },
+                [{ $set: { saldoBase: '$valor' } }],
+            ),
+        ]);
+
+        const totalSaldoBase = g.modifiedCount + i.modifiedCount;
+        if (totalSaldoBase > 0) {
+            logger.info(`Migration: saldoBase definido em ${g.modifiedCount} cofrinhos + ${i.modifiedCount} ativos.`);
         }
     } catch (err) {
         logger.error(`Migration falhou: ${err.message}`);

@@ -45,11 +45,20 @@ const goalSchema = new mongoose.Schema(
             min: [1, 'Valor da meta deve ser pelo menos R$ 1,00.'],
         },
 
-        /** Valor acumulado até agora — nunca negativo */
+        /** Valor acumulado até agora — nunca negativo.
+         *  Projeção mantida: valorAtual = saldoBase + Σ contribuição(tx vinculada). */
         valorAtual: {
             type: Number,
             default: 0,
             min: [0, 'Valor atual não pode ser negativo.'],
+        },
+
+        /** Saldo congelado na migração (saldo que o cofrinho já tinha antes da feature
+         *  de roteamento de aportes). Tudo que é novo passa por transação vinculada. */
+        saldoBase: {
+            type: Number,
+            default: 0,
+            min: [0, 'Saldo base não pode ser negativo.'],
         },
 
         /** Prazo opcional no formato "YYYY-MM" */

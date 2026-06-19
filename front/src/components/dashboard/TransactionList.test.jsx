@@ -30,6 +30,7 @@ const defaultProps = {
   loadingMes: false,
   labelMes: 'Maio 2026',
   highlightedIds: [],
+  onEdit: vi.fn(),
   onDelete: vi.fn(),
   onDeleteAll: vi.fn(),
   onAddFirst: vi.fn(),
@@ -128,6 +129,19 @@ describe('TransactionList — exibição de transações', () => {
     const { user } = renderList({ transacoesMes: [tx], onDelete });
     await user.click(screen.getByRole('button', { name: 'Excluir' }));
     expect(onDelete).toHaveBeenCalledWith(tx);
+  });
+
+  it('renderiza o botão de editar (lápis) ao lado de ações', () => {
+    renderList({ transacoesMes: [makeTx()] });
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeInTheDocument();
+  });
+
+  it('chama onEdit com a transação ao clicar no botão de editar', async () => {
+    const onEdit = vi.fn();
+    const tx = makeTx({ descricao: 'Spotify' });
+    const { user } = renderList({ transacoesMes: [tx], onEdit });
+    await user.click(screen.getByRole('button', { name: 'Editar' }));
+    expect(onEdit).toHaveBeenCalledWith(tx);
   });
 
   it('exibe botão "Excluir tudo" quando há transações e sem filtro', () => {

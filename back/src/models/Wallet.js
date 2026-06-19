@@ -8,7 +8,14 @@ const transacaoSchema = new mongoose.Schema({
     descricao: { type: String, required: true },
     tags: [{ type: String }],
     importadoViaPdf: { type: Boolean, default: false },
-    deletadoEm: { type: Date, default: null }
+    deletadoEm: { type: Date, default: null },
+    // Vínculo opcional com um destino de investimento (cofrinho/ativo).
+    // null em ambos = transação comum; preenchido = transação roteada.
+    // Campo opcional com default null → documentos antigos seguem serializando.
+    investimentoRef: {
+        destinoTipo: { type: String, enum: ['cofrinho', 'ativo'], default: null },
+        destinoId: { type: mongoose.Schema.Types.ObjectId, default: null }
+    }
 });
 
 const walletSchema = new mongoose.Schema({
@@ -39,4 +46,5 @@ const walletSchema = new mongoose.Schema({
 
 walletSchema.index({ usuario_id: 1, competencia: 1 }, { unique: true });
 
-module.exports = mongoose.model('Wallet', walletSchema);
+// Evita OverwriteModelError em reloads (testes, hot-reload)
+module.exports = mongoose.models.Wallet || mongoose.model('Wallet', walletSchema);

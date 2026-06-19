@@ -47,6 +47,12 @@ const userSchema = new mongoose.Schema({
         default: 0,
         select: false,
     },
+    // Config de investimento de nível usuário (valor único, vale para todos os meses).
+    // sugestaoMensal é derivado (não armazenado): rendaMensal × percentualSugestao.
+    configInvestimento: {
+        rendaMensal: { type: Number, default: 0, min: 0 },
+        percentualSugestao: { type: Number, default: 0.10, min: 0.0001, max: 1 },
+    },
 }, {
     timestamps: true
 });

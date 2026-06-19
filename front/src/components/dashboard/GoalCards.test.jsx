@@ -15,6 +15,7 @@ const financeValue = {
     { key: 'energia', label: 'Energia', icon: '💡' },
   ],
   visibleCatIcons: { Alimentação: '🍔', Transporte: '🚗' },
+  customCats: [],
   // outros campos obrigatórios do contexto
   highlightedIds: [],
   legacyImportedTransactions: [],

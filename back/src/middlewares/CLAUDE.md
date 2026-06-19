@@ -25,7 +25,7 @@ Em caso de sucesso anexa `req.wallet` ao request para o controller reutilizar
 sem segundo round-trip ao banco. Em caso de falha responde `403`.
 
 **Depende de `auth.js`** — `req.usuarioId` deve estar preenchido antes.
-Usado apenas nas rotas de delete individual de transação.
+Usado nas rotas de edição (`PATCH`) e exclusão individual de transação.
 
 ## Regras
 

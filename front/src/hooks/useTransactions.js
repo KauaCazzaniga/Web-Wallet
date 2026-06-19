@@ -18,7 +18,7 @@ const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
  * @param {{ notify: Function, onMesesChanged: Function, onLimitesLoaded: Function }} opts
  * @returns {{ transactions, transacoesMes, resumoMes, initialLoading, loadingMes,
  *             saving, delConfirm, fetchMesSelecionado, clearCache,
- *             addTransaction, requestDelete, cancelDelete, confirmDelete,
+ *             addTransaction, editTransaction, requestDelete, cancelDelete, confirmDelete,
  *             requestDeleteAll, confirmDeleteAll }}
  */
 export function useTransactions(mesSelecionado, { notify, onMesesChanged, onLimitesLoaded }) {
@@ -128,6 +128,33 @@ export function useTransactions(mesSelecionado, { notify, onMesesChanged, onLimi
     }
   }, [mesSelecionado, notify, onMesesChanged, fetchMesSelecionado]);
 
+  // ── Editar ───────────────────────────────────────────────────────────────
+
+  /**
+   * Atualiza uma transação existente (PATCH parcial). Retorna true em caso de sucesso.
+   * Invalida todo o cache porque a edição pode alterar saldo/competência (e meses
+   * downstream). Os derivados do Dashboard (KPIs, gastos por categoria, orçamento)
+   * recalculam a partir do re-fetch.
+   * @param {string} id - _id da transação
+   * @param {{ categoria?, valor?, data_hora?, descricao?, tipo? }} changes
+   */
+  const editTransaction = useCallback(async (id, changes) => {
+    setSaving(true);
+    try {
+      await api.patch(`/wallet/transacao/${id}`, changes);
+      cacheRef.current.clear();
+      await fetchMesSelecionado({ silent: true, skipCache: true });
+      onMesesChanged();
+      notify('Transação atualizada!');
+      return true;
+    } catch {
+      notify('Erro ao atualizar transação', 'error');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }, [notify, onMesesChanged, fetchMesSelecionado]);
+
   // ── Deletar simples ────────────────────────────────────────────────────────
 
   const requestDelete = useCallback((tx) => {
@@ -209,6 +236,7 @@ export function useTransactions(mesSelecionado, { notify, onMesesChanged, onLimi
     fetchMesSelecionado,
     clearCache,
     addTransaction,
+    editTransaction,
     requestDelete,
     cancelDelete,
     confirmDelete,

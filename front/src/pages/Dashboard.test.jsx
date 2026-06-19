@@ -23,12 +23,20 @@ vi.mock('../services/api', () => ({
 }));
 
 vi.mock('../services/investments', () => ({
-  listarInvestimentos: vi.fn().mockResolvedValue([]),
-  listarCofrinhos:     vi.fn().mockResolvedValue([]),
+  listarInvestimentos: vi.fn().mockResolvedValue({ investimentos: [] }),
+  listarCofrinhos:     vi.fn().mockResolvedValue({ cofrinhos: [] }),
+  obterConfigInvestimento: vi.fn().mockResolvedValue({ rendaMensal: 0, percentualSugestao: 0.1, sugestaoMensal: 0 }),
+  TIPOS_INVESTIMENTO: ['CDB', 'LCI', 'LCA', 'Tesouro', 'Poupança', 'Ações', 'FII', 'Cripto', 'Outro'],
 }));
 
 // Sub-componentes stubados para isolar testes ao Dashboard
-vi.mock('../components/dashboard/DashboardHeader',  () => ({ default: () => <div data-testid="dashboard-header" /> }));
+vi.mock('../components/dashboard/DashboardHeader',  () => ({
+  default: ({ onAddTransaction }) => (
+    <div data-testid="dashboard-header">
+      <button type="button" onClick={onAddTransaction}>Nova transação</button>
+    </div>
+  ),
+}));
 vi.mock('../components/dashboard/InvestmentPanel',  () => ({ default: () => <div data-testid="investment-panel" /> }));
 vi.mock('../components/dashboard/GoalCards',        () => ({ default: () => <div data-testid="goal-cards" /> }));
 vi.mock('../components/dashboard/TransactionList',  () => ({ default: () => <div data-testid="transaction-list" /> }));
@@ -49,6 +57,8 @@ vi.mock('../hooks/useScrollReveal', () => ({
 vi.mock('../hooks/useCountUp', () => ({
   useCountUp: (v) => v,
 }));
+// Spy compartilhado para asserir que addTransaction NÃO é chamado sem destino.
+const addTransactionSpy = vi.fn().mockResolvedValue(true);
 vi.mock('../hooks/useTransactions', () => ({
   useTransactions: () => ({
     transactions: [], transacoesMes: [], resumoMes: {
@@ -56,7 +66,8 @@ vi.mock('../hooks/useTransactions', () => ({
     },
     initialLoading: false, loadingMes: false, saving: false,
     delConfirm: { open: false, mode: 'single', id: null, count: 0 },
-    fetchMesSelecionado: vi.fn(), clearCache: vi.fn(), addTransaction: vi.fn(),
+    fetchMesSelecionado: vi.fn(), clearCache: vi.fn(), addTransaction: addTransactionSpy,
+    editTransaction: vi.fn(),
     requestDelete: vi.fn(), cancelDelete: vi.fn(), confirmDelete: vi.fn(),
     requestDeleteAll: vi.fn(), confirmDeleteAll: vi.fn(),
   }),
@@ -86,10 +97,11 @@ const financeValue = {
   importTransactionsBatch: vi.fn(),
   addImportedKeys: vi.fn(),
   clearLegacyImportedTransactions: vi.fn(),
-  visibleCats: ['Alimentação', 'Transporte'],
+  visibleCats: ['Alimentação', 'Transporte', 'Investimentos'],
   visibleCatIcons: {},
   visibleGastosFix: [],
   hiddenCatLabels: {},
+  customCats: [],
 };
 
 function renderDashboard(initialPath = '/dashboard') {
@@ -191,5 +203,55 @@ describe('Dashboard — sub-componentes principais', () => {
   it('renderiza TransactionList', async () => {
     renderDashboard();
     await waitFor(() => expect(screen.getByTestId('transaction-list')).toBeInTheDocument());
+  });
+});
+
+describe('Dashboard — roteamento de aporte', () => {
+  beforeEach(() => { addTransactionSpy.mockClear(); });
+
+  it('selecionar categoria Investimentos exige destino para salvar', async () => {
+    const { user } = renderDashboard();
+
+    // Abre o modal de Nova Transação
+    await user.click(await screen.findByRole('button', { name: /nova transação/i }));
+
+    // Preenche descrição e valor
+    await user.type(screen.getByLabelText('Descrição da transação'), 'Aporte mensal');
+    await user.type(screen.getByLabelText('Valor em reais'), '300');
+
+    // Seleciona a categoria Investimentos → revela o seletor de destino
+    await user.selectOptions(screen.getByLabelText('Categoria da transação'), 'Investimentos');
+    expect(await screen.findByLabelText('Destino do investimento')).toBeInTheDocument();
+
+    // Tenta salvar SEM escolher destino: deve bloquear e avisar via toast
+    await user.click(screen.getByRole('button', { name: /^salvar$/i }));
+
+    expect(await screen.findByText(/escolha um destino para o investimento/i)).toBeInTheDocument();
+    expect(addTransactionSpy).not.toHaveBeenCalled();
+  });
+
+  // Integração Investimentos ↔ goals: o saldo do destino (cofrinho/ativo) é derivado
+  // do ledger no backend; o Dashboard precisa re-buscar os totais de patrimônio após o
+  // aporte, senão o painel mostra o saldo do "goal" desatualizado.
+  it('re-busca os totais de patrimônio (goals) após registrar um aporte', async () => {
+    const { listarInvestimentos } = await import('../services/investments');
+    const { user } = renderDashboard();
+
+    await user.click(await screen.findByRole('button', { name: /nova transação/i }));
+    await user.type(screen.getByLabelText('Descrição da transação'), 'Aporte CDB');
+    await user.type(screen.getByLabelText('Valor em reais'), '300');
+    await user.selectOptions(screen.getByLabelText('Categoria da transação'), 'Investimentos');
+
+    // Escolhe um tipo de ativo e o nomeia → o seletor emite um destino válido (novoDestino).
+    await user.selectOptions(await screen.findByLabelText('Destino do investimento'), 'CDB');
+    await user.type(await screen.findByLabelText('Nome do ativo'), 'CDB Banco X');
+
+    const chamadasAntes = listarInvestimentos.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: /^salvar$/i }));
+
+    await waitFor(() => {
+      expect(addTransactionSpy).toHaveBeenCalled();
+      expect(listarInvestimentos.mock.calls.length).toBeGreaterThan(chamadasAntes);
+    });
   });
 });

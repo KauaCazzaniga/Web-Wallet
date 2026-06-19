@@ -42,11 +42,20 @@ const investmentSchema = new mongoose.Schema(
             default: '',
         },
 
-        /** Total aportado em reais (≥ 0) */
+        /** Total aportado em reais (≥ 0).
+         *  Projeção mantida: valor = saldoBase + Σ aportes vinculados. */
         valor: {
             type: Number,
             required: [true, 'Valor é obrigatório.'],
             min: [0, 'Valor não pode ser negativo.'],
+        },
+
+        /** Total aportado congelado na migração (saldo que o ativo já tinha antes da
+         *  feature de roteamento de aportes). Novos aportes passam por transação vinculada. */
+        saldoBase: {
+            type: Number,
+            default: 0,
+            min: [0, 'Saldo base não pode ser negativo.'],
         },
 
         /** Rendimento acumulado calculado ou informado pelo usuário */

@@ -3,6 +3,7 @@
 // Depende de: useFinance, gastosFixos, api
 
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import styled, { keyframes } from 'styled-components';
 import { X, Trash2, Plus, Sparkles } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
@@ -15,16 +16,21 @@ const fadeIn = keyframes`
 `;
 
 const ModalOverlay = styled.div`
-  position: fixed; inset: 0; background-color: rgba(0,8,4,0.72);
-  backdrop-filter: blur(4px);
-  display: flex; align-items: center; justify-content: center; z-index: 100;
+  position: fixed; inset: 0; background-color: var(--dash-shell);
+  display: flex; align-items: center; justify-content: center; z-index: 600;
 `;
 const ModalContent = styled.div`
-  background: var(--dash-surface); padding: 2rem; border-radius: 1rem;
+  background: var(--dash-surface); border-radius: 1rem;
   width: 100%; max-width: 450px;
-  max-height: 90vh; overflow-y: auto;
+  max-height: 90vh;
+  display: flex; flex-direction: column;
   border: 1px solid var(--dash-border);
   box-shadow: var(--dash-shadow); animation: ${fadeIn} 0.2s ease;
+`;
+const ModalBody = styled.div`
+  padding: 2rem 2rem 0 2rem;
+  overflow-y: auto;
+  flex: 1 1 auto;
 `;
 const ModalHeader = styled.div`
   display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;
@@ -32,7 +38,12 @@ const ModalHeader = styled.div`
   button { background: none; border: none; cursor: pointer; color: var(--dash-muted); padding: 0.25rem; border-radius: 0.25rem; &:hover { color: var(--dash-heading); } }
 `;
 const ModalFooter = styled.div`
-  display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;
+  display: flex; justify-content: flex-end; gap: 0.75rem;
+  padding: 1.25rem 2rem;
+  border-top: 1px solid var(--dash-border);
+  flex-shrink: 0;
+  background: var(--dash-surface);
+  border-radius: 0 0 1rem 1rem;
   button {
     padding: 0.5rem 1.25rem; border-radius: 0.5rem; font-weight: 500;
     cursor: pointer; border: none; font-size: 0.875rem; transition: all 0.15s;
@@ -41,21 +52,24 @@ const ModalFooter = styled.div`
   .save   { background: var(--btn-bg, linear-gradient(135deg,#2563eb 0%,#60a5fa 100%)); color: var(--btn-text,#fff); border: 1px solid var(--btn-border,transparent); box-shadow: var(--btn-shadow,0 4px 16px rgba(59,130,246,0.35)); &:hover { filter: brightness(1.04); box-shadow: var(--btn-hover-shadow); } }
 `;
 const GoalItem = styled.div`
-  display: flex; align-items: center; gap: 12px; width: 100%;
+  display: flex; align-items: center; gap: 12px;
   padding: 0.85rem 1rem; background: var(--dash-surface-muted); border: 1px solid var(--dash-border);
   border-radius: 0.75rem; margin-bottom: 0.65rem;
   box-shadow: var(--dash-soft-shadow);
   .goal-info {
-    display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; justify-content: space-between; width: 100%;
+    display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; justify-content: space-between;
   }
-  span { font-size: 0.95rem; white-space: nowrap; color: var(--dash-heading); }
+  span {
+    font-size: 0.95rem; color: var(--dash-heading);
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   input {
-    width: 7rem; padding: 0.6rem 0.8rem; border: 1px solid var(--dash-border-strong);
+    width: 6rem; padding: 0.6rem 0.8rem; border: 1px solid var(--dash-border-strong);
     border-radius: 0.625rem; font-size: 0.875rem; outline: none; background: var(--dash-input-bg);
     color: var(--dash-heading); -webkit-text-fill-color: var(--dash-heading); flex-shrink: 0;
     &:focus { border-color: var(--dash-primary); box-shadow: 0 0 0 3px rgba(96,165,250,0.15); }
   }
-  button { color: #ef4444; border: none; background: none; cursor: pointer; padding: 0.35rem; border-radius: 0.375rem; flex-shrink: 0; &:hover { background: #fef2f2; } }
+  button { color: #ef4444; border: none; background: none; cursor: pointer; padding: 0.35rem; border-radius: 0.375rem; flex-shrink: 0; display: flex; align-items: center; &:hover { background: #fef2f2; } }
 `;
 const FormGroup = styled.div`
   display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.875rem;
@@ -175,112 +189,117 @@ export default function GerenciarMetas({ mesSelecionado, notify, onSaved }) {
         Gerenciar Metas
       </span>
 
-      {open && (
+      {open && createPortal(
         <ModalOverlay onClick={e => e.target === e.currentTarget && handleClose()}>
           <ModalContent>
-            <ModalHeader>
-              <h3>Gerenciar Metas</h3>
-              <button onClick={handleClose}><X size={18} /></button>
-            </ModalHeader>
+            <ModalBody>
+              <ModalHeader>
+                <h3>Gerenciar Metas</h3>
+                <button onClick={handleClose}><X size={18} /></button>
+              </ModalHeader>
 
-            {/* Metas de categorias normais */}
-            <div style={{ marginBottom: '1.25rem' }}>
-              {Object.keys(goalDrafts).length === 0
-                ? <p style={{ fontSize: '0.875rem', color: 'var(--dash-muted)', textAlign: 'center', padding: '0.75rem 0' }}>
-                    Nenhuma meta definida ainda.
-                  </p>
-                : Object.entries(goalDrafts).map(([cat, val]) => (
-                  <GoalItem key={cat}>
+              {/* Metas de categorias normais */}
+              <div style={{ marginBottom: '1.25rem' }}>
+                {Object.keys(goalDrafts).length === 0
+                  ? <p style={{ fontSize: '0.875rem', color: 'var(--dash-muted)', textAlign: 'center', padding: '0.75rem 0' }}>
+                      Nenhuma meta definida ainda.
+                    </p>
+                  : Object.entries(goalDrafts).map(([cat, val]) => (
+                    <GoalItem key={cat}>
+                      <div className="goal-info">
+                        <span>{visibleCatIcons[cat] || '📦'} <strong>{cat}</strong></span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={val}
+                          onChange={e => handleGoalDraftChange(cat, e.target.value)}
+                          aria-label={`Meta da categoria ${cat}`}
+                        />
+                      </div>
+                      <button onClick={() => handleRemoveGoal(cat)} title="Remover">
+                        <Trash2 size={14} />
+                      </button>
+                    </GoalItem>
+                  ))
+                }
+              </div>
+
+              {/* Gastos fixos */}
+              <div style={{ borderTop: '1px solid var(--dash-border)', paddingTop: '1rem', marginBottom: '1.25rem' }}>
+                <p style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--dash-muted-strong)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>
+                  🔗 Gastos Fixos
+                </p>
+                {visibleGastosFix.map(({ key, label, icon }) => (
+                  <GoalItem key={key}>
                     <div className="goal-info">
-                      <span>{visibleCatIcons[cat] || '📦'} <strong>{cat}</strong></span>
+                      <span>{icon} <strong>{label}</strong></span>
                       <input
                         type="number"
                         min="0"
                         step="0.01"
-                        value={val}
-                        onChange={e => handleGoalDraftChange(cat, e.target.value)}
-                        aria-label={`Meta da categoria ${cat}`}
+                        value={gfDrafts[key] || '0'}
+                        onChange={e => setGfDrafts(prev => ({ ...prev, [key]: e.target.value }))}
+                        aria-label={`Meta de ${label}`}
                       />
                     </div>
-                    <button onClick={() => handleRemoveGoal(cat)} title="Remover">
-                      <Trash2 size={14} />
-                    </button>
                   </GoalItem>
-                ))
-              }
-            </div>
-
-            {/* Gastos fixos */}
-            <div style={{ borderTop: '1px solid var(--dash-border)', paddingTop: '1rem', marginBottom: '1.25rem' }}>
-              <p style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--dash-muted-strong)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>
-                🔗 Gastos Fixos
-              </p>
-              {visibleGastosFix.map(({ key, label, icon }) => (
-                <GoalItem key={key}>
-                  <div className="goal-info">
-                    <span>{icon} <strong>{label}</strong></span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={gfDrafts[key] || '0'}
-                      onChange={e => setGfDrafts(prev => ({ ...prev, [key]: e.target.value }))}
-                      aria-label={`Meta de ${label}`}
-                    />
-                  </div>
-                </GoalItem>
-              ))}
-            </div>
-
-            {/* Adicionar nova meta */}
-            <div style={{ borderTop: '1px solid var(--dash-border)', paddingTop: '1rem' }}>
-              <p style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--dash-muted-strong)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>
-                Adicionar nova meta
-              </p>
-              <FormGroup>
-                <label>Categoria</label>
-                <select value={newGoal.categoria} onChange={e => setNewGoal({ ...newGoal, categoria: e.target.value })}>
-                  {visibleCats.filter(c => c !== 'Salário').map(c =>
-                    <option key={c} value={c}>{visibleCatIcons[c] || '📦'} {c}</option>
-                  )}
-                </select>
-              </FormGroup>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <input
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  placeholder="R$ Limite mensal"
-                  value={newGoal.valor}
-                  onChange={e => setNewGoal({ ...newGoal, valor: e.target.value })}
-                  style={{
-                    flex: 1, padding: '0.7rem 0.875rem', border: '1px solid var(--dash-border)',
-                    borderRadius: '0.5rem', fontSize: '0.875rem', outline: 'none',
-                    background: 'var(--dash-input-bg)', color: 'var(--dash-heading)',
-                    WebkitTextFillColor: 'var(--dash-heading)',
-                  }}
-                />
-                <button
-                  onClick={handleAddGoal}
-                  style={{
-                    background: 'var(--btn-bg, linear-gradient(135deg, #2563eb 0%, #60a5fa 100%))',
-                    color: 'var(--btn-text, #fff)',
-                    border: '1px solid var(--btn-border, transparent)',
-                    color: '#fff', border: 'none', borderRadius: '0.5rem',
-                    padding: '0 1rem', cursor: 'pointer', display: 'flex', alignItems: 'center',
-                  }}
-                >
-                  <Plus size={18} />
-                </button>
+                ))}
               </div>
-            </div>
+
+              {/* Adicionar nova meta */}
+              <div style={{ borderTop: '1px solid var(--dash-border)', paddingTop: '1rem', paddingBottom: '1.25rem' }}>
+                <p style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--dash-muted-strong)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>
+                  Adicionar nova meta
+                </p>
+                <FormGroup>
+                  <label>Categoria</label>
+                  <select value={newGoal.categoria} onChange={e => setNewGoal({ ...newGoal, categoria: e.target.value })}>
+                    {visibleCats.filter(c => c !== 'Salário').map(c =>
+                      <option key={c} value={c}>{visibleCatIcons[c] || '📦'} {c}</option>
+                    )}
+                  </select>
+                </FormGroup>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    placeholder="R$ Limite mensal"
+                    value={newGoal.valor}
+                    onChange={e => setNewGoal({ ...newGoal, valor: e.target.value })}
+                    style={{
+                      flex: 1, padding: '0.7rem 0.875rem', border: '1px solid var(--dash-border)',
+                      borderRadius: '0.5rem', fontSize: '0.875rem', outline: 'none',
+                      background: 'var(--dash-input-bg)', color: 'var(--dash-heading)',
+                      WebkitTextFillColor: 'var(--dash-heading)',
+                    }}
+                  />
+                  <button
+                    onClick={handleAddGoal}
+                    style={{
+                      background: 'var(--btn-bg, linear-gradient(135deg, #2563eb 0%, #60a5fa 100%))',
+                      color: 'var(--btn-text, #fff)',
+                      border: '1px solid var(--btn-border, transparent)',
+                      borderRadius: '0.5rem',
+                      padding: '0 1rem', cursor: 'pointer', display: 'flex', alignItems: 'center',
+                    }}
+                  >
+                    <Plus size={18} />
+                  </button>
+                </div>
+              </div>
+            </ModalBody>
 
             <ModalFooter>
               <button className="cancel" onClick={handleClose}>Fechar</button>
               <button className="save" onClick={handleSaveAllGoals}>Salvar tudo</button>
             </ModalFooter>
           </ModalContent>
-        </ModalOverlay>
+        </ModalOverlay>,
+        // Portal para o container temático do Dashboard (não document.body): escapa do
+        // stacking context dos panels transformados E mantém as variáveis --dash-* no escopo.
+        document.getElementById('dashboard-root') || document.body
       )}
     </>
   );

@@ -29,6 +29,33 @@ Fluxo de fetch:
 Mês histórico = `mesSelecionado !== competenciaHoje()` → botões de ação
 desabilitados (sem add, sem import, sem aporte).
 
+**Roteamento de aportes (decisão #5 / RW-1):** quando `categoria === 'Investimentos'` (modal
+Nova Transação) ou no modal Registrar Aporte, o `SeletorDestinoInvestimento` é renderizado e o
+destino é **obrigatório** — o handler bloqueia o save via `notify()` (nunca `window.alert`) e
+anexa `investimentoRef`/`novoDestino` ao payload. Estados: `txDestino`, `investDestino`,
+`importDestinos` (por `idLocal`). `handleConfirmImport` bloqueia o submit enquanto qualquer linha
+`Investimentos` selecionada estiver sem destino. Após a mutação, mantém o contrato de cache
+(`clearCache()` + `fetchMesSelecionado({ silent:true, skipCache:true })`).
+
+`sugestaoMensal` é carregado via `obterConfigInvestimento()` no mount + `visibilitychange`. O
+`MetaInvestimentoCard` é exibido junto dos `GoalCards`, alimentado por `aporteMesSelecionado` e
+`sugestaoMensal`; o CTA navega para `/investimentos`.
+
+**Integração Investimentos ↔ goals (totais de patrimônio):** `portfolioTotal`/`cofrinhoTotal`
+(exibidos no `InvestmentPanel`) são derivados dos saldos de ativos/cofrinhos, que o backend
+recalcula a partir do ledger (`recalcularSaldoDestino`). São buscados por `refetchPatrimonio()`
+(`listarInvestimentos` + `listarCofrinhos`) no mount + `visibilitychange` **e** após cada aporte
+feito no Dashboard — `handleSaveTransaction` (categoria `Investimentos`), `handleSaveInvestment` e
+`handleConfirmImport` (quando há linha `Investimentos`). Sem esse re-fetch o painel mostra o saldo
+do destino desatualizado até a próxima troca de aba.
+
+### `Investimentos.jsx`
+Aba de carteira/cofrinhos. Bloco "Meta de Investimento": input de renda mensal + slider de
+percentual (default 10%), carregado via `obterConfigInvestimento()` no mount e salvo via
+`salvarConfigInvestimento({ rendaMensal, percentualSugestao })`. `sugestaoMensal = renda ×
+percentual` calculada em tempo real; exibe `MetaInvestimentoCard` ao lado. Percentual validado
+em `(0, 1]`.
+
 ### `Relatorios.jsx`
 Relatórios mensais. Busca todos os meses com dados e monta array
 `mesesProcessados` via `processarMeses()`. Compõe:

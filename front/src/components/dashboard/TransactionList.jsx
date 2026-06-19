@@ -4,7 +4,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import styled from 'styled-components';
-import { Trash2, Search, X } from 'lucide-react';
+import { Trash2, Pencil, Search, X } from 'lucide-react';
 import { Panel, PanelHeader } from './dashboardStyles';
 import { fmt, parseDate, getTransactionRawDate, resolveCatDisplay, ITEMS_POR_PAGINA } from './dashboardUtils';
 import { GASTOS_FIXOS } from '../../constants/gastosFixos';
@@ -70,10 +70,18 @@ const Table = styled.table`
   }
 `;
 const TdMuted   = styled.td`color: var(--dash-muted) !important; font-size: 0.8rem !important;`;
+const AcoesCell = styled.div`display: inline-flex; align-items: center; gap: 0.25rem;`;
 const DelBtn    = styled.button`
   padding: 0.35rem; border: none; background: none; cursor: pointer;
   border-radius: 0.375rem; color: var(--dash-muted); transition: all 0.15s;
   &:hover { color: #ef4444; background: var(--dash-danger-soft); }
+  svg { transition: transform 0.2s ease, filter 0.2s ease; }
+  &:hover svg { transform: translateY(-2px) scale(1.08); filter: brightness(1.15); }
+`;
+const EditBtn   = styled.button`
+  padding: 0.35rem; border: none; background: none; cursor: pointer;
+  border-radius: 0.375rem; color: var(--dash-muted); transition: all 0.15s;
+  &:hover { color: var(--dash-primary); background: var(--dash-primary-soft); }
   svg { transition: transform 0.2s ease, filter 0.2s ease; }
   &:hover svg { transform: translateY(-2px) scale(1.08); filter: brightness(1.15); }
 `;
@@ -155,6 +163,7 @@ const ALL_CAT_OPTIONS = [
  * @param {boolean}  loadingMes     - Carregando dados do mês
  * @param {string}   labelMes       - Label formatado do mês (ex: "Abril 2025")
  * @param {string[]} highlightedIds - IDs das transações recém-importadas
+ * @param {Function} onEdit         - Callback ao clicar em editar (recebe a transação)
  * @param {Function} onDelete       - Callback ao clicar em excluir (recebe a transação)
  * @param {Function} onDeleteAll    - Callback ao clicar em "Excluir tudo"
  * @param {Function} onAddFirst     - Abre o modal de nova transação (estado vazio)
@@ -164,6 +173,7 @@ export default function TransactionList({
   loadingMes,
   labelMes,
   highlightedIds,
+  onEdit,
   onDelete,
   onDeleteAll,
   onAddFirst,
@@ -232,15 +242,13 @@ export default function TransactionList({
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </CatSelect>
-      </FilterBar>
 
-      {transacoesMes.length > 0 && !hasFilter && (
-        <div style={{ padding: '0 1.5rem 1rem', display: 'flex', justifyContent: 'flex-end' }}>
-          <TextLink type="button" onClick={onDeleteAll}>
+        {transacoesMes.length > 0 && !hasFilter && (
+          <TextLink type="button" onClick={onDeleteAll} style={{ marginLeft: 'auto' }}>
             <Trash2 size={14} /> Excluir tudo
           </TextLink>
-        </div>
-      )}
+        )}
+      </FilterBar>
 
       <TableScroll>
       <Table>
@@ -303,9 +311,14 @@ export default function TransactionList({
                   {isIn ? '+' : '-'} R$ {fmt(tx.valor)}
                 </td>
                 <td>
-                  <DelBtn onClick={() => onDelete(tx)} title="Excluir">
-                    <Trash2 size={14} />
-                  </DelBtn>
+                  <AcoesCell>
+                    <EditBtn onClick={() => onEdit(tx)} title="Editar">
+                      <Pencil size={14} />
+                    </EditBtn>
+                    <DelBtn onClick={() => onDelete(tx)} title="Excluir">
+                      <Trash2 size={14} />
+                    </DelBtn>
+                  </AcoesCell>
                 </td>
               </tr>
             );

@@ -16,6 +16,8 @@ router.post('/iniciar', validate(schemas.iniciarMes), walletController.iniciarMe
 router.post('/transacao', validate(schemas.transacao), walletController.adicionarTransacao);
 router.post('/transacoes/importar', validate(schemas.importacao), walletController.importarTransacoes);
 router.get('/extrato/:competencia', walletController.obterExtrato);
+router.patch('/transacao/:transacaoId', verifyTransactionOwnership, validate(schemas.editarTransacao), walletController.editarTransacao);
+router.patch('/:competencia/transacao/:transacaoId', verifyTransactionOwnership, validate(schemas.editarTransacao), walletController.editarTransacao);
 router.delete('/transacao/:transacaoId', verifyTransactionOwnership, walletController.deletarTransacao);
 router.delete('/:competencia/transacao/:transacaoId', verifyTransactionOwnership, walletController.deletarTransacao);
 router.delete('/:competencia/transacoes', walletController.deletarTodasTransacoes);

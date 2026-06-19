@@ -28,6 +28,28 @@ const CATEGORIAS_VALIDAS = [
     'gastos_fixos.seguroCarro', 'gastos_fixos.condominio',
 ];
 
+// Vínculo opcional com um destino de investimento (cofrinho/ativo) existente.
+// destinoTipo + destinoId; validação de existência/ownership fica no controller (RW-1).
+const investimentoRefSchema = Joi.object({
+    destinoTipo: Joi.string().valid('cofrinho', 'ativo').required(),
+    destinoId: Joi.string().required(),
+});
+
+// Payload para criar o destino na hora (RW-6). Os campos variam por tipo; a
+// validação fina (valorMeta ≥ 1, tipo de ativo válido, cor #rrggbb) fica no controller.
+const novoDestinoSchema = Joi.object({
+    destinoTipo: Joi.string().valid('cofrinho', 'ativo').required(),
+    nome: Joi.string().min(1).max(120).required(),
+    // Campos de cofrinho
+    valorMeta: Joi.number().positive(),
+    cor: Joi.string(),
+    icone: Joi.string(),
+    prazo: Joi.string().allow('', null),
+    // Campos de ativo
+    tipo: Joi.string(),
+    taxa: Joi.string().allow('', null),
+}).unknown(false);
+
 const transacaoSchema = Joi.object({
     competencia: Joi.string().pattern(/^\d{4}-\d{2}$/).required().messages({
         'string.pattern.base': 'competencia deve estar no formato YYYY-MM.',
@@ -53,6 +75,35 @@ const transacaoSchema = Joi.object({
     tags: Joi.array().items(Joi.string().max(50)).max(10).default([]),
     data_hora: Joi.string().isoDate().allow('', null).optional(),
     importadoViaPdf: Joi.boolean().optional(),
+    // Roteamento de aporte (§6.2): destino existente OU criação na hora.
+    investimentoRef: investimentoRefSchema.optional(),
+    novoDestino: novoDestinoSchema.optional(),
+});
+
+// PATCH parcial de transação — só os campos enviados são alterados (mín. 1).
+// categoria é validada como string livre (e não contra CATEGORIAS_VALIDAS) para
+// preservar transações já existentes com categoria custom ou `assinaturas.*`,
+// já que o model trata `categoria` como String livre.
+const editarTransacaoSchema = Joi.object({
+    tipo: Joi.string().valid('receita', 'despesa').messages({
+        'any.only': 'tipo deve ser "receita" ou "despesa".',
+    }),
+    categoria: Joi.string().min(1).max(60).messages({
+        'string.min': 'categoria não pode estar vazia.',
+        'string.max': 'categoria inválida.',
+    }),
+    valor: Joi.number().positive().messages({
+        'number.positive': 'valor deve ser positivo.',
+    }),
+    descricao: Joi.string().min(1).max(200).messages({
+        'string.min': 'descricao não pode estar vazia.',
+        'string.max': 'descricao não pode ter mais de 200 caracteres.',
+    }),
+    data_hora: Joi.string().isoDate().messages({
+        'string.isoDate': 'data deve estar no formato ISO (YYYY-MM-DD).',
+    }),
+}).min(1).messages({
+    'object.min': 'Informe ao menos um campo para editar.',
 });
 
 const iniciarMesSchema = Joi.object({
@@ -70,6 +121,9 @@ const importacaoItemSchema = Joi.object({
     descricao: Joi.string().min(1).max(200).required(),
     tags: Joi.array().items(Joi.string().max(50)).max(10).default([]),
     data_hora: Joi.string().isoDate().allow('', null).optional(),
+    // Roteamento de aporte por item (§6.2): destino existente OU criação na hora.
+    investimentoRef: investimentoRefSchema.optional(),
+    novoDestino: novoDestinoSchema.optional(),
 });
 
 const importacaoSchema = Joi.object({
@@ -87,12 +141,29 @@ const definirLimitesSchema = Joi.object({
     }),
 });
 
+// Config de investimento por usuário (§4.4/RM-2). PATCH parcial: ao menos 1 campo.
+// rendaMensal ≥ 0; percentualSugestao em (0, 1]. A validação fina (RM-2) é
+// reforçada no controller via percentualSugestaoValido.
+const investmentConfigSchema = Joi.object({
+    rendaMensal: Joi.number().min(0).messages({
+        'number.min': 'rendaMensal não pode ser negativa.',
+    }),
+    percentualSugestao: Joi.number().greater(0).max(1).messages({
+        'number.greater': 'percentualSugestao deve ser maior que 0.',
+        'number.max': 'percentualSugestao deve ser no máximo 1 (100%).',
+    }),
+}).min(1).messages({
+    'object.min': 'Informe ao menos um campo (rendaMensal ou percentualSugestao).',
+});
+
 module.exports = {
     validate,
     schemas: {
         transacao: transacaoSchema,
+        editarTransacao: editarTransacaoSchema,
         iniciarMes: iniciarMesSchema,
         importacao: importacaoSchema,
         definirLimites: definirLimitesSchema,
+        investmentConfig: investmentConfigSchema,
     },
 };
