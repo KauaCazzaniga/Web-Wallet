@@ -139,6 +139,26 @@ const percentualSugestaoValido = (p) => {
 const sugestaoMensal = (rendaMensal, percentual) =>
     sanitizarValor(Number(rendaMensal) * Number(percentual));
 
+/**
+ * Saldo pré-existente de um ativo cujo `saldoBase` ficou 0 indevidamente.
+ *
+ * A projeção é `valor = saldoBase + Σ contribuições vinculadas`. Um ativo criado pelo
+ * formulário nascia com `valor` preenchido e `saldoBase` 0, o que fazia o primeiro
+ * recálculo apagar o valor inicial. O saldo que não veio do ledger é a diferença.
+ *
+ * Retorna 0 quando não há nada a reparar — o que torna a migração idempotente e
+ * preserva os ativos criados na hora pelo roteamento de aportes (nesses, `saldoBase` 0
+ * é legítimo porque o `valor` inteiro vem das transações, logo a diferença é 0).
+ *
+ * @param {*} valor            - `valor` atual do ativo
+ * @param {*} somaContribuicoes - Σ das contribuições vinculadas (despesa +, receita −)
+ * @returns {number} novo `saldoBase` (≥ 0)
+ */
+const saldoBaseReparado = (valor, somaContribuicoes) => {
+    const diferenca = sanitizarValor(Number(valor) - Number(somaContribuicoes));
+    return diferenca > 0 ? diferenca : 0;
+};
+
 module.exports = {
     competenciaEhValida,
     tipoInvestimentoEhValido,
@@ -153,4 +173,5 @@ module.exports = {
     refInvestimentoEhValida,
     percentualSugestaoValido,
     sugestaoMensal,
+    saldoBaseReparado,
 };

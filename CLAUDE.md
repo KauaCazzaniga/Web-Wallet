@@ -50,7 +50,10 @@ domain tests. Pure, testable domain logic lives in `back/src/utils/validators.js
 `npm run test` (Vitest).
 
 The frontend expects the API at `http://localhost:3000/api` (see `front/src/services/api.js`).
-On boot, `server.js` runs an idempotent `runMigrations()` that remaps legacy categories.
+On boot, `server.js` runs an idempotent `runMigrations()` (legacy categories + `saldoBase`).
+It fires from `app.listen` locally **and** at module load on Vercel (once per cold start),
+because the serverless handler imports the app and `require.main === module` is false there —
+see `models/CLAUDE.md`. Every migration must be idempotent *and* cheap when there's nothing to do.
 
 ---
 
@@ -100,8 +103,9 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **Investment** (`/api/investments`) — `tipo ∈ TIPOS_VALIDOS`. Invariants: `rendimento ≥ 0`,
   `mesInicio` in `YYYY-MM`. `valor` é **projeção derivada** (`saldoBase + Σ aportes vinculados`):
   `PATCH /:id/aportar` cria tx `despesa` vinculada e recalcula (RI-1/RI-2); `PUT /:id` **rejeita
-  `valor`** no body (RI-3); atualizar `rendimento` não gera transação (RI-4). Soft-delete
-  (`ativo = false`). Config de investimento por usuário em `GET|PUT /config` (estática, antes de
+  `valor`** no body (RI-3); atualizar `rendimento` não gera transação (RI-4). `POST /investments`
+  semeia `saldoBase = valor` (RI-6) — sem isso o primeiro recálculo apaga o valor inicial.
+  Soft-delete (`ativo = false`). Config de investimento por usuário em `GET|PUT /config` (estática, antes de
   `/:id`): `{ rendaMensal, percentualSugestao, sugestaoMensal }`, `sugestaoMensal` derivado
   (`renda × percentual`), `percentual ∈ (0,1]` (RM-1/RM-2).
 - **Goal/Cofrinho** (`/api/investments/goals`) — invariants: `valorMeta ≥ 1`, `valorAtual ≥ 0`
@@ -123,7 +127,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 `utils/validators.js` (pure domain — prime test target): `competenciaEhValida`,
 `tipoInvestimentoEhValido`, `valorPositivo`, `valorNaoNegativo`, `corHexEhValida`,
 `prazoEhValido`, `stringObrigatoria`, `sanitizarValor`, `destinoTipoEhValido`,
-`movimentoCoerente`, `refInvestimentoEhValida`, `percentualSugestaoValido`, `sugestaoMensal`.
+`movimentoCoerente`, `refInvestimentoEhValida`, `percentualSugestaoValido`, `sugestaoMensal`,
+`saldoBaseReparado`.
 
 ---
 
@@ -173,6 +178,24 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `SeletorDestinoInvestimento` não renderiza. No import já vem de `CATEGORIAS_IMPORTACAO`. A meta mensal usa cores **invertidas**
   (`MetaInvestimentoCard`): abaixo do alvo = vermelho, no/acima = verde, renda não configurada =
   neutro com CTA. Saldo de cofrinho/ativo **nunca** é exibido negativo.
+- **Aporte é sempre derivado do ledger, nunca do ativo.** "Aporte do Mês" e o histórico de
+  evolução patrimonial saem das transações `categoria === 'Investimentos'` da competência, via
+  `front/src/utils/aportes.js` (`somarAportes`, `derivarEvolucaoAportes`) — fonte única usada
+  pelo Dashboard **e** pela aba Investimentos, para as duas não divergirem. **Nunca** derivar de
+  `Investment.mesInicio`/`valor`: `mesInicio` é o mês de criação do ativo, então aporte em ativo
+  antigo não conta e depósito em cofrinho (sem `mesInicio`) nunca conta. Aporte é **líquido** —
+  saque (`receita` em `Investimentos`) subtrai, mesmo sinal do backend. Na aba Investimentos o
+  `valor` do ativo é read-only na edição (RI-3); mudar saldo só via **Aportar**.
+- **`Investimentos` não é categoria orçável.** Aporte é transferência de patrimônio, não
+  consumo: fica fora do orçamento mensal e da quebra por categoria de gasto — contá-lo faria o
+  orçamento estourar quanto mais a pessoa investe. Regra única em
+  `ehCategoriaDeGasto` (`dashboard/dashboardUtils.js`), aplicada por
+  `agregarGastosPorCategoria` e `somarDespesasOrcaveis` e no select de metas do
+  `GerenciarMetas`. O acompanhamento do aporte é o `MetaInvestimentoCard`, não um limite.
+  **O KPI "Despesas" e o saldo continuam incluindo o aporte** — são saída de caixa, e
+  `saldo_inicial + receitas − despesas` precisa fechar com o resumo do backend; o card exibe
+  uma nota do quanto foi aporte. A categoria **permanece** em `CATS`/`CAT_ICONS`, senão deixa
+  de ser selecionável na Nova Transação e o `SeletorDestinoInvestimento` some.
 
 ---
 
@@ -183,6 +206,9 @@ affected suites pass.
 
 **Setup**: Vitest 4 + React Testing Library 16; `jsdom` on the frontend; global mocks in
 `front/src/test-setup.js` (`matchMedia`, `ResizeObserver`, `scrollIntoView`).
+`testTimeout: 20000` in `front/vite.config.js` — the Dashboard `userEvent` tests chain several
+click/type steps and intermittently blow the 5s default under the parallel suite load (they
+pass in isolation). Don't lower it without re-checking those.
 
 **Domain-oriented rules**:
 - **Name tests by the rule**: `it('rejeita aporte com valor negativo')`, not `it('retorna 400')`.

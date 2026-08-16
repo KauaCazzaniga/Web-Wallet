@@ -50,6 +50,30 @@ Preserva quebras de linha pela posição Y dos itens da página.
 | `gerarChaveTransacao({data, valor, descricao})` | Chave de deduplicação |
 | `prepararTransacoesImportadas(transacoes)` | Normaliza + sugere categoria + `incluir: true` |
 
+### `aportes.js`
+
+Regra de aporte derivada do **ledger** — fonte única no frontend. Todo consumidor que
+precise saber "quanto foi aportado" tem de passar por aqui.
+
+| Export | Descrição |
+|--------|-----------|
+| `CATEGORIA_INVESTIMENTO` | `'Investimentos'` — categoria que marca a transação como aporte |
+| `MESES_EVOLUCAO` | Tamanho padrão da janela do gráfico (6) |
+| `contribuicaoAporte(tx)` | Sinal §3.1: `despesa` → `+valor`, `receita` → `−valor`; 0 para outra categoria ou soft-deletada |
+| `somarAportes(transacoes)` | Aporte líquido de uma competência (depósitos − saques) |
+| `competenciasRecentes(competenciaFinal, n)` | Janela `"YYYY-MM"` em ordem cronológica |
+| `rotularCompetencia(competencia)` | `'2026-08'` → `'ago 26'` (tira ponto e ` de ` do ICU) |
+| `derivarEvolucaoAportes(serie, patrimonioAtual)` | Série `{ mes, aporte, patrimonio }` do gráfico |
+
+**Por que existe**: aporte **nunca** se deriva de metadado do ativo. `Investment.mesInicio`
+é o mês de *criação* do ativo, não do aporte — usá-lo faz aporte em ativo antigo sumir e
+ignora depósito em cofrinho (que não tem `mesInicio`). Espelha `contribuicaoTransacao` do
+backend, então as duas pontas somam com o mesmo sinal.
+
+`derivarEvolucaoAportes` reconstrói o patrimônio **de trás para frente** a partir do
+patrimônio atual (`patrimônio do mês anterior = patrimônio do mês − aporte do mês`), de
+modo que o último ponto sempre bate com o KPI. Nunca produz patrimônio negativo.
+
 ## Regras
 
 - **Funções puras** — nenhum import de React, nenhuma chamada de hook aqui.

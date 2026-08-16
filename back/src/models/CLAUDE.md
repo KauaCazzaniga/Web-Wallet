@@ -96,6 +96,15 @@ se há referências externas.
 - `deletadoEm: null` indica transação ativa. Filtrar sempre com
   `!transacao.deletadoEm` antes de exibir ou calcular.
 
+## Quando `runMigrations()` roda
+
+Local (`node server.js`): dentro do `app.listen`, via `require.main === module`.
+**Produção (Vercel)**: o app é *importado* como handler serverless, então `require.main` não é o
+módulo e aquele ramo nunca executa — por isso há um `else` que dispara `runMigrations()` no
+carregamento do módulo, **uma vez por cold start**, sem `await` (não atrasa nem derruba a
+primeira requisição). Guardado por `NODE_ENV !== 'test'`. Toda migração daqui tem de ser
+idempotente **e barata quando não há o que fazer**, porque cold start acontece com frequência.
+
 ## Migração `saldoBase` (em `runMigrations()` do `server.js`, idempotente)
 
 - Para cada `Goal` **sem** `saldoBase`: `saldoBase = valorAtual` atual.
@@ -105,3 +114,24 @@ se há referências externas.
   agregação (`[{ $set: { saldoBase: '$valorAtual' } }]`) para copiar campo-a-campo.
 - Transações legadas com `categoria: 'Investimentos'` **sem** `investimentoRef` **não são
   tocadas** — preservadas como histórico genérico (ainda contam em `totalInvestido`).
+
+## Reparo `saldoBase` de ativos criados via formulário (mesmo `runMigrations()`, idempotente)
+
+A migração acima só cobre documentos **sem** o campo. Ativos criados por `POST /investments`
+depois da feature nasciam com `valor` preenchido e `saldoBase` no default `0` (bug RI-6, já
+corrigido no controller), o que quebrava a projeção `valor = saldoBase + Σ` e fazia o primeiro
+recálculo zerar o valor inicial. O reparo reconstrói o saldo pré-existente:
+
+- **Busca os candidatos primeiro** (`{ saldoBase: 0, valor: { $gt: 0 } }`) e sai cedo se não
+  houver nenhum — em regime permanente o custo é uma query só. Só então agrega
+  `Wallet.transacoes` ativas com `investimentoRef.destinoTipo: 'ativo'` e `destinoId` **entre
+  os candidatos**, somando com o sinal §3.1 (`despesa` +, `receita` −) por `destinoId`. A ordem
+  importa: o `$unwind` sem esse recorte varreria as carteiras de todos os usuários a cada
+  execução.
+- Novo valor via `saldoBaseReparado(valor, Σ)` (`utils/validators.js`, função pura testada)
+  = `valor − Σ`, nunca negativo. Escreve por `bulkWrite` só onde a diferença é `> 0`.
+- **Guarda de idempotência dupla**: ativos criados na hora pelo roteamento de aportes têm
+  `saldoBase: 0` legítimo e `valor === Σ` → diferença 0 → ignorados; depois do reparo o
+  `saldoBase` deixa de ser 0 e o documento sai do filtro.
+- Valor já perdido por um recálculo anterior **não é recuperável** (a diferença já é 0) — o
+  reparo protege quem ainda não sofreu o recálculo.

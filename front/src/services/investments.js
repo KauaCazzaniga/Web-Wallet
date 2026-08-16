@@ -4,6 +4,7 @@
 // Depende de: api.js (instância axios com JWT)
 
 import api from './api';
+import { somarAportes, competenciasRecentes, MESES_EVOLUCAO } from '../utils/aportes';
 
 // ─────────────────────────────────────────────────────────────
 // CONSTANTES
@@ -172,6 +173,38 @@ export const aportarAtivo = async (id, valor, competencia) => {
   if (competencia) body.competencia = competencia;
   const { data } = await api.patch(`/investments/${id}/aportar`, body);
   return data.investimento;
+};
+
+// ─────────────────────────────────────────────────────────────
+// HISTÓRICO DE APORTES (LEDGER)
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Aportes por competência lidos do **ledger** (transações `categoria: 'Investimentos'`),
+ * que é a fonte da verdade — cobre aportes em ativo E depósitos em cofrinho, inclusive
+ * em destinos criados em meses anteriores. Não derivar aporte de `mesInicio`/`valor` do
+ * ativo: `mesInicio` é o mês de criação do ativo, não o mês do aporte.
+ *
+ * Uma competência sem carteira devolve extrato virtual (`transacoes: []`) → aporte 0.
+ * Falha em um mês isolado não derruba a série (`allSettled` → aquele mês vira 0).
+ *
+ * @param {string} competenciaFinal - competência mais recente da janela ("YYYY-MM")
+ * @param {number} [meses]          - tamanho da janela
+ * @returns {Promise<Array<{ competencia: string, aporte: number }>>} ordem cronológica
+ */
+export const obterAportesPorCompetencia = async (competenciaFinal, meses = MESES_EVOLUCAO) => {
+  const competencias = competenciasRecentes(competenciaFinal, meses);
+  if (competencias.length === 0) return [];
+
+  const respostas = await Promise.allSettled(
+    competencias.map((competencia) => api.get(`/wallet/extrato/${competencia}`)),
+  );
+
+  return competencias.map((competencia, idx) => {
+    const resposta = respostas[idx];
+    const transacoes = resposta.status === 'fulfilled' ? (resposta.value.data?.transacoes || []) : [];
+    return { competencia, aporte: somarAportes(transacoes) };
+  });
 };
 
 // ─────────────────────────────────────────────────────────────

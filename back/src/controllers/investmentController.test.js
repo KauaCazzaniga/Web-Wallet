@@ -129,7 +129,10 @@ function buildController(Investment, connectDB, helpers = {}, User = null) {
             if (!valorNaoNegativo(valor))              return res.status(400).json({ erro: 'Valor deve ser um número maior ou igual a zero.' });
             if (!valorNaoNegativo(rendimento))         return res.status(400).json({ erro: 'Rendimento não pode ser negativo.' });
             if (!competenciaEhValida(mesInicio))       return res.status(400).json({ erro: 'Mês de início inválido. Use o formato YYYY-MM.' });
-            const novo = await Investment.create({ usuario_id, tipo, nome: String(nome).trim(), taxa: String(taxa).trim(), valor: sanitizarValor(valor), rendimento: sanitizarValor(rendimento), mesInicio });
+            // RI-6: o valor da criação é saldo pré-existente (ainda sem transação
+            // vinculada) → entra também como saldoBase, senão o primeiro recálculo o apaga.
+            const valorInicial = sanitizarValor(valor);
+            const novo = await Investment.create({ usuario_id, tipo, nome: String(nome).trim(), taxa: String(taxa).trim(), valor: valorInicial, saldoBase: valorInicial, rendimento: sanitizarValor(rendimento), mesInicio });
             res.status(201).json({ mensagem: 'Investimento registrado com sucesso.', investimento: serializar(novo) });
         },
 

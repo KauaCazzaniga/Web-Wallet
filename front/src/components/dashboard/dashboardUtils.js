@@ -3,6 +3,7 @@
 
 import { resolverGastoFixo } from '../../constants/gastosFixos';
 import { resolverCategoria } from '../../utils/categorizador';
+import { CATEGORIA_INVESTIMENTO } from '../../utils/aportes';
 
 // ── Constantes ────────────────────────────────────────────────
 export const ITEMS_POR_PAGINA = 15;
@@ -33,6 +34,58 @@ export const CAT_ICONS = {
   'Assinaturas Online': '📱',
 };
 export const CATS = Object.keys(CAT_ICONS);
+
+/**
+ * Uma categoria entra no orçamento mensal e na quebra por categoria de gasto?
+ *
+ * `Investimentos` **não**: aporte é transferência de patrimônio (o dinheiro continua sendo
+ * do usuário), não consumo. Contá-lo inflaria o gasto do mês e faria o orçamento estourar
+ * quanto mais a pessoa investe. O acompanhamento do aporte é a meta de investimento
+ * (`MetaInvestimentoCard`), não um limite de gasto.
+ *
+ * Continua em `CATS`/`CAT_ICONS` de propósito — precisa ser selecionável ao lançar a
+ * transação, senão o `SeletorDestinoInvestimento` nunca aparece.
+ *
+ * @param {*} categoria
+ * @returns {boolean}
+ */
+export const ehCategoriaDeGasto = (categoria) =>
+  String(categoria ?? '') !== CATEGORIA_INVESTIMENTO;
+
+/**
+ * Gasto do mês por categoria, já com as regras de agrupamento do orçamento:
+ * assinaturas colapsam em "Assinaturas Online" e aportes ficam de fora.
+ *
+ * @param {Array<{tipo?: string, categoria?: string, valor?: number}>} transacoes
+ * @returns {Record<string, number>}
+ */
+export const agregarGastosPorCategoria = (transacoes) => {
+  const result = {};
+  if (!Array.isArray(transacoes)) return result;
+  transacoes.forEach((t) => {
+    if (t?.tipo !== 'despesa' || !ehCategoriaDeGasto(t.categoria)) return;
+    const cat = String(t.categoria || '').startsWith('assinaturas.')
+      ? 'Assinaturas Online'
+      : t.categoria;
+    result[cat] = (result[cat] || 0) + Number(t.valor || 0);
+  });
+  return result;
+};
+
+/**
+ * Total de despesa que o orçamento mensal cobre (exclui aportes).
+ * Não confundir com o KPI de Despesas, que é a saída de caixa total e precisa
+ * continuar fechando com `saldo_inicial + receitas − despesas` do backend.
+ *
+ * @param {Array<{tipo?: string, categoria?: string, valor?: number}>} transacoes
+ * @returns {number}
+ */
+export const somarDespesasOrcaveis = (transacoes) => {
+  if (!Array.isArray(transacoes)) return 0;
+  return transacoes
+    .filter((t) => t?.tipo === 'despesa' && ehCategoriaDeGasto(t.categoria))
+    .reduce((acc, t) => acc + Number(t.valor || 0), 0);
+};
 
 // ── Formatação ────────────────────────────────────────────────
 export const fmt = (v) =>

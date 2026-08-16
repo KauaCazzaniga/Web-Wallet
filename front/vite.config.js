@@ -103,5 +103,10 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/test-setup.js',
+    // Os testes de interação (userEvent + RTL no Dashboard) encadeiam vários clicks/types;
+    // sob a carga da suíte rodando em paralelo eles estouram o default de 5s e falham de
+    // forma intermitente, mesmo passando isolados. 20s remove a flakiness sem mascarar
+    // travamento real.
+    testTimeout: 20000,
   },
 })

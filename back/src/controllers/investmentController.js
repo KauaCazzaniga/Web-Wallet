@@ -145,12 +145,20 @@ module.exports = {
                 return res.status(400).json({ erro: 'Mês de início inválido. Use o formato YYYY-MM.' });
             // ─────────────────────────────────────────────────────
 
+            // RI-6: `valor` é projeção derivada (`saldoBase + Σ aportes vinculados`). O valor
+            // informado na criação é saldo pré-existente — ainda não há transação vinculada —
+            // então precisa entrar como `saldoBase`. Sem isso o primeiro
+            // `recalcularSaldoDestino` (disparado pelo primeiro aporte) reprojetaria
+            // `valor = 0 + Σ` e apagaria silenciosamente o valor inicial.
+            const valorInicial = sanitizarValor(valor);
+
             const novo = await Investment.create({
                 usuario_id,
                 tipo,
                 nome:       String(nome).trim(),
                 taxa:       String(taxa).trim().slice(0, 60),
-                valor:      sanitizarValor(valor),
+                valor:      valorInicial,
+                saldoBase:  valorInicial,
                 rendimento: sanitizarValor(rendimento),
                 mesInicio,
             });

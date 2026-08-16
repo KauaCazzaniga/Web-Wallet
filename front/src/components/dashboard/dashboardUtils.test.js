@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { resolveCatDisplay, CAT_ICONS, CATS } from './dashboardUtils';
+import {
+  resolveCatDisplay, CAT_ICONS, CATS,
+  ehCategoriaDeGasto, agregarGastosPorCategoria, somarDespesasOrcaveis,
+} from './dashboardUtils';
 
 // ── CAT_ICONS ─────────────────────────────────────────────────────────────────
 
@@ -20,6 +23,99 @@ describe('CAT_ICONS', () => {
 
   it('CATS inclui "Investimentos" (habilita roteamento de aporte na Nova Transação)', () => {
     expect(CATS).toContain('Investimentos');
+  });
+});
+
+// ── ehCategoriaDeGasto ────────────────────────────────────────────────────────
+
+describe('ehCategoriaDeGasto — o que entra no orçamento mensal', () => {
+  it('exclui "Investimentos": aporte é patrimônio, não consumo', () => {
+    expect(ehCategoriaDeGasto('Investimentos')).toBe(false);
+  });
+
+  it('aceita categorias de consumo comuns', () => {
+    expect(ehCategoriaDeGasto('Alimentação')).toBe(true);
+    expect(ehCategoriaDeGasto('Transporte')).toBe(true);
+  });
+
+  it('aceita gastos fixos e assinaturas, que continuam orçáveis', () => {
+    expect(ehCategoriaDeGasto('gastos_fixos.aluguel')).toBe(true);
+    expect(ehCategoriaDeGasto('assinaturas.netflix')).toBe(true);
+  });
+
+  it('aceita categoria custom criada pelo usuário', () => {
+    expect(ehCategoriaDeGasto('Pet')).toBe(true);
+  });
+
+  it('não quebra com categoria ausente', () => {
+    expect(ehCategoriaDeGasto(undefined)).toBe(true);
+    expect(ehCategoriaDeGasto(null)).toBe(true);
+  });
+
+  it('excluir do orçamento não remove "Investimentos" de CATS', () => {
+    // A categoria precisa continuar selecionável ao lançar a transação (RW-1), senão o
+    // SeletorDestinoInvestimento nunca renderiza. Só o orçamento a ignora.
+    expect(CATS).toContain('Investimentos');
+    expect(ehCategoriaDeGasto('Investimentos')).toBe(false);
+  });
+});
+
+// ── Agregações do orçamento ───────────────────────────────────────────────────
+
+describe('agregarGastosPorCategoria', () => {
+  const transacoes = [
+    { tipo: 'despesa', categoria: 'Alimentação', valor: 300 },
+    { tipo: 'despesa', categoria: 'Alimentação', valor: 200 },
+    { tipo: 'despesa', categoria: 'Investimentos', valor: 1000 },
+    { tipo: 'despesa', categoria: 'assinaturas.netflix', valor: 40 },
+    { tipo: 'despesa', categoria: 'assinaturas.spotify', valor: 20 },
+    { tipo: 'receita', categoria: 'Salário', valor: 5000 },
+  ];
+
+  it('não cria categoria de gasto para aportes de investimento', () => {
+    expect(agregarGastosPorCategoria(transacoes)).not.toHaveProperty('Investimentos');
+  });
+
+  it('soma as despesas da mesma categoria', () => {
+    expect(agregarGastosPorCategoria(transacoes)['Alimentação']).toBe(500);
+  });
+
+  it('colapsa assinaturas.* em "Assinaturas Online"', () => {
+    expect(agregarGastosPorCategoria(transacoes)['Assinaturas Online']).toBe(60);
+  });
+
+  it('ignora receitas', () => {
+    expect(agregarGastosPorCategoria(transacoes)).not.toHaveProperty('Salário');
+  });
+
+  it('devolve objeto vazio para entrada inválida', () => {
+    expect(agregarGastosPorCategoria(undefined)).toEqual({});
+  });
+});
+
+describe('somarDespesasOrcaveis — total que o orçamento compara', () => {
+  const transacoes = [
+    { tipo: 'despesa', categoria: 'Alimentação', valor: 500 },
+    { tipo: 'despesa', categoria: 'gastos_fixos.aluguel', valor: 1500 },
+    { tipo: 'despesa', categoria: 'Investimentos', valor: 1000 },
+    { tipo: 'receita', categoria: 'Salário', valor: 5000 },
+  ];
+
+  it('exclui o aporte do total comparado ao orçamento', () => {
+    // 500 + 1500 = 2000; o aporte de 1000 não estoura o orçamento de quem investe mais.
+    expect(somarDespesasOrcaveis(transacoes)).toBe(2000);
+  });
+
+  it('mantém gastos fixos no total', () => {
+    expect(somarDespesasOrcaveis([{ tipo: 'despesa', categoria: 'gastos_fixos.aluguel', valor: 1500 }])).toBe(1500);
+  });
+
+  it('devolve zero quando só há aportes no mês', () => {
+    expect(somarDespesasOrcaveis([{ tipo: 'despesa', categoria: 'Investimentos', valor: 800 }])).toBe(0);
+  });
+
+  it('devolve zero para entrada inválida', () => {
+    expect(somarDespesasOrcaveis(undefined)).toBe(0);
   });
 });
 

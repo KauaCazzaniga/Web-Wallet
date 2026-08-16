@@ -48,6 +48,14 @@ no frontend.
 | `depositarCofrinho(id, valor, competencia?)` | `PATCH /investments/goals/:id/depositar` (competência opcional, 3º parâmetro) |
 | `obterConfigInvestimento()` | `GET /investments/config` → `{ rendaMensal, percentualSugestao, sugestaoMensal }` |
 | `salvarConfigInvestimento(payload)` | `PUT /investments/config` (body `{ rendaMensal?, percentualSugestao? }`) |
+| `obterAportesPorCompetencia(competenciaFinal, meses?)` | `GET /wallet/extrato/:mes` (um por mês da janela) → `[{ competencia, aporte }]` cronológico |
+
+`obterAportesPorCompetencia` lê o **ledger** (transações `categoria: 'Investimentos'`) e
+soma via `utils/aportes`. Fica aqui, e não na página, para nenhuma tela precisar saber que
+"aporte" mora no extrato da carteira — foi esse vazamento que fez a aba Investimentos
+derivar aporte de `mesInicio` e não captar histórico. Usa `Promise.allSettled`: um mês que
+falhe vira aporte 0 em vez de derrubar a série; mês sem carteira devolve extrato virtual
+(`transacoes: []`).
 
 `depositarCofrinho` só inclui `competencia` no body quando informada (compatível com
 chamadas antigas).

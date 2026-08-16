@@ -8,6 +8,7 @@ import styled, { keyframes } from 'styled-components';
 import { X, Trash2, Plus, Sparkles } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { GASTOS_FIXOS, GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
+import { ehCategoriaDeGasto } from './dashboard/dashboardUtils';
 import api from '../services/api';
 
 const fadeIn = keyframes`
@@ -106,14 +107,20 @@ export default function GerenciarMetas({ mesSelecionado, notify, onSaved }) {
   useEffect(() => {
     if (!open) { draftsInitialized.current = false; return; }
     if (draftsInitialized.current) return;
+    // Investimento não é categoria orçável — uma meta salva antes desta regra é omitida
+    // dos drafts, o que também a limpa do localStorage no próximo salvamento.
     setGoalDrafts(
-      Object.fromEntries(Object.entries(metas).map(([k, v]) => [k, String(v)]))
+      Object.fromEntries(
+        Object.entries(metas)
+          .filter(([k]) => ehCategoriaDeGasto(k))
+          .map(([k, v]) => [k, String(v)]),
+      )
     );
     const gfInit = {};
     GASTOS_FIXOS.forEach(({ key }) => { gfInit[key] = String(gastosFixosMetas[key] || '0'); });
     setGfDrafts(gfInit);
     // Garante que a categoria padrão de nova meta é uma categoria visível
-    const firstVisible = visibleCats.filter(c => c !== 'Salário')[0];
+    const firstVisible = visibleCats.filter(c => c !== 'Salário' && ehCategoriaDeGasto(c))[0];
     if (firstVisible) setNewGoal(prev => ({ ...prev, categoria: firstVisible }));
     draftsInitialized.current = true;
   }, [open, metas, gastosFixosMetas, visibleCats]);
@@ -126,7 +133,7 @@ export default function GerenciarMetas({ mesSelecionado, notify, onSaved }) {
     if (!newGoal.valor || Number(newGoal.valor) <= 0)
       return notify('Informe um valor válido', 'error');
     setGoalDrafts(prev => ({ ...prev, [newGoal.categoria]: newGoal.valor }));
-    const firstVisible = visibleCats.filter(c => c !== 'Salário')[0] || 'Alimentação';
+    const firstVisible = visibleCats.filter(c => c !== 'Salário' && ehCategoriaDeGasto(c))[0] || 'Alimentação';
     setNewGoal({ categoria: firstVisible, valor: '' });
   };
 
@@ -255,7 +262,7 @@ export default function GerenciarMetas({ mesSelecionado, notify, onSaved }) {
                 <FormGroup>
                   <label>Categoria</label>
                   <select value={newGoal.categoria} onChange={e => setNewGoal({ ...newGoal, categoria: e.target.value })}>
-                    {visibleCats.filter(c => c !== 'Salário').map(c =>
+                    {visibleCats.filter(c => c !== 'Salário' && ehCategoriaDeGasto(c)).map(c =>
                       <option key={c} value={c}>{visibleCatIcons[c] || '📦'} {c}</option>
                     )}
                   </select>

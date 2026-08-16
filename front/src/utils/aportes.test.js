@@ -1,0 +1,142 @@
+// Testes: utils/aportes — regra de aporte derivada do ledger
+// Domínio: Investment/Goal (aporte é sempre uma transação 'Investimentos').
+// Cobre a regra que estava quebrada na aba Investimentos: aporte do mês e histórico
+// vinham de `mesInicio`/`valor` do ativo em vez das transações do fluxo de caixa.
+// Rodar: vitest run (npm run test em front/)
+
+import { describe, it, expect } from 'vitest';
+import {
+  contribuicaoAporte,
+  somarAportes,
+  competenciasRecentes,
+  rotularCompetencia,
+  derivarEvolucaoAportes,
+} from './aportes';
+
+const tx = (o = {}) => ({
+  categoria: 'Investimentos',
+  tipo: 'despesa',
+  valor: 100,
+  ...o,
+});
+
+describe('contribuicaoAporte — sinal do movimento (§3.1)', () => {
+  it('conta despesa como entrada positiva no destino', () => {
+    expect(contribuicaoAporte(tx({ tipo: 'despesa', valor: 500 }))).toBe(500);
+  });
+
+  it('conta receita como saque, subtraindo do destino', () => {
+    expect(contribuicaoAporte(tx({ tipo: 'receita', valor: 200 }))).toBe(-200);
+  });
+
+  it('ignora transação de outra categoria', () => {
+    expect(contribuicaoAporte(tx({ categoria: 'Alimentação', valor: 500 }))).toBe(0);
+  });
+
+  it('ignora transação soft-deletada', () => {
+    expect(contribuicaoAporte(tx({ valor: 500, deletadoEm: new Date() }))).toBe(0);
+  });
+});
+
+describe('somarAportes — aporte líquido de uma competência', () => {
+  it('soma depósitos e desconta saques', () => {
+    // 500 (aporte em ativo) + 300 (depósito em cofrinho) − 200 (saque) = 600.
+    expect(somarAportes([
+      tx({ valor: 500 }),
+      tx({ valor: 300 }),
+      tx({ tipo: 'receita', valor: 200 }),
+    ])).toBe(600);
+  });
+
+  it('conta aporte em ativo criado em mês anterior', () => {
+    // A regra quebrada usava `mesInicio` do ativo, então aporte em ativo antigo sumia.
+    // No ledger a competência é a da transação, não a do ativo.
+    expect(somarAportes([tx({ valor: 750, descricao: 'Aporte em CDB de 2024' })])).toBe(750);
+  });
+
+  it('conta depósito em cofrinho, que não tem mesInicio', () => {
+    expect(somarAportes([tx({ valor: 400, descricao: 'Depósito em Viagem' })])).toBe(400);
+  });
+
+  it('devolve zero quando o mês não tem transação de investimento', () => {
+    expect(somarAportes([tx({ categoria: 'Transporte', valor: 90 })])).toBe(0);
+  });
+
+  it('devolve zero para entrada ausente ou inválida', () => {
+    expect(somarAportes(undefined)).toBe(0);
+    expect(somarAportes([])).toBe(0);
+  });
+
+  it('arredonda o total para 2 casas', () => {
+    expect(somarAportes([tx({ valor: 0.1 }), tx({ valor: 0.2 })])).toBe(0.3);
+  });
+});
+
+describe('competenciasRecentes — janela do histórico', () => {
+  it('devolve a janela em ordem cronológica terminando no mês informado', () => {
+    expect(competenciasRecentes('2026-03', 3)).toEqual(['2026-01', '2026-02', '2026-03']);
+  });
+
+  it('atravessa a virada de ano', () => {
+    expect(competenciasRecentes('2026-02', 4)).toEqual(['2025-11', '2025-12', '2026-01', '2026-02']);
+  });
+
+  it('rejeita competência fora do formato YYYY-MM', () => {
+    expect(competenciasRecentes('03/2026', 3)).toEqual([]);
+    expect(competenciasRecentes('', 3)).toEqual([]);
+  });
+});
+
+describe('rotularCompetencia', () => {
+  it('formata a competência como mês curto + ano de 2 dígitos', () => {
+    expect(rotularCompetencia('2026-08')).toBe('ago 26');
+  });
+
+  it('devolve a entrada quando não é competência válida', () => {
+    expect(rotularCompetencia('xx')).toBe('xx');
+  });
+});
+
+describe('derivarEvolucaoAportes — série do gráfico', () => {
+  const serie = [
+    { competencia: '2026-06', aporte: 100 },
+    { competencia: '2026-07', aporte: 200 },
+    { competencia: '2026-08', aporte: 300 },
+  ];
+
+  it('mantém um ponto por mês da janela, mesmo com aporte zero', () => {
+    // A regra antiga só criava ponto no mês de criação de um ativo, então meses em que
+    // se aportou num ativo já existente não apareciam no gráfico.
+    const pontos = derivarEvolucaoAportes(
+      [{ competencia: '2026-07', aporte: 0 }, { competencia: '2026-08', aporte: 50 }],
+      50,
+    );
+    expect(pontos).toHaveLength(2);
+    expect(pontos.map(p => p.aporte)).toEqual([0, 50]);
+  });
+
+  it('usa o aporte do ledger em cada mês', () => {
+    expect(derivarEvolucaoAportes(serie, 600).map(p => p.aporte)).toEqual([100, 200, 300]);
+  });
+
+  it('ancora o último ponto no patrimônio atual', () => {
+    const pontos = derivarEvolucaoAportes(serie, 600);
+    expect(pontos[pontos.length - 1].patrimonio).toBe(600);
+  });
+
+  it('reconstrói o patrimônio dos meses anteriores descontando os aportes', () => {
+    // 600 hoje; agosto aportou 300 → julho fechou em 300; julho aportou 200 → junho em 100.
+    expect(derivarEvolucaoAportes(serie, 600).map(p => p.patrimonio)).toEqual([100, 300, 600]);
+  });
+
+  it('nunca exibe patrimônio negativo', () => {
+    // Histórico anterior à janela pode não estar no ledger; o saldo não pode ficar negativo.
+    const pontos = derivarEvolucaoAportes(serie, 100);
+    expect(pontos.every(p => p.patrimonio >= 0)).toBe(true);
+  });
+
+  it('devolve série vazia sem dados', () => {
+    expect(derivarEvolucaoAportes([], 500)).toEqual([]);
+    expect(derivarEvolucaoAportes(undefined, 500)).toEqual([]);
+  });
+});

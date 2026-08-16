@@ -17,6 +17,7 @@ import {
 import { GASTOS_FIXOS, GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
 import { CATEGORIAS_IMPORTACAO, gerarChaveTransacao, prepararTransacoesImportadas } from '../utils/categorizador';
 import { extractTextFromPdf } from '../utils/pdfExtractor';
+import { somarAportes } from '../utils/aportes';
 import { parseBankStatement } from '../utils/geminiParser';
 
 // sub-componentes do Dashboard
@@ -36,6 +37,7 @@ import {
   EMPTY_IMPORT_STATE,
   CAT_ICONS, CATS, fmt, fmtCurrency, competenciaHoje, formatarCompetencia,
   getTransactionRawDate, getTransactionCompetencia, resolveCatDisplay,
+  ehCategoriaDeGasto, agregarGastosPorCategoria, somarDespesasOrcaveis,
 } from '../components/dashboard/dashboardUtils';
 
 // ── Animações ────────────────────────────────────────────────────────────────
@@ -354,6 +356,11 @@ const KpiVal = styled.p`
   letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
 `;
 const HiVal  = styled(KpiVal)`color: #fff;`;
+// Nota sob o KPI de Despesas: o card é saída de caixa total (inclui aportes), enquanto o
+// painel de Orçamento conta só consumo. Sem esta linha os dois números parecem divergir.
+const KpiHint = styled.p`
+  margin-top: 0.45rem; font-size: 0.7rem; line-height: 1.35; color: var(--dash-muted);
+`;
 
 // ── Modais inline ─────────────────────────────────────────────────────────────
 const DeleteModal = ({ onConfirm, onCancel }) => (
@@ -935,21 +942,14 @@ function DashboardContent() {
   );
   const kpiSaldo = Number(resumoMes.saldo_inicial || 0) + kpiReceitas - kpiDespesas;
 
-  const gastosAtuais = useMemo(() => {
-    const result = {};
-    transacoesMes.forEach(t => {
-      if (t.tipo === 'despesa') {
-        const cat = String(t.categoria || '').startsWith('assinaturas.')
-          ? 'Assinaturas Online'
-          : t.categoria;
-        result[cat] = (result[cat] || 0) + Number(t.valor || 0);
-      }
-    });
-    return result;
-  }, [transacoesMes]);
+  // Gasto por categoria — aporte de investimento fica de fora (não é consumo).
+  const gastosAtuais = useMemo(() => agregarGastosPorCategoria(transacoesMes), [transacoesMes]);
 
+  // Descarta uma meta de Investimentos porventura salva antes desta regra, para ela não
+  // voltar a somar em `totalOrcamento` nem reaparecer como card de categoria.
   const limites = useMemo(() => {
-    const result = { ...metas };
+    const result = {};
+    Object.entries(metas).forEach(([k, v]) => { if (ehCategoriaDeGasto(k)) result[k] = v; });
     Object.entries(gastosFixosMetas).forEach(([k, v]) => { result[GASTOS_FIXOS_PREFIX + k] = v; });
     return result;
   }, [metas, gastosFixosMetas]);
@@ -959,7 +959,7 @@ function DashboardContent() {
   const todasCategorias = Array.from(new Set([
     ...Object.keys(gastosAtuais),
     ...Object.keys(limites),
-  ])).filter(c => c !== 'Salário' && c !== 'Receita' && !String(c).startsWith(GASTOS_FIXOS_PREFIX) && !String(c).startsWith('assinaturas.') && !hiddenCatLabels.includes(c) && !customCatLabels.has(c));
+  ])).filter(c => c !== 'Salário' && c !== 'Receita' && ehCategoriaDeGasto(c) && !String(c).startsWith(GASTOS_FIXOS_PREFIX) && !String(c).startsWith('assinaturas.') && !hiddenCatLabels.includes(c) && !customCatLabels.has(c));
 
   const gpGastos = useMemo(() => {
     const result = {};
@@ -998,12 +998,17 @@ function DashboardContent() {
   const gfTotalPct   = gfTotalMeta > 0 ? (gfTotalGasto / gfTotalMeta) * 100 : -1;
 
   const totalOrcamento = Object.values(limites).reduce((a, b) => a + Number(b), 0);
-  const acima = totalOrcamento > 0 && kpiDespesas > totalOrcamento;
 
-  const aporteMesSelecionado = useMemo(
-    () => transacoesMes.filter(t => t.categoria === 'Investimentos').reduce((acc, t) => acc + Number(t.valor || 0), 0),
-    [transacoesMes],
-  );
+  // Despesa que o orçamento cobre: exclui aportes. `kpiDespesas` (KPI e saldo) continua
+  // sendo a saída de caixa total, senão `saldo_inicial + receitas − despesas` deixaria de
+  // fechar com o resumo do backend.
+  const despesasOrcamento = useMemo(() => somarDespesasOrcaveis(transacoesMes), [transacoesMes]);
+
+  const acima = totalOrcamento > 0 && despesasOrcamento > totalOrcamento;
+
+  // Aporte líquido do mês pela regra única do ledger (despesa entra, receita é saque).
+  // Mesma função usada pela aba Investimentos — as duas telas não podem divergir.
+  const aporteMesSelecionado = useMemo(() => somarAportes(transacoesMes), [transacoesMes]);
 
   // ── Auto-abertura acordeão se alerta ─────────────────────────────────────
   useEffect(() => {
@@ -1377,6 +1382,11 @@ function DashboardContent() {
                     <IconBox $t="out"><ArrowDownCircle size={18} /></IconBox>
                   </KpiHeader>
                   <KpiVal>R$ {fmt(animDespesas)}</KpiVal>
+                  {aporteMesSelecionado > 0 && (
+                    <KpiHint>
+                      Inclui R$ {fmt(aporteMesSelecionado)} em aportes, que não entram no orçamento.
+                    </KpiHint>
+                  )}
                 </KpiCard>
               </RevealSection>
               <RevealSection $visible={visKpi} $delay={160}>
@@ -1405,7 +1415,7 @@ function DashboardContent() {
             {/* Orçamento + categorias */}
             <RevealSection ref={refGoal} $visible={visGoal} $delay={40}>
               <GoalCards
-                totalDespesas={kpiDespesas}
+                totalDespesas={despesasOrcamento}
                 totalOrcamento={totalOrcamento}
                 acima={acima}
                 todasCategorias={todasCategorias}

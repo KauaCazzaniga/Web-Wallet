@@ -150,7 +150,7 @@ Saldo derivado do ledger (a transação é a fonte da verdade). `depositar` impo
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| `criar` | POST /investments | Cria ativo (`tipo` válido, `valor ≥ 0`, `mesInicio` YYYY-MM) |
+| `criar` | POST /investments | RI-6: cria ativo (`tipo` válido, `valor ≥ 0`, `mesInicio` YYYY-MM) semeando `saldoBase = valor` |
 | `listar` | GET /investments | Lista ativos ativos do usuário |
 | `aportar` | PATCH /investments/:id/aportar | RI-1: cria tx `despesa` vinculada (`investimentoRef`→ativo) e deriva `valor` (RI-2) |
 | `atualizar` | PUT /investments/:id | RI-3: rejeita `valor` no body (`400`, campo derivado). Editáveis: `nome`, `taxa`, `tipo`, `rendimento`, `mesInicio` |
@@ -162,6 +162,13 @@ Saldo derivado do ledger (a transação é a fonte da verdade). `depositar` impo
   `recalcularSaldoDestino`. Aporte exige `valor > 0`; resgate de ativo está fora de escopo.
 - **RI-3** PUT com `valor` no body → `400` (bloqueado antes do `findOne`). **RI-4** atualizar
   `rendimento` **não** gera transação nem recalcula. **RI-5** soft-delete não toca no ledger.
+- **RI-6** `criar` grava o `valor` informado **também em `saldoBase`**. Esse valor é saldo
+  pré-existente e ainda não tem transação vinculada; sem semear o `saldoBase` a projeção vira
+  `valor = 0 + Σ` e o **primeiro** `recalcularSaldoDestino` (disparado pelo primeiro aporte)
+  apaga silenciosamente o valor inicial. Não confundir com a criação-na-hora de
+  `resolverDestinoInvestimento`, onde `saldoBase: 0` é correto porque o destino nasce vazio e
+  todo o valor vem da transação. Reparo dos ativos já gravados errado: ver a migração em
+  `models/CLAUDE.md`.
 - **RM-1** `sugestaoMensal` é **derivado** (`rendaMensal × percentualSugestao`, via função pura),
   nunca armazenado. **RM-2** validação fina reforçada no controller (`valorNaoNegativo`,
   `percentualSugestaoValido`) além do middleware `validate(schemas.investmentConfig)`, porque os

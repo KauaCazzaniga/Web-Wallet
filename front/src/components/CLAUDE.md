@@ -55,6 +55,11 @@ Modal autônomo de gerenciamento de metas de gastos. Lê e salva `metas` e
 `gastosFixosMetas` via `useFinance()`. Sincroniza limites no backend via
 `PUT /wallet/:competencia/limites` como operação secundária.
 
+O select de nova meta filtra por `ehCategoriaDeGasto` além de `'Salário'` — `Investimentos`
+não é categoria orçável. Uma meta de Investimentos salva antes dessa regra é omitida dos
+`goalDrafts` na abertura, o que também a limpa do localStorage no próximo salvamento (o
+`handleSaveAllGoals` reconstrói `metas` a partir dos drafts).
+
 O overlay é renderizado via `createPortal` em `z-index: 600` (mesma camada de
 `ImportModal`/`AIAdvisor`). **Obrigatório**: o gatilho fica dentro de `GoalCards`, cujos
 ancestrais (panels do Dashboard) usam `transform` (scroll-reveal e hover) — isso cria

@@ -135,6 +135,72 @@ async function runMigrations() {
         if (totalSaldoBase > 0) {
             logger.info(`Migration: saldoBase definido em ${g.modifiedCount} cofrinhos + ${i.modifiedCount} ativos.`);
         }
+
+        // --- Reparo saldoBase de ativos criados via POST /investments (idempotente) ---
+        // Ativos criados pelo formulário nasciam com `valor` preenchido e `saldoBase` no
+        // default 0, quebrando a projeção `valor = saldoBase + Σ aportes`: o primeiro
+        // recalcularSaldoDestino zerava o valor inicial. Reconstrói o saldo pré-existente
+        // como `valor − Σ contribuições vinculadas`.
+        //
+        // Guarda de idempotência dupla: só considera `{ saldoBase: 0, valor > 0 }` e só
+        // escreve quando a diferença é positiva. Ativos criados na hora pelo roteamento de
+        // aportes (saldoBase 0 legítimo, valor === Σ) resultam em diferença 0 e são ignorados;
+        // depois do reparo o saldoBase deixa de ser 0 e o documento sai do filtro.
+        // Consulta barata primeiro: sem candidatos, nada de varrer as carteiras. Depois do
+        // reparo o filtro fica vazio, então o custo em regime permanente é uma query só.
+        const candidatos = await Investment.find({ saldoBase: 0, valor: { $gt: 0 } })
+            .select('_id valor')
+            .lean();
+
+        if (candidatos.length === 0) return;
+
+        const idsCandidatos = candidatos.map((a) => a._id);
+
+        const contribuicoesPorAtivo = await Wallet.aggregate([
+            { $unwind: '$transacoes' },
+            {
+                $match: {
+                    'transacoes.deletadoEm': { $in: [null, undefined] },
+                    'transacoes.investimentoRef.destinoTipo': 'ativo',
+                    'transacoes.investimentoRef.destinoId': { $in: idsCandidatos },
+                },
+            },
+            {
+                $group: {
+                    _id: '$transacoes.investimentoRef.destinoId',
+                    // Sinal §3.1: despesa entra no destino (+), receita é saque (−).
+                    soma: {
+                        $sum: {
+                            $cond: [
+                                { $eq: ['$transacoes.tipo', 'despesa'] },
+                                '$transacoes.valor',
+                                { $multiply: ['$transacoes.valor', -1] },
+                            ],
+                        },
+                    },
+                },
+            },
+        ]);
+
+        const somaPorAtivo = new Map(
+            contribuicoesPorAtivo.map((c) => [String(c._id), Number(c.soma) || 0]),
+        );
+
+        const { saldoBaseReparado } = require('./utils/validators');
+
+        const reparos = [];
+        for (const ativo of candidatos) {
+            const soma = somaPorAtivo.get(String(ativo._id)) || 0;
+            const base = saldoBaseReparado(ativo.valor, soma);
+            if (base > 0) {
+                reparos.push({ updateOne: { filter: { _id: ativo._id }, update: { $set: { saldoBase: base } } } });
+            }
+        }
+
+        if (reparos.length > 0) {
+            const r = await Investment.bulkWrite(reparos);
+            logger.info(`Migration: saldoBase reparado em ${r.modifiedCount} ativos criados via formulário.`);
+        }
     } catch (err) {
         logger.error(`Migration falhou: ${err.message}`);
     }
@@ -148,6 +214,13 @@ if (require.main === module) {
         logger.info(`Infraestrutura: CORS, JSON e ErrorHandler ativos.`);
         runMigrations();
     });
+} else if (process.env.NODE_ENV !== 'test') {
+    // Em produção (Vercel) o app é IMPORTADO como handler serverless, não executado como
+    // main — o `require.main === module` acima é falso e as migrações nunca rodariam.
+    // Dispara uma vez por cold start, sem await: `runMigrations` já é idempotente, engole
+    // os próprios erros e sai cedo quando não há nada a fazer, então não atrasa nem
+    // derruba a primeira requisição da instância.
+    runMigrations();
 }
 
 module.exports = app;

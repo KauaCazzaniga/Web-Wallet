@@ -19,7 +19,14 @@ Página principal. Estado local relevante:
 
 Dados derivados via `useMemo`: `transacoesMes`, `transacoesPaginadas`,
 `kpiReceitas`, `kpiDespesas`, `kpiSaldo`, `gastosAtuais`, `limites`,
-`aporteMesSelecionado`.
+`despesasOrcamento`, `aporteMesSelecionado`.
+
+**Investimento não entra no orçamento.** `gastosAtuais` (`agregarGastosPorCategoria`),
+`despesasOrcamento` (`somarDespesasOrcaveis`), `limites` e `todasCategorias` filtram por
+`ehCategoriaDeGasto` — aporte é patrimônio, não consumo. `GoalCards` recebe
+`totalDespesas={despesasOrcamento}` e `acima` compara contra ele, **não** contra `kpiDespesas`.
+`kpiDespesas`/`kpiSaldo` seguem sendo caixa total (têm de fechar com o resumo do backend); o
+card de Despesas mostra um `KpiHint` com o quanto foi aporte quando há aporte no mês.
 
 Fluxo de fetch:
 1. `fetchMesesDisponiveis` — GET /wallet/meses
@@ -41,6 +48,10 @@ anexa `investimentoRef`/`novoDestino` ao payload. Estados: `txDestino`, `investD
 `MetaInvestimentoCard` é exibido junto dos `GoalCards`, alimentado por `aporteMesSelecionado` e
 `sugestaoMensal`; o CTA navega para `/investimentos`.
 
+`aporteMesSelecionado` usa `somarAportes(transacoesMes)` de `utils/aportes` — mesma função da
+aba Investimentos, para as duas telas não mostrarem "Aporte do Mês" diferente. É aporte
+**líquido**: saque (`receita` em `Investimentos`) subtrai.
+
 **Integração Investimentos ↔ goals (totais de patrimônio):** `portfolioTotal`/`cofrinhoTotal`
 (exibidos no `InvestmentPanel`) são derivados dos saldos de ativos/cofrinhos, que o backend
 recalcula a partir do ledger (`recalcularSaldoDestino`). São buscados por `refetchPatrimonio()`
@@ -55,6 +66,26 @@ percentual (default 10%), carregado via `obterConfigInvestimento()` no mount e s
 `salvarConfigInvestimento({ rendaMensal, percentualSugestao })`. `sugestaoMensal = renda ×
 percentual` calculada em tempo real; exibe `MetaInvestimentoCard` ao lado. Percentual validado
 em `(0, 1]`.
+
+**Aporte do Mês e Evolução Patrimonial vêm do ledger, não do ativo.** `carregarDados` busca
+`obterAportesPorCompetencia(mesAtual)` junto de investimentos/cofrinhos/config e guarda em
+`aportesPorMes` (`[{ competencia, aporte }]`). Daí saem `aporteMes` (KPI + `aportadoNoMes` do
+`MetaInvestimentoCard`) e `evolucao` (`derivarEvolucaoAportes(aportesPorMes, patrimonioTotal)`).
+**Nunca derivar aporte de `mesInicio`/`valor`** do ativo: `mesInicio` é o mês de criação, então
+aporte em ativo antigo não conta e depósito em cofrinho nunca conta. `patrimonioTotal` já
+inclui rendimento — não somar `rendimentoTotal` de novo ao ancorar o gráfico.
+
+`mesAtual` usa `competenciaHoje()` (hora local) — `toISOString()` é UTC e viraria o mês cedo
+demais no fuso do Brasil, desalinhando da competência que o backend grava.
+
+**Toda mutação que cria transação vinculada chama `recarregarAportes()`** (aporte em ativo,
+depósito/saque em cofrinho); sem isso o KPI do mês e o gráfico ficam defasados até o próximo
+mount.
+
+**Ativo: `valor` é derivado.** Na edição o campo fica `readOnly` e o payload do `PUT` leva só
+metadados (`tipo`, `nome`, `taxa`, `mesInicio`) — mandar `valor` devolve `400` por RI-3. Para
+mudar o saldo existe a ação **Aportar** (`aportarAtivo` → `PATCH /investments/:id/aportar`), que
+cria a transação vinculada. Na criação o `valor` é o saldo pré-existente e vira `saldoBase`.
 
 ### `Relatorios.jsx`
 Relatórios mensais. Busca todos os meses com dados e monta array

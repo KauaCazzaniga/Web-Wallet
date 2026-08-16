@@ -23,7 +23,10 @@ import {
   listarInvestimentos, criarInvestimento, atualizarInvestimento, removerInvestimento,
   listarCofrinhos, criarCofrinho, atualizarCofrinho, depositarCofrinho, removerCofrinho,
   obterConfigInvestimento, salvarConfigInvestimento,
+  aportarAtivo, obterAportesPorCompetencia,
 } from '../services/investments';
+import { derivarEvolucaoAportes } from '../utils/aportes';
+import { competenciaHoje } from '../components/dashboard/dashboardUtils';
 import MetaInvestimentoCard from '../components/dashboard/MetaInvestimentoCard';
 
 // ─────────────────────────────────────────────────────────────
@@ -81,51 +84,6 @@ function mesesRestantes(prazo) {
   const hoje = new Date();
   const diff = (alvo.getFullYear() - hoje.getFullYear()) * 12 + (alvo.getMonth() - hoje.getMonth());
   return Math.max(0, diff);
-}
-
-/**
- * Deriva dados do gráfico de evolução patrimonial a partir da lista de investimentos.
- * Agrupa investimentos por mesInicio, calcula aporte mensal e patrimônio acumulado.
- * Retorna os últimos 6 meses com dados.
- * @param {Array} investimentos
- * @returns {Array<{ mes, aporte, patrimonio }>}
- */
-function derivarEvolucao(investimentos) {
-  if (!investimentos.length) return [];
-
-  // Mapa mesInicio → aporte somado naquele mês
-  const porMes = {};
-  for (const inv of investimentos) {
-    const key = inv.mesInicio || '';
-    if (!key) continue;
-    porMes[key] = (porMes[key] || 0) + inv.valor;
-  }
-
-  // Patrimônio total = soma de todos os valor + rendimento
-  const patrimonioTotal = investimentos.reduce((s, i) => s + i.valor + (i.rendimento || 0), 0);
-
-  // Ordena meses cronologicamente
-  const mesesOrdenados = Object.keys(porMes).sort();
-
-  // Distribui o patrimônio acumulado proporcionalmente ao longo dos meses
-  let acumulado = 0;
-  const totalAportado = Object.values(porMes).reduce((s, v) => s + v, 0);
-  const fatorRendimento = totalAportado > 0 ? patrimonioTotal / totalAportado : 1;
-
-  const resultado = mesesOrdenados.map((mesKey) => {
-    const [ano, mes] = mesKey.split('-');
-    const label = new Intl.DateTimeFormat('pt-BR', { month: 'short', year: '2-digit' })
-      .format(new Date(Number(ano), Number(mes) - 1));
-    acumulado += porMes[mesKey];
-    return {
-      mes:       label.replace('.', ''),
-      aporte:    Math.round(porMes[mesKey] * 100) / 100,
-      patrimonio: Math.round(acumulado * fatorRendimento * 100) / 100,
-    };
-  });
-
-  // Retorna no máximo os últimos 6 pontos
-  return resultado.slice(-6);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -772,9 +730,15 @@ export default function Investimentos() {
     return 'dashboard';
   }, [location.pathname]);
 
+  // Competência corrente. Usa o helper canônico (hora LOCAL) — `toISOString()` é UTC e
+  // viraria o mês cedo demais no fuso do Brasil, desalinhando do backend nos dias 30/31.
+  const mesAtual = competenciaHoje();
+
   // ── State de dados (API) ──────────────────────────────────
   const [investimentos, setInvestimentos] = useState([]);
   const [cofrinhos, setCofrinhos]         = useState([]);
+  // Série de aportes lida do ledger: [{ competencia, aporte }] em ordem cronológica.
+  const [aportesPorMes, setAportesPorMes] = useState([]);
   const [loading, setLoading]             = useState(true);
   const [saving, setSaving]               = useState(false);
 
@@ -800,6 +764,10 @@ export default function Investimentos() {
   const [depValor, setDepValor]   = useState('');
   const [depMode, setDepMode]     = useState('depositar'); // 'depositar' | 'sacar'
 
+  // ── Modal: aportar em ativo ───────────────────────────────
+  const [aporteModal, setAporteModal] = useState(null); // { id, nome }
+  const [aporteValor, setAporteValor] = useState('');
+
   // ── Config: meta de investimento (renda + percentual) ─────
   // rendaMensal em R$; percentualSugestao em 0..1 (0.10 = 10%). UI usa percentual inteiro.
   const [rendaInput, setRendaInput]   = useState('');
@@ -816,13 +784,15 @@ export default function Investimentos() {
   const carregarDados = useCallback(async () => {
     setLoading(true);
     try {
-      const [resInv, resCof, resCfg] = await Promise.all([
+      const [resInv, resCof, resCfg, resAportes] = await Promise.all([
         listarInvestimentos(),
         listarCofrinhos(),
         obterConfigInvestimento(),
+        obterAportesPorCompetencia(mesAtual),
       ]);
       setInvestimentos(resInv.investimentos || []);
       setCofrinhos(resCof.cofrinhos || []);
+      setAportesPorMes(resAportes || []);
       if (resCfg) {
         setRendaInput(resCfg.rendaMensal > 0 ? String(resCfg.rendaMensal) : '');
         setPercentInt(Math.round((resCfg.percentualSugestao ?? 0.10) * 100));
@@ -832,9 +802,23 @@ export default function Investimentos() {
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [notify, mesAtual]);
 
   useEffect(() => { carregarDados(); }, [carregarDados]);
+
+  /**
+   * Recarrega apenas a série de aportes do ledger. Toda mutação que cria/remove uma
+   * transação vinculada (aporte em ativo, depósito/saque em cofrinho) precisa chamar isto:
+   * sem o refetch o KPI "Aporte do Mês" e a evolução patrimonial ficam defasados até o
+   * próximo mount da página.
+   */
+  const recarregarAportes = useCallback(async () => {
+    try {
+      setAportesPorMes(await obterAportesPorCompetencia(mesAtual) || []);
+    } catch {
+      // Falha no refetch não invalida a mutação já confirmada — a próxima carga corrige.
+    }
+  }, [mesAtual]);
 
   // ── KPIs calculados ──────────────────────────────────────
   const patrimonioInv   = investimentos.reduce((s, i) => s + i.valor + (i.rendimento || 0), 0);
@@ -842,14 +826,13 @@ export default function Investimentos() {
   const patrimonioTotal = patrimonioInv + patrimonioMeta;
   const rendimentoTotal = investimentos.reduce((s, i) => s + (i.rendimento || 0), 0);
 
-  // Aporte do mês corrente (soma dos investimentos com mesInicio = mês atual)
-  const mesAtual = new Date().toISOString().slice(0, 7);
-  const aporteMes = investimentos
-    .filter(i => i.mesInicio === mesAtual)
-    .reduce((s, i) => s + i.valor, 0);
+  // Aporte do mês corrente lido do LEDGER (transações 'Investimentos' da competência).
+  // Não derivar de `mesInicio`: esse campo é o mês de criação do ativo, então aporte em
+  // ativo antigo não contaria e depósito em cofrinho (que não tem mesInicio) nunca contaria.
+  const aporteMes = aportesPorMes.find(a => a.competencia === mesAtual)?.aporte ?? 0;
 
-  // Dados do gráfico de evolução derivados dos investimentos reais
-  const evolucao = derivarEvolucao(investimentos);
+  // Evolução patrimonial derivada da mesma série do ledger, ancorada no patrimônio atual.
+  const evolucao = derivarEvolucaoAportes(aportesPorMes, patrimonioTotal);
 
   // ── Meta de investimento — sugestão calculada em tempo real ─
   // sugestaoMensal = rendaMensal × percentual (RM-1), arredondada a 2 casas.
@@ -898,15 +881,21 @@ export default function Investimentos() {
   }
 
   async function saveInv() {
-    const valor = Number(invForm.valor);
-    if (!invForm.nome.trim() || !valor || valor <= 0) { notify('Preencha nome e valor.', 'error'); return; }
+    if (!invForm.nome.trim()) { notify('Preencha o nome do ativo.', 'error'); return; }
+
     setSaving(true);
     try {
       if (invEdit) {
-        const atualizado = await atualizarInvestimento(invEdit, { ...invForm, valor });
+        // RI-3: `valor` é derivado dos aportes e o PUT o rejeita com 400. Só metadados
+        // vão no payload — para mudar o saldo o caminho é "Aportar" (transação vinculada).
+        const { tipo, nome, taxa, mesInicio } = invForm;
+        const atualizado = await atualizarInvestimento(invEdit, { tipo, nome, taxa, mesInicio });
         setInvestimentos(prev => prev.map(i => i.id === invEdit ? atualizado : i));
         notify('Investimento atualizado.');
       } else {
+        // Na criação o valor é o saldo pré-existente do ativo (vira `saldoBase` no backend).
+        const valor = Number(invForm.valor);
+        if (!valor || valor <= 0) { notify('Informe o valor já aportado neste ativo.', 'error'); return; }
         const novo = await criarInvestimento({ ...invForm, valor });
         setInvestimentos(prev => [...prev, novo]);
         notify('Investimento registrado!');
@@ -914,6 +903,30 @@ export default function Investimentos() {
       setInvModal(false);
     } catch (err) {
       const msg = err?.response?.data?.erro || 'Erro ao salvar investimento.';
+      notify(msg, 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /**
+   * Registra um aporte no ativo (RI-1): cria uma transação `despesa` vinculada no fluxo
+   * de caixa e reprojeta o `valor`. Refaz a leitura do ledger para o KPI do mês e a
+   * evolução patrimonial refletirem o aporte imediatamente.
+   */
+  async function aportar() {
+    const valor = Number(aporteValor);
+    if (!valor || valor <= 0) { notify('Informe um valor de aporte maior que zero.', 'error'); return; }
+    setSaving(true);
+    try {
+      const atualizado = await aportarAtivo(aporteModal.id, valor);
+      setInvestimentos(prev => prev.map(i => i.id === aporteModal.id ? atualizado : i));
+      setAporteModal(null);
+      setAporteValor('');
+      notify('Aporte registrado!');
+      await recarregarAportes();
+    } catch (err) {
+      const msg = err?.response?.data?.erro || 'Erro ao registrar aporte.';
       notify(msg, 'error');
     } finally {
       setSaving(false);
@@ -994,6 +1007,8 @@ export default function Investimentos() {
       setDepModal(null);
       setDepValor('');
       notify(v > 0 ? 'Depósito registrado!' : 'Retirada registrada.');
+      // Depósito/saque também é transação vinculada — atualiza o ledger derivado.
+      await recarregarAportes();
     } catch (err) {
       const msg = err?.response?.data?.erro || 'Erro ao movimentar cofrinho.';
       notify(msg, 'error');
@@ -1215,6 +1230,12 @@ export default function Investimentos() {
                             </InvRendimento>
                           </InvStats>
                           <InvActions>
+                            <IconBtn
+                              onClick={() => { setAporteModal({ id: inv.id, nome: inv.nome }); setAporteValor(''); }}
+                              title="Aportar"
+                            >
+                              <ArrowUpCircle size={15} />
+                            </IconBtn>
                             <IconBtn onClick={() => openInvModal(inv)} title="Editar">
                               <Edit2 size={15} />
                             </IconBtn>
@@ -1412,12 +1433,22 @@ export default function Investimentos() {
             </FormRow>
 
             <FormGroup>
-              <label>Valor aportado (R$)</label>
+              <label htmlFor="inv-valor">
+                {invEdit ? 'Valor aportado (R$) — derivado dos aportes' : 'Valor já aportado (R$)'}
+              </label>
               <input
+                id="inv-valor"
                 type="number" min="0" step="0.01" placeholder="0,00"
                 value={invForm.valor}
+                readOnly={!!invEdit}
+                disabled={!!invEdit}
                 onChange={e => setInvForm(f => ({ ...f, valor: e.target.value }))}
               />
+              {invEdit && (
+                <small style={{ color: 'var(--dash-muted)', fontSize: '0.75rem' }}>
+                  O saldo vem das transações de aporte. Use “Aportar” para movimentá-lo.
+                </small>
+              )}
             </FormGroup>
 
             <ModalFoot>
@@ -1539,6 +1570,40 @@ export default function Investimentos() {
                 style={{ background: `linear-gradient(135deg,${depModal.cor}cc,${depModal.cor})` }}
                 onClick={depositar}
               >
+                {saving ? 'Aguarde…' : 'Confirmar'}
+              </button>
+            </ModalFoot>
+          </ModalBox>
+        </Overlay>
+      )}
+
+      {/* ════════════════════════════════════════════════════
+          MODAL: Aportar em ativo (RI-1 — cria transação vinculada)
+      ════════════════════════════════════════════════════ */}
+      {aporteModal && (
+        <Overlay>
+          <ModalBox $sm>
+            <ModalHead>
+              <h3>Registrar aporte</h3>
+              <button onClick={() => setAporteModal(null)}><X size={18} /></button>
+            </ModalHead>
+            <p style={{ fontSize: '0.85rem', color: 'var(--dash-muted)', marginBottom: '1rem' }}>
+              <strong style={{ color: 'var(--dash-heading)' }}>{aporteModal.nome}</strong>
+              {' '}— o aporte entra como despesa no fluxo de caixa do mês corrente.
+            </p>
+            <FormGroup>
+              <label htmlFor="aporte-valor">Valor (R$)</label>
+              <input
+                id="aporte-valor"
+                type="number" min="0" step="0.01" placeholder="Ex: 500"
+                value={aporteValor}
+                autoFocus
+                onChange={e => setAporteValor(e.target.value)}
+              />
+            </FormGroup>
+            <ModalFoot>
+              <button className="cancel" disabled={saving} onClick={() => setAporteModal(null)}>Cancelar</button>
+              <button className="save" disabled={saving} onClick={aportar}>
                 {saving ? 'Aguarde…' : 'Confirmar'}
               </button>
             </ModalFoot>
