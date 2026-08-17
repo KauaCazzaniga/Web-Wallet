@@ -61,11 +61,38 @@ feito no Dashboard — `handleSaveTransaction` (categoria `Investimentos`), `han
 do destino desatualizado até a próxima troca de aba.
 
 ### `Investimentos.jsx`
-Aba de carteira/cofrinhos. Bloco "Meta de Investimento": input de renda mensal + slider de
-percentual (default 10%), carregado via `obterConfigInvestimento()` no mount e salvo via
+**Shell + estado + composição (~750 linhas, das quais ~230 são o shell de navegação).**
+Toda a apresentação vive em `components/investimentos/*` — ver o CLAUDE.md de lá. Antes o
+arquivo tinha 1603 linhas e nenhum teste; o redesenho
+(`docs/superpowers/specs/2026-08-17-investimentos-redesign-design.md`) quebrou em blocos com
+suíte própria.
+
+Ordem dos blocos (hierarquia decidida): `InvestimentosKpis` (hero + faixa) →
+`EvolucaoPatrimonialChart` → `MetaInvestimentoPanel` → `CarteiraPanel` → `CofrinhosPanel`.
+O gráfico **subiu** (era o último) e o formulário de renda **desceu** para trás de um botão
+"Editar meta" (era o topo da página).
+
+Bloco de meta: renda mensal + slider de percentual (default 10%), carregado via
+`obterConfigInvestimento()` no mount e salvo via
 `salvarConfigInvestimento({ rendaMensal, percentualSugestao })`. `sugestaoMensal = renda ×
-percentual` calculada em tempo real; exibe `MetaInvestimentoCard` ao lado. Percentual validado
-em `(0, 1]`.
+percentual` calculada em tempo real. Percentual validado em `(0, 1]`. **`salvarConfig` devolve
+`boolean`** — o `MetaInvestimentoPanel` só fecha o editor quando salvou.
+
+**Modais com alvo guardam `{ aberto, alvo }`** (`aporteModal`, `depModal`) e o fechamento
+altera **só** `aberto`. Os modais têm saída animada (`AnimatePresence`): zerar o alvo no
+fechamento faria o nome do ativo/cofrinho sumir no meio do fade.
+
+**Testes**: `Investimentos.test.jsx` cobre a fiação (interação → API → estado → números
+recalculados) para aporte, movimentação de cofrinho, CRUD de ativo e cofrinho, meta mensal e
+estados de carregamento/vazio. As suítes de `components/investimentos/` cobrem cada bloco
+isolado; esta cobre o que só existe na composição. Asserção de patrimônio precisa ser
+escopada pelo hero (`[data-variacao]`) — o total aparece de propósito também na leitura do
+gráfico.
+
+Blocos entram com `Reveal` (`motion/`). Removidos no redesenho por serem código morto:
+`invFiltro`/`FilterBar`/`FilterChip` (declarados e nunca renderizados) e os estilos de
+alocação por tipo (`AllocGrid`, `AllocDonut`, `AllocLegend`…), resquício de um donut que já
+não existia.
 
 **Aporte do Mês e Evolução Patrimonial vêm do ledger, não do ativo.** `carregarDados` busca
 `obterAportesPorCompetencia(mesAtual)` junto de investimentos/cofrinhos/config e guarda em
@@ -116,3 +143,6 @@ Landing page pública (`/`). Sem estado, sem fetch.
   não há necessidade de re-fetch completo, basta `fetchMesSelecionado({ silent: true })`.
 - Styled-components do Dashboard usam variáveis `--dash-*`; os de Relatórios
   usam `--rel-*`. Não misturar.
+- **Shell de navegação duplicado** entre as quatro páginas (sidebar + bottom nav + topbar).
+  É dívida assumida conscientemente no redesenho da aba Investimentos; extrair é item
+  separado de roadmap, não se resolve de passagem.

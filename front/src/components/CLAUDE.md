@@ -29,7 +29,13 @@ Semântica de cores **invertida** (RM-4): aportado `<` sugestão = vermelho ("fa
 `≥` = verde (meta batida); `sugestaoMensal === 0` (renda não configurada) = neutro com CTA
 "Informe sua renda". Moeda via `Intl` pt-BR com arredondamento; cores de status via variáveis
 locais que reusam `--dash-*` (positivo = `--dash-primary`, déficit = `--dash-danger-*`). Expõe
-`data-state` para testes. Reutilizado no Dashboard (junto dos `GoalCards`) e na aba Investimentos.
+`data-state` para testes. Reutilizado no Dashboard (junto dos `GoalCards`) e na aba Investimentos
+(onde é o protagonista do `MetaInvestimentoPanel`).
+
+A barra de progresso é `transform: scaleX()` com `transform-origin: left`, **nunca `width`**
+(regra de performance da fundação de movimento — `width` força layout a cada quadro), e a
+mensagem de meta batida entra com um pop curto (`$celebra`). Ambos são desligados sob
+`prefers-reduced-motion`. Curvas vêm de `motion/tokens.EASE_CSS`.
 
 ### `TransacaoCategorizavel.jsx`
 Linha editável dentro do `ImportModal` — permite ao usuário ajustar categoria,
@@ -76,7 +82,10 @@ Props: `{ mesSelecionado, notify, onSaved }`
 ## Subpastas
 
 - `relatorios/` — componentes exclusivos da página Relatórios (ver CLAUDE.md lá)
-- `investimentos/` — componentes exclusivos da aba Investimentos
+- `investimentos/` — blocos da aba Investimentos (**ver `investimentos/CLAUDE.md`**):
+  `InvestimentosKpis` (hero + faixa), `MetaInvestimentoPanel`, `CarteiraPanel`/`AtivoRow`,
+  `CofrinhosPanel`/`CofrinhoCard`, `Sparkline`, `EvolucaoPatrimonialChart`, `modals/` (os 5
+  modais), `investimentosStyles.js` e `investimentosUtils.js`
 
 ### `investimentos/EvolucaoPatrimonialChart.jsx`
 Painel de evolução patrimonial. Props `{ dados, meses }` — `dados` é a série de
@@ -103,5 +112,8 @@ Decisões que **não** devem ser desfeitas sem substituto:
 - Estilização com **styled-components** usando `--dash-*` CSS variables.
   Sem Tailwind, sem inline style exceto valores dinâmicos pontuais.
 - Props booleanas de estilo devem ser transient (`$dark`, `$active`, `$off`).
+- **Durações e curvas de animação vêm de `motion/tokens`** (`DUR`/`EASE` no Motion,
+  `DUR_CSS`/`EASE_CSS` em CSS). Não escrever tempo solto em componente novo.
+- Transição CSS nova acompanha `@media (prefers-reduced-motion: reduce)` desligando-a.
 - Nunca usar `window.alert` / `window.confirm` — usar `notify()` passado por prop
   ou o sistema de toast da página.

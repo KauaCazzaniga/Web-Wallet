@@ -11,6 +11,9 @@ import {
   competenciasRecentes,
   rotularCompetencia,
   derivarEvolucaoAportes,
+  variacaoPercentual,
+  variacaoUltimoMes,
+  sequenciaDeAportes,
 } from './aportes';
 
 const tx = (o = {}) => ({
@@ -138,5 +141,90 @@ describe('derivarEvolucaoAportes — série do gráfico', () => {
   it('devolve série vazia sem dados', () => {
     expect(derivarEvolucaoAportes([], 500)).toEqual([]);
     expect(derivarEvolucaoAportes(undefined, 500)).toEqual([]);
+  });
+});
+
+describe('variacaoPercentual — base de comparação do patrimônio', () => {
+  it('calcula o crescimento contra o mês anterior', () => {
+    expect(variacaoPercentual(1500, 1200)).toBeCloseTo(25);
+  });
+
+  it('devolve negativo quando o patrimônio encolheu', () => {
+    expect(variacaoPercentual(900, 1000)).toBeCloseTo(-10);
+  });
+
+  it('devolve null sem base de comparação (evita "+∞%")', () => {
+    expect(variacaoPercentual(500, 0)).toBeNull();
+    expect(variacaoPercentual(500, -100)).toBeNull();
+  });
+});
+
+describe('variacaoUltimoMes — variação exibida no hero e no gráfico', () => {
+  const serieEvolucao = [
+    { competencia: '2026-06', aporte: 100, patrimonio: 1000 },
+    { competencia: '2026-07', aporte: 200, patrimonio: 1200 },
+    { competencia: '2026-08', aporte: 300, patrimonio: 1500 },
+  ];
+
+  it('compara o mês mais recente com o anterior', () => {
+    expect(variacaoUltimoMes(serieEvolucao)).toBeCloseTo(25);
+  });
+
+  it('devolve null com menos de dois meses de histórico', () => {
+    expect(variacaoUltimoMes([serieEvolucao[0]])).toBeNull();
+    expect(variacaoUltimoMes([])).toBeNull();
+    expect(variacaoUltimoMes(undefined)).toBeNull();
+  });
+});
+
+describe('sequenciaDeAportes — meses seguidos aportando', () => {
+  const mes = (competencia, aporte) => ({ competencia, aporte });
+
+  it('conta os meses seguidos com aporte a partir do mês corrente', () => {
+    const resultado = sequenciaDeAportes([
+      mes('2026-06', 0), mes('2026-07', 200), mes('2026-08', 300),
+    ]);
+    expect(resultado.meses).toBe(2);
+  });
+
+  it('interrompe a contagem no primeiro mês sem aporte', () => {
+    const resultado = sequenciaDeAportes([
+      mes('2026-05', 100), mes('2026-06', 0), mes('2026-07', 200), mes('2026-08', 300),
+    ]);
+    expect(resultado.meses).toBe(2);
+  });
+
+  it('preserva a sequência quando o mês corrente ainda não teve aporte', () => {
+    // Zerar no dia 1º puniria quem está em dia — a sequência fica marcada como em risco.
+    const resultado = sequenciaDeAportes([
+      mes('2026-06', 100), mes('2026-07', 200), mes('2026-08', 0),
+    ]);
+    expect(resultado.meses).toBe(2);
+    expect(resultado.emRisco).toBe(true);
+  });
+
+  it('não marca risco quando o mês corrente já aportou', () => {
+    const resultado = sequenciaDeAportes([mes('2026-07', 200), mes('2026-08', 300)]);
+    expect(resultado.emRisco).toBe(false);
+  });
+
+  it('satura quando a janela inteira tem aporte (limite do ledger de 6 meses)', () => {
+    const resultado = sequenciaDeAportes([
+      mes('2026-03', 10), mes('2026-04', 10), mes('2026-05', 10),
+      mes('2026-06', 10), mes('2026-07', 10), mes('2026-08', 10),
+    ]);
+    expect(resultado.meses).toBe(6);
+    expect(resultado.saturada).toBe(true);
+  });
+
+  it('devolve sequência zerada sem histórico de aporte', () => {
+    expect(sequenciaDeAportes([mes('2026-08', 0)])).toEqual({ meses: 0, saturada: false, emRisco: false });
+    expect(sequenciaDeAportes([])).toEqual({ meses: 0, saturada: false, emRisco: false });
+    expect(sequenciaDeAportes(undefined)).toEqual({ meses: 0, saturada: false, emRisco: false });
+  });
+
+  it('ignora saque líquido (aporte negativo) como mês sem aporte', () => {
+    const resultado = sequenciaDeAportes([mes('2026-07', -50), mes('2026-08', 300)]);
+    expect(resultado.meses).toBe(1);
   });
 });

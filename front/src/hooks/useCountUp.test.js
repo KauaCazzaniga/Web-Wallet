@@ -85,6 +85,44 @@ describe('useCountUp', () => {
     expect(result.current).toBeGreaterThan(400);
   });
 
+  it('vai direto ao alvo quando a duração é zero (movimento reduzido)', () => {
+    // Regressão: `(now - start) / 0` produzia NaN/±Infinity e o KPI da aba Investimentos
+    // chegou a renderizar "-R$ ∞" sob prefers-reduced-motion.
+    const { result, rerender } = renderHook(
+      ({ t }) => useCountUp(t, 0), { initialProps: { t: 0 } },
+    );
+
+    rerender({ t: 2000 });
+    act(() => flush(0));
+
+    expect(result.current).toBe(2000);
+  });
+
+  it('nunca expõe valor não-finito com duração zero', () => {
+    const { result, rerender } = renderHook(
+      ({ t }) => useCountUp(t, 0), { initialProps: { t: 0 } },
+    );
+
+    rerender({ t: 1500 });
+    act(() => flush(0));
+
+    expect(Number.isFinite(result.current)).toBe(true);
+  });
+
+  it('não estoura o valor quando o quadro chega com timestamp anterior ao início', () => {
+    // O timestamp do rAF pode ser anterior ao `performance.now()` capturado no efeito;
+    // um `t` negativo fazia `1 - (1 - t)³` explodir para -Infinity.
+    nowMock.mockReturnValue(100);
+    const { result, rerender } = renderHook(
+      ({ t }) => useCountUp(t, 400), { initialProps: { t: 0 } },
+    );
+
+    rerender({ t: 1000 });
+    act(() => flush(50)); // quadro "no passado"
+
+    expect(result.current).toBe(0);
+  });
+
   it('cancela o RAF no cleanup', () => {
     const { unmount, rerender } = renderHook(({ t }) => useCountUp(t), { initialProps: { t: 0 } });
     rerender({ t: 500 });

@@ -5,9 +5,10 @@
 // Depende de: dashboardStyles (Panel, PanelHeader), styled-components
 
 import React from 'react';
-import styled from 'styled-components';
+import styled, { css, keyframes } from 'styled-components';
 import { AlertTriangle, Sparkles } from 'lucide-react';
 import { Panel, PanelHeader } from './dashboardStyles';
+import { EASE_CSS } from '../../motion/tokens';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
 /** Formata um número como moeda BRL, arredondando antes para evitar floats crus. */
@@ -45,11 +46,22 @@ const Values = styled.div`
 const Track = styled.div`
   height: 0.5rem; background: var(--dash-border); border-radius: 999px; overflow: hidden;
 `;
+// Barra de progresso é `scaleX`, nunca `width`: `width` força layout a cada quadro,
+// `scaleX` roda no compositor. Regra de performance da fundação de movimento.
 const Fill = styled.div`
-  height: 100%; border-radius: 999px;
-  width: ${p => Math.min(Math.max(p.$pct, 0), 100)}%;
+  height: 100%; width: 100%; border-radius: 999px;
+  transform-origin: left center;
+  transform: scaleX(${p => Math.min(Math.max(p.$pct, 0), 100) / 100});
   background: var(--meta-accent);
-  transition: width 0.75s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.42s ${EASE_CSS.out};
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+`;
+
+// Celebração de meta batida: um pop curto na entrada da mensagem. Nada de confete —
+// num app de dinheiro, parque de diversões corrói confiança.
+const celebrar = keyframes`
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
 `;
 
 const Message = styled.div`
@@ -57,6 +69,8 @@ const Message = styled.div`
   background: var(--meta-soft); border: 1px solid var(--meta-border);
   display: flex; align-items: center; gap: 0.5rem;
   font-size: 0.8rem; font-weight: 600; color: var(--meta-accent);
+  ${p => p.$celebra && css`animation: ${celebrar} 0.26s ${EASE_CSS.out} both;`}
+  @media (prefers-reduced-motion: reduce) { animation: none; }
 `;
 
 const CtaButton = styled.button`
@@ -109,7 +123,7 @@ export default function MetaInvestimentoCard({ aportadoNoMes = 0, sugestaoMensal
             <span>de {fmtMoeda(sugestao)} sugeridos no mês</span>
           </Values>
           <Track><Fill $pct={pct} /></Track>
-          <Message>
+          <Message $celebra={atingiu}>
             {atingiu ? <Sparkles size={14} /> : <AlertTriangle size={14} />}
             {atingiu
               ? 'Meta de investimento batida neste mês. Continue assim!'

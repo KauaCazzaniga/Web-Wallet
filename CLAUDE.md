@@ -20,7 +20,7 @@ These rules are **mandatory** and override any default behavior.
 
 ## Overview
 
-Personal finance web app, full-stack. **Frontend**: React 19 + Vite 8 + styled-components.
+Personal finance web app, full-stack. **Frontend**: React 19 + Vite 8 + styled-components + Motion (animação).
 **Backend**: Node.js / Express 5 + MongoDB/Mongoose. Users record income/expenses by category,
 set monthly spending goals, import bank-statement PDFs via AI (Gemini/Groq/Mistral with fallback
 + local parser), manage recurring subscriptions, keep an investment portfolio and savings goals
@@ -69,6 +69,7 @@ Web-Wallet/
 │   ├── context/FinanceContext.jsx   # Imported transactions + investimentos (per-user localStorage)
 │   ├── contexts/                # AuthContext, ThemeContext
 │   ├── hooks/                   # useTransactions (cache), useToast, useCountUp, useScrollReveal
+│   ├── motion/                  # movement foundation: tokens.js, Reveal.jsx, useReducedMotion.js
 │   ├── constants/               # gastosFixos.js, assinaturas.js (single source — do not hardcode)
 │   ├── utils/                   # validators/parsers/calc — pure functions, prime test targets
 │   └── services/                # api.js (axios + JWT interceptor), investments, subscriptions
@@ -150,6 +151,13 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 
 - **UI**: styled-components v6 for all components. Tailwind is installed but **not used** —
   don't introduce it.
+- **Movimento**: toda duração/curva/mola vem de `front/src/motion/tokens.js`; entrada de bloco
+  é `motion/Reveal` (`once`, escalonado 55 ms). Uso **misto e intencional** do Motion:
+  orquestração de entrada, `AnimatePresence` e molas de gesto em Motion; hover e transições
+  simples em CSS. Animar **só `transform` e `opacity`** — barra de progresso é `scaleX()` com
+  `transform-origin: left`, **nunca `width`**. Todo bloco animado respeita
+  `prefers-reduced-motion` (via `motion/useReducedMotion` ou `@media`), e sob ela o conteúdo
+  aparece **visível e estático**, nunca em branco. Ver `front/src/motion/CLAUDE.md`.
 - **Theme**: dark/light via `$dark={isDark}` on the root; colors are CSS variables (`--dash-*`,
   `--rel-*`) declared on `AppContainer`. Never hardcode colors outside variable declarations.
 - **Components**: functional + hooks only (zero class components, except `ErrorBoundary`).
@@ -214,6 +222,13 @@ calls `new ResizeObserver(...)`, and a `vi.fn()` whose implementation is an arro
 throws "is not a constructor". Charts still render at size 0 in jsdom, so assert on
 headers/controls, not on the SVG.
 
+**Animação em teste**: jsdom **não** tem `IntersectionObserver` (de propósito — não mocar).
+`motion/useEntradaNoViewport` devolve `animavel: false` nesse caso, o bloco entra já no
+estado final e as asserções leem valores exatos sem esperar quadro. Não existe teste de
+quadros de animação — cobrimos regra, interação e acessibilidade. Fechamento de modal
+(`AnimatePresence`) desmonta de forma assíncrona: usar `waitFor`. `input[type=range]` não
+reage a teclado em jsdom: usar `fireEvent.change`.
+
 **Domain-oriented rules**:
 - **Name tests by the rule**: `it('rejeita aporte com valor negativo')`, not `it('retorna 400')`.
 - **Test aggregate invariants**: Wallet (competence `YYYY-MM`, positive value, chained balance),
@@ -235,7 +250,9 @@ headers/controls, not on the SVG.
 
 **Known gaps**: `subscriptionController` has no dedicated suite. Any change to that domain must
 create/expand the tests. (`walletController` now covers `editarTransacao` **and** o roteamento de
-aportes RW-1..RW-6.)
+aportes RW-1..RW-6.) A aba Investimentos, que não tinha nenhum teste, agora tem uma suíte por
+bloco em `components/investimentos/` (ver o CLAUDE.md de lá) e a fundação de movimento tem
+suíte própria em `motion/`.
 
 ---
 
@@ -245,3 +262,9 @@ aportes RW-1..RW-6.)
 - [ ] Financial health score (planned).
 - [ ] **AIAdvisor: conversation history** — each API call must include prior messages in
       `contents[]` to keep context between turns (see `AIAdvisor.jsx`).
+- [ ] **Migrar o Dashboard para `motion/Reveal`** e aposentar `hooks/useScrollReveal` — hoje
+      convivem dois mecanismos de reveal (dívida assumida no redesenho de 2026-08-17).
+- [ ] Extrair o shell de navegação duplicado entre as quatro páginas.
+- [ ] Endpoint dedicado de sequência de aportes — a janela do ledger é de 6 meses, então a
+      sequência exibida no hero satura em "6+".
+- [ ] Levar Relatórios ao mesmo patamar visual da aba Investimentos.

@@ -75,6 +75,9 @@ export default defineConfig({
         manualChunks: (id) => {
           if (id.includes('pdfjs-dist'))                                         return 'vendor-pdf';
           if (id.includes('recharts'))                                           return 'vendor-charts';
+          // `node_modules/motion` e não `motion`: a fundação de movimento do projeto
+          // mora em `src/motion/` e cairia neste chunk por engano.
+          if (id.includes('node_modules/motion'))                                return 'vendor-motion';
           if (id.includes('styled-components') || id.includes('lucide-react'))   return 'vendor-ui';
           if (id.includes('react-router-dom') || id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
         },

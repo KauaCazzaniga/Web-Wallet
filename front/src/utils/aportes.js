@@ -80,6 +80,73 @@ export function rotularCompetencia(competencia) {
 }
 
 /**
+ * Variação percentual do patrimônio entre dois pontos da série.
+ *
+ * Regra única do projeto: o gráfico de evolução e o hero da aba Investimentos exibem a
+ * MESMA variação. Reimplementar em cada tela é como as duas passam a divergir.
+ * Retorna `null` quando não há base de comparação (primeiro mês ou base zero), para a UI
+ * mostrar um traço em vez de um "+∞%" sem sentido.
+ *
+ * @param {number} atual
+ * @param {number} anterior
+ * @returns {number|null}
+ */
+export function variacaoPercentual(atual, anterior) {
+  const base = Number(anterior) || 0;
+  if (base <= 0) return null;
+  return ((Number(atual) || 0) - base) / base * 100;
+}
+
+/**
+ * Variação do patrimônio do mês mais recente contra o mês anterior da série.
+ *
+ * @param {Array<{ patrimonio: number }>} serie - saída de `derivarEvolucaoAportes`
+ * @returns {number|null} percentual, ou null sem base de comparação
+ */
+export function variacaoUltimoMes(serie) {
+  if (!Array.isArray(serie) || serie.length < 2) return null;
+  return variacaoPercentual(serie[serie.length - 1].patrimonio, serie[serie.length - 2].patrimonio);
+}
+
+/**
+ * Sequência de meses seguidos com aporte — o gancho de "voltar todo mês".
+ *
+ * Conta de trás para frente a partir do mês mais recente da janela. Se o mês corrente
+ * ainda não teve aporte, a sequência anterior **não** é zerada: ela é reportada com
+ * `emRisco`, porque o mês em curso ainda pode receber aporte — zerar no dia 1º puniria
+ * quem está em dia.
+ *
+ * *Limitação conhecida:* a janela do ledger é de 6 meses, então a contagem satura
+ * (`saturada: true`) quando todos os meses lidos têm aporte. Sequência real mais longa
+ * exige endpoint dedicado no backend — não N requests no cliente.
+ *
+ * @param {Array<{ competencia: string, aporte: number }>} serie - ordem cronológica
+ * @returns {{ meses: number, saturada: boolean, emRisco: boolean }}
+ */
+export function sequenciaDeAportes(serie) {
+  if (!Array.isArray(serie) || serie.length === 0) {
+    return { meses: 0, saturada: false, emRisco: false };
+  }
+
+  const ultimoIdx = serie.length - 1;
+  const mesCorrenteAportou = (Number(serie[ultimoIdx].aporte) || 0) > 0;
+  const inicio = mesCorrenteAportou ? ultimoIdx : ultimoIdx - 1;
+
+  let meses = 0;
+  for (let idx = inicio; idx >= 0; idx--) {
+    if ((Number(serie[idx].aporte) || 0) <= 0) break;
+    meses++;
+  }
+
+  return {
+    meses,
+    // Saturou quando a contagem consumiu toda a janela disponível para ela.
+    saturada: meses > 0 && meses === (mesCorrenteAportou ? serie.length : serie.length - 1),
+    emRisco: meses > 0 && !mesCorrenteAportou,
+  };
+}
+
+/**
  * Série do gráfico de evolução patrimonial a partir dos aportes do ledger.
  *
  * O patrimônio é reconstruído **de trás para frente** a partir do patrimônio atual

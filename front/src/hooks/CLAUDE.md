@@ -67,10 +67,30 @@ Expõe `notify(mensagem, type?)` — exibe por 3 s e auto-fecha.
 Usa `IntersectionObserver` para animar seções ao entrar no viewport.
 Retorna `[ref, visible]` — `visible` vira `true` uma única vez (one-shot).
 
+**Só o Dashboard usa.** A aba Investimentos usa a fundação de movimento
+(`motion/Reveal` + `motion/useEntradaNoViewport`). Os dois mecanismos convivendo é dívida
+assumida no redesenho de 2026-08-17: migrar o Dashboard para o `Reveal` e aposentar este hook
+é item de roadmap. **Não criar tela nova em cima deste hook** — use `motion/Reveal`.
+
 ### `useCountUp.js`
 
-Anima um número de 0 até `target` usando `requestAnimationFrame`.
-Usado nos KPI cards do Dashboard para animar receitas, despesas e saldo.
+Anima um número do valor anterior até `target` usando `requestAnimationFrame`.
+Usado nos KPI cards do Dashboard e no hero patrimonial da aba Investimentos.
+
+Detalhe que importa para quem reusa: o estado inicial **é** `target`, então montar o
+componente já com o valor final não anima nada. O hero de `InvestimentosKpis` resolve
+derivando o alvo da visibilidade (`visivel ? total : 0`).
+
+**O progresso `t` é sempre clampeado em `[0, 1]` — isso não é defensividade decorativa.**
+Duas entradas o quebram na prática e as duas renderizaram **`-R$ ∞`** no KPI:
+
+| Entrada | Sem a guarda |
+|---|---|
+| `duration = 0` (caminho de `prefers-reduced-motion` / sem `IntersectionObserver`) | `(now - start) / 0` → `NaN`/`±Infinity` |
+| quadro do rAF com timestamp **anterior** ao `performance.now()` do efeito | `t < 0` → `1 - (1 - t)³` explode |
+
+Regressão real, encontrada pelo teste de integração de `pages/Investimentos.test.jsx`.
+Coberta por teste em `useCountUp.test.js` — não remover o clamp.
 
 ## Regras
 

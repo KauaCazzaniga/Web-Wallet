@@ -64,6 +64,20 @@ precise saber "quanto foi aportado" tem de passar por aqui.
 | `competenciasRecentes(competenciaFinal, n)` | Janela `"YYYY-MM"` em ordem cronológica |
 | `rotularCompetencia(competencia)` | `'2026-08'` → `'ago 26'` (tira ponto e ` de ` do ICU) |
 | `derivarEvolucaoAportes(serie, patrimonioAtual)` | Série `{ mes, aporte, patrimonio }` do gráfico |
+| `variacaoPercentual(atual, anterior)` | Variação %; `null` sem base de comparação (evita "+∞%") |
+| `variacaoUltimoMes(serie)` | Variação do último ponto contra o anterior |
+| `sequenciaDeAportes(serie)` | `{ meses, saturada, emRisco }` — meses seguidos aportando |
+
+**`variacaoPercentual` é compartilhada de propósito**: o `EvolucaoPatrimonialChart` e o hero
+de `InvestimentosKpis` exibem a MESMA variação. Ela era função local do gráfico; o hero
+reimplementar seria como as duas leituras passariam a divergir.
+
+`sequenciaDeAportes` conta de trás para frente a partir do mês mais recente. Se o mês corrente
+ainda não teve aporte, a sequência anterior **não** é zerada — vem com `emRisco: true`, porque
+o mês em curso ainda pode receber aporte (zerar no dia 1º puniria quem está em dia). Satura
+(`saturada: true`) quando consome toda a janela: o ledger só traz 6 meses, então a UI mostra
+"6+". Sequência real mais longa exige endpoint dedicado no backend — **não** N requests no
+cliente.
 
 **Por que existe**: aporte **nunca** se deriva de metadado do ativo. `Investment.mesInicio`
 é o mês de *criação* do ativo, não do aporte — usá-lo faz aporte em ativo antigo sumir e

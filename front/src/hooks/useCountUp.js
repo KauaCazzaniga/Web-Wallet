@@ -15,7 +15,14 @@ export function useCountUp(target, duration = 400) {
 
     const start = performance.now();
     const animate = (now) => {
-      const t    = Math.min((now - start) / duration, 1);
+      // `t` precisa ser sempre uma fração em [0, 1]:
+      // - `duration <= 0` significa "sem animação" (caminho de `prefers-reduced-motion` e de
+      //   ambiente sem IntersectionObserver) — dividir por zero daria NaN/±Infinity;
+      // - o timestamp do rAF pode vir ANTES do `performance.now()` capturado aqui, e um `t`
+      //   negativo faz `1 - (1 - t)³` explodir.
+      // Sem os dois limites o valor exibido chega a renderizar "-R$ ∞" na tela.
+      const progresso = duration > 0 ? (now - start) / duration : 1;
+      const t    = Math.min(Math.max(progresso, 0), 1);
       const ease = 1 - Math.pow(1 - t, 3);
       const next = from + (to - from) * ease;
       currentRef.current = next;

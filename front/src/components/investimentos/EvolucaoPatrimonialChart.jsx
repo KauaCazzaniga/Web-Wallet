@@ -11,6 +11,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip,
 } from 'recharts';
 import { TrendingUp, TrendingDown, Minus, Activity } from 'lucide-react';
+import { variacaoPercentual } from '../../utils/aportes';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
 
@@ -26,20 +27,8 @@ const fmtEixo = (v) => {
   return String(Math.round(n));
 };
 
-/**
- * Variação percentual do patrimônio entre dois pontos da série.
- * Retorna `null` quando não há base de comparação (primeiro mês ou base zero),
- * para a UI mostrar um traço em vez de um "+∞%" sem sentido.
- *
- * @param {number} atual
- * @param {number} anterior
- * @returns {number|null}
- */
-function variacaoPercentual(atual, anterior) {
-  const base = Number(anterior) || 0;
-  if (base <= 0) return null;
-  return ((Number(atual) || 0) - base) / base * 100;
-}
+// A variação vem de `utils/aportes` — a mesma função alimenta o hero patrimonial, para
+// as duas leituras nunca divergirem.
 
 // ── Métricas disponíveis no seletor ─────────────────────────────────────────────
 const METRICAS = [
@@ -49,10 +38,8 @@ const METRICAS = [
 ];
 
 // ── Animações ───────────────────────────────────────────────────────────────────
-const traceIn = keyframes`
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
-`;
+// A entrada do painel é responsabilidade do `Reveal` (motion/) — o keyframe local de
+// fade foi removido para não haver dois fades disputando o mesmo elemento.
 const pulse = keyframes`
   0%, 100% { opacity: 0.55; }
   50%      { opacity: 1; }
@@ -70,7 +57,6 @@ const Panel = styled.section`
   padding: 1.5rem;
   position: relative;
   overflow: hidden;
-  animation: ${traceIn} 0.45s ease both;
 
   --chart-trace:  var(--dash-primary);
   --chart-deep:   var(--dash-primary-strong);
