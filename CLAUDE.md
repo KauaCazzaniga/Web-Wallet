@@ -209,6 +209,10 @@ affected suites pass.
 `testTimeout: 20000` in `front/vite.config.js` — the Dashboard `userEvent` tests chain several
 click/type steps and intermittently blow the 5s default under the parallel suite load (they
 pass in isolation). Don't lower it without re-checking those.
+`ResizeObserver` in `test-setup.js` must stay a real **class** — Recharts' `ResponsiveContainer`
+calls `new ResizeObserver(...)`, and a `vi.fn()` whose implementation is an arrow function
+throws "is not a constructor". Charts still render at size 0 in jsdom, so assert on
+headers/controls, not on the SVG.
 
 **Domain-oriented rules**:
 - **Name tests by the rule**: `it('rejeita aporte com valor negativo')`, not `it('retorna 400')`.

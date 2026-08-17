@@ -89,7 +89,7 @@ export function rotularCompetencia(competencia) {
  *
  * @param {Array<{ competencia: string, aporte: number }>} serie - ordem cronológica
  * @param {number} patrimonioAtual - patrimônio total hoje (ativos + cofrinhos + rendimento)
- * @returns {Array<{ mes: string, aporte: number, patrimonio: number }>}
+ * @returns {Array<{ competencia: string, mes: string, aporte: number, patrimonio: number }>}
  */
 export function derivarEvolucaoAportes(serie, patrimonioAtual) {
   if (!Array.isArray(serie) || serie.length === 0) return [];
@@ -100,9 +100,10 @@ export function derivarEvolucaoAportes(serie, patrimonioAtual) {
   for (let idx = serie.length - 1; idx >= 0; idx--) {
     const aporte = roundTo(serie[idx].aporte);
     pontos.unshift({
-      mes:        rotularCompetencia(serie[idx].competencia),
+      competencia: serie[idx].competencia,
+      mes:         rotularCompetencia(serie[idx].competencia),
       aporte,
-      patrimonio: Math.max(0, patrimonio),
+      patrimonio:  Math.max(0, patrimonio),
     });
     patrimonio = roundTo(patrimonio - aporte);
   }

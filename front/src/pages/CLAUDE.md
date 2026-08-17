@@ -78,6 +78,10 @@ inclui rendimento — não somar `rendimentoTotal` de novo ao ancorar o gráfico
 `mesAtual` usa `competenciaHoje()` (hora local) — `toISOString()` é UTC e viraria o mês cedo
 demais no fuso do Brasil, desalinhando da competência que o backend grava.
 
+O gráfico vive em `components/investimentos/EvolucaoPatrimonialChart` (a página só passa
+`dados={evolucao}`). A página **não importa recharts** — se precisar de outro gráfico aqui,
+crie um componente em `components/investimentos/` em vez de trazer o recharts de volta.
+
 **Toda mutação que cria transação vinculada chama `recarregarAportes()`** (aporte em ativo,
 depósito/saque em cofrinho); sem isso o KPI do mês e o gráfico ficam defasados até o próximo
 mount.

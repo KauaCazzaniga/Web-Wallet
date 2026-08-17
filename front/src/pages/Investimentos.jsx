@@ -15,19 +15,15 @@ import {
   ArrowUpCircle, ArrowDownCircle, Landmark, Coins,
 } from 'lucide-react';
 import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis,
-  CartesianGrid, Tooltip, ComposedChart, Line, Area,
-  PieChart, Pie, Cell,
-} from 'recharts';
-import {
   listarInvestimentos, criarInvestimento, atualizarInvestimento, removerInvestimento,
   listarCofrinhos, criarCofrinho, atualizarCofrinho, depositarCofrinho, removerCofrinho,
   obterConfigInvestimento, salvarConfigInvestimento,
   aportarAtivo, obterAportesPorCompetencia,
 } from '../services/investments';
-import { derivarEvolucaoAportes } from '../utils/aportes';
+import { derivarEvolucaoAportes, MESES_EVOLUCAO } from '../utils/aportes';
 import { competenciaHoje } from '../components/dashboard/dashboardUtils';
 import MetaInvestimentoCard from '../components/dashboard/MetaInvestimentoCard';
+import EvolucaoPatrimonialChart from '../components/investimentos/EvolucaoPatrimonialChart';
 
 // ─────────────────────────────────────────────────────────────
 // CONSTANTES DE UI
@@ -557,34 +553,6 @@ const CofrinhoConcluidoBadge = styled.div`
   font-size: 0.65rem; font-weight: 700; color: #60a5fa;
   background: #60a5fa22; padding: 0.15rem 0.45rem; border-radius: 999px;
 `;
-
-// ─────────────────────────────────────────────────────────────
-// EVOLUÇÃO PATRIMONIAL — chart
-// ─────────────────────────────────────────────────────────────
-
-const ChartWrap = styled.div`height: 260px; margin-top: 0.5rem;`;
-const ChartTooltipBox = styled.div`
-  background: var(--dash-surface); border: 1px solid var(--dash-border);
-  padding: 0.65rem 0.9rem; border-radius: 0.5rem; font-size: 0.78rem;
-  box-shadow: var(--dash-soft-shadow);
-  p { color: var(--dash-muted); margin-bottom: 0.2rem; }
-  strong { color: var(--dash-heading); }
-`;
-
-function ChartTooltip({ active, payload, label }) {
-  if (!active || !payload?.length) return null;
-  return (
-    <ChartTooltipBox>
-      <p>{label}</p>
-      {payload.map((e, i) => (
-        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.2rem' }}>
-          <div style={{ width: 8, height: 8, borderRadius: '50%', background: e.color }} />
-          <strong>{e.name}: {fmt(e.value)}</strong>
-        </div>
-      ))}
-    </ChartTooltipBox>
-  );
-}
 
 // ─────────────────────────────────────────────────────────────
 // MODAIS
@@ -1326,34 +1294,7 @@ export default function Investimentos() {
             </Panel>
 
             {/* ── Evolução Patrimonial ── */}
-            <Panel>
-              <PanelHeader>
-                <PanelTitle>
-                  <h2>Evolução Patrimonial</h2>
-                  <p>Aportes mensais e patrimônio acumulado — últimos 6 meses</p>
-                </PanelTitle>
-              </PanelHeader>
-              <ChartWrap>
-                <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={evolucao} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--dash-border)" vertical={false} />
-                    <XAxis dataKey="mes" tick={{ fill: 'var(--dash-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <YAxis
-                      tick={{ fill: 'var(--dash-muted)', fontSize: 10 }}
-                      axisLine={false} tickLine={false}
-                      tickFormatter={v => `R$${v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v}`}
-                    />
-                    <Tooltip content={<ChartTooltip />} />
-                    <Bar dataKey="aporte" name="Aporte" fill="var(--dash-primary)" radius={[4, 4, 0, 0]} maxBarSize={40} opacity={0.85} />
-                    <Area
-                      type="monotone" dataKey="patrimonio" name="Patrimônio"
-                      fill="rgba(127,119,221,0.12)" stroke="#7F77DD"
-                      strokeWidth={2.5} dot={{ r: 4, fill: '#7F77DD', strokeWidth: 0 }}
-                    />
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </ChartWrap>
-            </Panel>
+            <EvolucaoPatrimonialChart dados={evolucao} meses={MESES_EVOLUCAO} />
 
             </>}
 

@@ -76,6 +76,25 @@ Props: `{ mesSelecionado, notify, onSaved }`
 ## Subpastas
 
 - `relatorios/` — componentes exclusivos da página Relatórios (ver CLAUDE.md lá)
+- `investimentos/` — componentes exclusivos da aba Investimentos
+
+### `investimentos/EvolucaoPatrimonialChart.jsx`
+Painel de evolução patrimonial. Props `{ dados, meses }` — `dados` é a série de
+`derivarEvolucaoAportes` (`[{ competencia, mes, aporte, patrimonio }]`, cronológica).
+
+Decisões que **não** devem ser desfeitas sem substituto:
+- **Eixo Y duplo.** Aporte (centenas) e patrimônio (milhares) num eixo só transformavam as
+  barras em lascas invisíveis. O `yAxisId="aporte"` é `hide` e existe só para dar escala,
+  com domínio `[0, maiorAporte × 2.4]` — confina as barras à faixa inferior, deixando o
+  traço do patrimônio como elemento principal.
+- **Leitura no lugar de tooltip flutuante.** O cabeçalho `Readout` (mês, patrimônio, aporte,
+  variação) reage ao hover via `onMouseMove`/`activeTooltipIndex`; o `Tooltip` do recharts
+  fica com `content={() => null}`, servindo só para desenhar o crosshair. Em repouso a
+  leitura mostra o mês mais recente. Tem `role="group"` + `aria-label="Leitura do mês"`,
+  necessários porque "Patrimônio" também é nome de botão do seletor.
+- **Cores só por variável local** (`--chart-*` no root do painel, derivadas das `--dash-*`).
+  A versão anterior tinha `#7F77DD` hardcoded, fora da paleta da marca.
+- Estado vazio próprio quando `dados` está vazio (não renderiza seletor nem gráfico).
 
 ## Regras
 
