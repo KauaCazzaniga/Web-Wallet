@@ -3,14 +3,28 @@ import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
 const PDF_WORKER_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const LINE_Y_TOLERANCE = 2.5;
 const PAGE_BATCH_SIZE = 3;
+// Alguns PDFs (ex.: Extrato Consolidado do Santander) emitem um fragmento de texto
+// por glifo. Juntar fragmentos sempre com espaco quebra "01/09" em "01 / 09" e
+// "19,96-" em "19 , 96 -", deixando o extrato ilegivel para o parser. Em vez disso,
+// decidimos o espaco pelo gap horizontal entre fragmentos: dentro de uma palavra o
+// gap e ~0, entre palavras e >= ~0.2em. O limiar e relativo ao tamanho da fonte.
+const SPACE_GAP_RATIO = 0.1;
+const DEFAULT_FONT_SIZE = 8;
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_WORKER_CDN;
 
-const normalizarFragmento = (item) => ({
-  texto: String(item?.str || '').trim(),
-  x: Number(item?.transform?.[4] || 0),
-  y: Number(item?.transform?.[5] || 0),
-});
+const normalizarFragmento = (item) => {
+  const transform = item?.transform || [];
+
+  return {
+    texto: String(item?.str || '').trim(),
+    x: Number(transform[4] || 0),
+    y: Number(transform[5] || 0),
+    largura: Number(item?.width || 0),
+    tamanhoFonte:
+      Math.hypot(Number(transform[0]) || 0, Number(transform[1]) || 0) || DEFAULT_FONT_SIZE,
+  };
+};
 
 const agruparItensPorLinha = (items = []) => {
   const normalizados = items
@@ -37,15 +51,31 @@ const agruparItensPorLinha = (items = []) => {
   }, []);
 };
 
-const montarTextoDaLinha = (itens = []) =>
-  itens
-    .sort((a, b) => a.x - b.x)
-    .map((item) => item.texto)
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+const montarTextoDaLinha = (itens = []) => {
+  const ordenados = [...itens].sort((a, b) => a.x - b.x);
 
-const montarTextoDaPagina = (items = []) =>
+  let texto = '';
+  let fimAnterior = null;
+
+  ordenados.forEach((item) => {
+    if (!item.texto) return;
+
+    if (fimAnterior !== null) {
+      const gap = item.x - fimAnterior;
+      const limiar = (item.tamanhoFonte || DEFAULT_FONT_SIZE) * SPACE_GAP_RATIO;
+      if (gap > limiar && !/\s$/.test(texto)) {
+        texto += ' ';
+      }
+    }
+
+    texto += item.texto;
+    fimAnterior = item.x + item.largura;
+  });
+
+  return texto.replace(/\s+/g, ' ').trim();
+};
+
+export const montarTextoDaPagina = (items = []) =>
   agruparItensPorLinha(items)
     .map((linha) => montarTextoDaLinha(linha.itens))
     .filter(Boolean)

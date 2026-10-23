@@ -62,8 +62,68 @@ const TEXTO_SANTANDER = [
   '08/12 COMPRA COMBUSTIVEL 120,00- SALDO 1640,10',
 ].join('\n');
 
+// Extrato Consolidado do Santander: após a movimentação vêm tabelas secundárias
+// (saldo diário, cópia das compras no cartão, comprovantes de PIX e índices
+// econômicos). O parser local deve parar na movimentação e ignorar o resto, senão
+// importa dezenas de duplicatas e ruídos como se fossem transações.
+const TEXTO_SANTANDER_CONSOLIDADO = [
+  'Movimentação',
+  '01/09 DEBITO VISA ELECTRON BRASIL 402474 19,96- 1.726,41',
+  '01/09 UBER .TRIP HELP.UBE',
+  '15/09 CREDITO DE SALARIO 010915 1.158,02',
+  '30/09 CREDITO DE SALARIO 010930 1.073,72 1.384,46',
+  'Se você não tem Limite da Conta e a sua conta ficou com saldo devedor, cobrança de juros',
+  'Saldos por Período',
+  '01 1.726,41 0,00 0,00 0,00 0,00 0,00 1.726,41',
+  '30 1.384,46 0,00 0,00 0,00 0,00 0,00 1.384,46',
+  'Compras com Cartão de Débito',
+  '01/09 4893.5180 UBER *TRIP HELP.UBER.COM 19,96',
+  'Comprovantes de Pagamento',
+  '04/09 INTERNET BANKING PIX MOVIDA 289,16',
+  'Índices Econômicos / Financeiros',
+  'CDI SETEMBRO 1,03 10,44 14,34',
+].join('\n');
+
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+// ── Corte das seções secundárias do Santander ────────────────────────────────
+
+describe('parseBankStatement — corte de seções secundárias (Santander)', () => {
+  it('extrai apenas a movimentação, ignorando saldo diário, duplicatas e índices', async () => {
+    const resultado = await parseBankStatement(TEXTO_SANTANDER_CONSOLIDADO);
+
+    expect(api.post).not.toHaveBeenCalled();
+    // 3 lançamentos reais: 1 débito + 2 créditos de salário (a 2ª linha 01/09 é
+    // continuação da descrição, não uma transação nova).
+    expect(resultado.transacoes).toHaveLength(3);
+  });
+
+  it('nao importa a cópia da compra vinda de "Compras com Cartão de Débito"', async () => {
+    const resultado = await parseBankStatement(TEXTO_SANTANDER_CONSOLIDADO);
+
+    const comprasCartao = resultado.transacoes.filter((t) => /UBER \*TRIP/i.test(t.descricao));
+    expect(comprasCartao).toHaveLength(0);
+  });
+
+  it('nao importa linhas de índices econômicos (CDI/IPCA) como transações', async () => {
+    const resultado = await parseBankStatement(TEXTO_SANTANDER_CONSOLIDADO);
+
+    const indices = resultado.transacoes.filter((t) => /\bCDI\b|SETEMBRO/i.test(t.descricao));
+    expect(indices).toHaveLength(0);
+  });
+
+  it('mantém o crédito de salário de fim de mês como receita (rodapé legal não contamina)', async () => {
+    const resultado = await parseBankStatement(TEXTO_SANTANDER_CONSOLIDADO);
+
+    const salarios = resultado.transacoes.filter((t) => /CREDITO DE SALARIO/i.test(t.descricao));
+    expect(salarios).toHaveLength(2);
+    expect(salarios.every((t) => t.tipo === 'receita')).toBe(true);
+    // O valor do último salário é o crédito (1.073,72), nunca o saldo (1.384,46).
+    expect(salarios.some((t) => t.valor === 1073.72)).toBe(true);
+    expect(resultado.transacoes.some((t) => t.valor === 1384.46)).toBe(false);
+  });
 });
 
 // ── Texto vazio ──────────────────────────────────────────────────────────────

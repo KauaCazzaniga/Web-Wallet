@@ -33,13 +33,33 @@ Parser de extratos bancários via IA com fallback multi-provider.
 Fluxo: sanitização → ≤ 60 linhas = 1 chamada / > 60 = chunks de 50 com 6 s de delay.
 Erro 429: aguarda 15 s, 1 retry. Falha final: mensagem amigável.
 
+**Corte de seção (Santander).** `construirBlocosTransacao` para de coletar ao encontrar,
+**depois** que a movimentação começou (há ao menos um bloco), um cabeçalho de seção
+secundária do Extrato Consolidado: `Saldos por Período`, `Compras com Cartão`,
+`Comprovantes de Pagamento`, `Índices Econômicos` ou o rodapé legal `Se você não tem
+Limite…` (`SECTION_STOP_PATTERNS`). Sem isso, com a extração legível, o parser local
+varria o saldo diário, as cópias das compras no cartão e os índices (CDI/IPCA) como se
+fossem transações — dezenas de duplicatas e ruídos. A guarda "só após o 1º bloco" evita
+casar com o `Compras com Cartão de Débito` que aparece no Resumo, no topo do extrato.
+Vale para o caminho de IA também (reusa `construirBlocosTransacao` via `compactarTextoParaIA`).
+Suíte em `bankStatementParser.test.js`.
+
 ### `pdfExtractor.js`
 
 | Export | Descrição |
 |--------|-----------|
 | `extractTextFromPdf(file)` | Lê PDF via pdfjs-dist (CDN worker), retorna texto |
+| `montarTextoDaPagina(items)` | Remonta o texto de uma página a partir dos itens do pdfjs (exportado só para teste) |
 
-Preserva quebras de linha pela posição Y dos itens da página.
+Preserva quebras de linha pela posição Y dos itens da página. **O espaço entre
+fragmentos é decidido pelo gap horizontal, não por `join(' ')`.** Alguns PDFs (ex.:
+Extrato Consolidado Inteligente do Santander) emitem **um fragmento por glifo**;
+juntar com espaço fixo quebrava `01/09` em `01 / 09` e `19,96-` em `19 , 96 -`, e
+**nenhum** regex do `bankStatementParser` casava — a importação devolvia 0 transações.
+A regra: insere espaço só quando `item.x − fimDoAnterior > tamanhoFonte × 0.1`
+(`SPACE_GAP_RATIO`). Dentro de uma palavra/número o gap é ~0; entre palavras é ≥ ~0.2em.
+Vale para PDFs de fragmento-por-palavra também (colunas distantes → um espaço só).
+Suíte em `pdfExtractor.test.js`.
 
 ### `categorizador.js`
 

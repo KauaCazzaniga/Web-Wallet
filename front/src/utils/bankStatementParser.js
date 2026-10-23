@@ -89,6 +89,27 @@ const IGNORED_LINE_PATTERNS = [
   /^conta(\s|$)/i,
 ];
 
+// Encerram a seção de movimentação do "Extrato Consolidado Inteligente" (Santander).
+// Tudo abaixo delas é tabela secundária — "Saldos por Período" (saldo diário),
+// "Compras com Cartão de Débito" e "Comprovantes de Pagamento" (repetem lançamentos
+// que já saíram na movimentação) e "Índices Econômicos" (CDI/IPCA/etc.). Sem o corte,
+// o parser local extrai dezenas de duplicatas e ruídos como se fossem transações.
+// Só valem depois que a movimentação começou (há ao menos um bloco), para não casar
+// com o "Compras com Cartão de Débito" que aparece no Resumo, no topo do extrato.
+const SECTION_STOP_PATTERNS = [
+  /^saldos?\s+por\s+per[ií]odo/i,
+  /^comprovantes?\s+de\s+pagamento/i,
+  /^[ií]ndices?\s+econ[oô]micos/i,
+  /^compras?\s+com\s+cart[aã]o/i,
+  // Rodapé legal do Santander, logo após o último lançamento. Sem cortá-lo aqui,
+  // ele é anexado como continuação do último movimento (o salário de fim de mês),
+  // poluindo a descrição e invertendo o tipo (o texto contém "saldo devedor").
+  /^se voc[eê] n[aã]o tem limite/i,
+];
+
+const encerraSecaoDeMovimentacao = (linha = '') =>
+  SECTION_STOP_PATTERNS.some((pattern) => pattern.test(normalizarEspacos(linha)));
+
 export const GEMINI_SYSTEM_PROMPT = `Voce e um parser especializado em extratos bancarios brasileiros.
 Sua unica funcao e extrair transacoes e retornar JSON valido.
 Nunca explique. Nunca adicione texto fora do JSON.
@@ -541,8 +562,18 @@ const limparTrechoContinuidade = (linha = '') => {
 const construirBlocosTransacao = (linhas = []) => {
   const blocos = [];
   let dataCorrente = null;
+  let secaoEncerrada = false;
 
   linhas.forEach((linha) => {
+    if (secaoEncerrada) return;
+
+    // Depois que a movimentação começou, uma dessas seções encerra as transações:
+    // o que vem abaixo é saldo diário, duplicata ou índice econômico.
+    if (blocos.length && encerraSecaoDeMovimentacao(linha)) {
+      secaoEncerrada = true;
+      return;
+    }
+
     if (linhaIgnoravel(linha)) return;
 
     const texto = normalizarEspacos(linha);
