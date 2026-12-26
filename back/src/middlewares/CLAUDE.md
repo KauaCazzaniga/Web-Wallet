@@ -13,8 +13,16 @@ Em caso de falha responde `401`.
 Deve ser o **primeiro middleware** em todas as rotas protegidas —
 registrado globalmente em `walletRoutes.js` via `router.use(authMiddleware)`.
 
+### `espaco.js`
+`resolverEspaco`: lê o espaço no banco e injeta `req.espaco = { id, membros }` (sem espaço, `id: null` e
+`membros: [eu]`). Confere `?membro=` e injeta `req.membroFiltro`; pessoa fora do espaço → `403`. Falha do
+banco → `500`, nunca segue sem espaço. Vem logo depois de `auth.js`.
+
+### `limites.js`
+`limitePorPessoa()`: 20 requisições por 15 min por usuário, em convites e credenciais bancárias.
+
 ### `resourceOwnership.js`
-Exporta `verifyTransactionOwnership`.
+Exporta `verifyTransactionOwnership` (estrito, só a dona) e `verifyTransactionEdit` (EC-4).
 
 Verifica que a transação referenciada em `req.params.transacaoId` pertence ao
 usuário autenticado. Faz uma query combinada:
@@ -26,7 +34,11 @@ sem segundo round-trip ao banco. Em caso de falha, inclusive
 id malformado, responde `403`.
 
 **Depende de `auth.js`** — `req.usuarioId` deve estar preenchido antes.
-Usado nas rotas de edição (`PATCH`) e exclusão individual de transação.
+Usado na exclusão individual de transação.
+
+`verifyTransactionEdit` é o do `PATCH`: a dona edita tudo; a outra pessoa do espaço só passa se o corpo tiver
+**apenas** `categoria`. Qualquer outro campo → `403`. É lista do que pode, não do que não pode, então campo novo
+no schema já nasce proibido para quem não é a dona. Depende de `espaco.js`.
 
 ### `validate.js`
 Schemas Joi do body. `CATEGORIAS_VALIDAS` vale para nova transação e importação e precisa

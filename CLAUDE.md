@@ -37,6 +37,9 @@ and **Configurações** are functional.
   tela usa essas rotas.
 - **Subscription** — recurring subscriptions.
 - **Auth/User** — registration, login, email verification, password reset.
+- **Espaco / ConviteEspaco** — o casal (até 2 pessoas) e o convite de uso único. Quem não tem espaço
+  vê só os próprios dados.
+- **CredencialPluggy / ItemPluggy** — credencial da Pluggy por pessoa, cifrada, e o dono de cada item.
 
 Each has its own model, controller and business rules in the backend, and must have dedicated
 domain tests. Pure, testable domain logic lives in `back/src/utils/validators.js` and
@@ -78,16 +81,21 @@ Web-Wallet/
 │   └── services/                # api.js (axios + JWT interceptor), investments, subscriptions
 └── back/src/
     ├── server.js                # Express app, helmet/CORS, routes, error handler, migrations
-    ├── routes/                  # authRoutes, walletRoutes, aiRoutes, investmentRoutes, subscriptionRoutes
+    ├── routes/                  # authRoutes, walletRoutes, aiRoutes, investmentRoutes, subscriptionRoutes,
+    │                            #   espacoRoutes, pluggyRoutes, contaRoutes
     ├── controllers/             # auth, wallet, ai (proxy), investment, goal, subscription
-    ├── middlewares/             # auth (JWT → req.usuarioId), validate (Joi), resourceOwnership
-    ├── utils/                   # validators.js (pure domain), taxaParser/rendimento/tributacao
+    ├── middlewares/             # auth (JWT → req.usuarioId), espaco (→ req.espaco), limites, validate (Joi),
+    │                            #   resourceOwnership
+    ├── utils/                   # validators.js (pure domain), escopo.js (filtro de dono), cofre.js (AES-GCM),
+    │                            #   taxaParser/rendimento/tributacao
     │                            #   (motor de rendimento), emailService, emailTemplates
     ├── services/                # bcbService (Banco Central), pluggyService (API), sincronizacaoService,
-    │                            #   ledgerService (operações do ledger, usadas pelos controllers)
+    │                            #   ledgerService (operações do ledger, usadas pelos controllers),
+    │                            #   espacoService, credenciaisPluggyService
     ├── testes/                  # bancoFalso.js: banco em memória para testar regra sobre estado gravado
     └── models/                  # User, Lancamento, ContaBancaria, ConexaoBancaria, Orcamento, Wallet
-                                 #   (arquivo), Investment, Goal, Subscription, RateSeries
+                                 #   (arquivo), Investment, Goal, Subscription, RateSeries, Espaco,
+                                 #   ConviteEspaco, CredencialPluggy, ItemPluggy
 ```
 
 ---
@@ -96,6 +104,18 @@ Web-Wallet/
 
 All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset require JWT via
 `authMiddleware` (injects `req.usuarioId`). Input validated with Joi in `middlewares/validate.js`.
+
+- **Espaço do casal** (`/api/espaco`) — até 2 pessoas. Regras EC-1 a EC-9, decisão e motivo em
+  `back/src/controllers/CLAUDE.md`. O essencial:
+  - **Toda consulta de leitura monta o filtro com `filtroDono(membrosDe(req))`** (`utils/escopo.js`), ou
+    `donosDaLeitura(req)` quando aceita `?membro=`. Nunca escrever `{ usuario_id: ... }` à mão com valor
+    vindo da requisição. Lista vazia ou ID inválido lança 403: o filtro nunca amplia por engano.
+  - O espaço é lido no banco a cada requisição (`middlewares/espaco`), nunca do corpo nem do token.
+    Rota nova que lê dados da casa precisa de `authMiddleware` e depois `resolverEspaco`; sem ele, só os
+    dados da própria pessoa aparecem.
+  - **Escrever é por pessoa.** A outra pessoa só troca a categoria de um lançamento. Valor, data, tipo,
+    exclusão, ativos e assinaturas são da dona. Item criado é sempre de quem está logado.
+  - Orçamento é **um por casa**: o de quem convidou (`membros[0]`, EC-6).
 
 - **Lançamentos** (`/api/wallet/*`, mesmas rotas de antes) — coleção `lancamentos`. O resumo do mês é
   calculado na leitura e **não há saldo encadeado**: `saldo_inicial` = 0 e `saldo_atual` =
@@ -106,13 +126,17 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   Aporte (`categoria === 'Investimentos'`) é transferência e exige destino
   (`investimentoRef`/`novoDestino`, RW-1) quando manual ou de PDF; destino negativo → 409 (RW-4).
 - **Pluggy** (`GET /api/pluggy/status`, `POST /api/pluggy/conexoes/:id/sincronizar`,
-  `GET /api/contas`) — só para `PLUGGY_USER_EMAIL`. Idempotente por `(usuario_id, idExterno)`, com
-  trava de 5 min por conexão. Falha da Pluggy vira 502, **nunca 401** (derrubaria a sessão).
+  `GET /api/contas`, `/api/pluggy/credenciais`) — cada pessoa com a própria credencial: a de
+  `PLUGGY_USER_EMAIL` vem do ambiente; quem está em um espaço cadastra a sua, cifrada (EC-7). Idempotente
+  por `(usuario_id, idExterno)`, com trava de 5 min por conexão e por espaço (EC-9). A chave temporária
+  da Pluggy (`X-API-KEY`) vive presa ao cliente de cada credencial: **nunca** guardá-la em variável do módulo. Falha da Pluggy vira 502, **nunca 401** (derrubaria a sessão).
   Documentos e contas de terceiros nunca são gravados em campo próprio, logados nem devolvidos; a
   descrição do banco é gravada como veio. Compra parcelada conta no mês da compra + (n − 1).
   O `balance` do cartão é o **limite usado**, não a fatura: a fatura atual vem de
   `utils/faturas.js` (RP-18).
-  Variáveis: `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_IDS`, `PLUGGY_USER_EMAIL`.
+  Variáveis: `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_IDS`, `PLUGGY_USER_EMAIL` e
+  `PLUGGY_CRIPTO_CHAVE` (32 bytes em base64; sem ela, só o cadastro pela tela responde 503).
+  Pix entre as duas pessoas do espaço é transferência, comprovado por documento em memória (EC-8).
   Pagamento reembolsado por inteiro na mesma conta se anula com o reembolso (RP-19).
   Regras RP-0 a RP-19: `docs/superpowers/specs/2026-12-26-pluggy-etapa1-design.md`.
 - **Investment** (`/api/investments`) — `tipo ∈ TIPOS_VALIDOS`. Invariants: `rendimento ≥ 0`,
@@ -145,7 +169,10 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **Auth** (`/api/auth`) — `register`, `login` (rate-limit 10/15min/IP), `me`. `register` devolve só
   `_id`, `name` e `email`: o documento criado traz o hash do código, quebrável por tentativa. Email verification
   and password reset both use a 6-digit numeric code, stored as sha256 hash, with expiry, max 5
-  attempts (`429`) and constant-time compare (`crypto.timingSafeEqual`). Email via Resend
+  attempts (`429`) and constant-time compare (`crypto.timingSafeEqual`). O código de verificação tem
+  ainda teto **por conta**: 5 envios em 24 h, somando cadastro repetido e reenvio, e cada tentativa é
+  contada antes da comparação. Limite por IP só vale com `trust proxy`, ligado **apenas na Vercel**
+  (`process.env.VERCEL`, 1 salto): fora dela o `X-Forwarded-For` é forjável. Email via Resend
   (`utils/emailService.js`, lazy client `getResend()` so tests don't need the key).
 - **AI proxy** (`/api/ai/{gemini,groq,mistral}`) — injects API keys server-side (never exposed to
   the browser); rate-limit 15 req/min per user; provider `401/403` remapped to `502` so the
@@ -156,6 +183,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 `prazoEhValido`, `stringObrigatoria`, `sanitizarValor`, `destinoTipoEhValido`,
 `movimentoCoerente`, `refInvestimentoEhValida`, `percentualSugestaoValido`, `sugestaoMensal`,
 `saldoBaseReparado`.
+
+`utils/escopo.js` (puro): `ehId`, `filtroDono`, `membrosDe`, `donosDaLeitura`.
 
 **Motor de rendimento (puro, sem I/O — alvo primário de teste):** `utils/taxaParser.js`
 (`interpretarTaxa`), `utils/rendimento.js` (`fatorAcumulado`, `parcelasDoAtivo`,
@@ -309,6 +338,10 @@ reage a teclado em jsdom: usar `fireEvent.change`.
   o timeout** em vez de falhar com mensagem. O próprio `bcbService` ainda expõe `_deps`
   (`axios`, `RateSeries`, `agora`) para o teste do serviço nunca tocar a rede.
 
+**Espaço do casal**: `testes/espaco.rotas.test.js` e `testes/espaco.pluggy.test.js` sobem o app real em
+porta livre, com JWT e `bancoFalso` (`testes/espacoServidor.js`). Rota nova que lê ou altera dados entra ali
+com quatro casos: a dona, a outra pessoa do espaço, um terceiro e alguém sem espaço.
+
 **Known gaps**: `goalController.test.js` e `investmentController.test.js` testam cópias dos
 controllers; a cobertura dos reais está em `aportes.test.js` e nas suítes `rendimento`/`saldoBase`.
 Testes do hook de sincronização chamam `limparTentativas()`: a memória de tentativas é do módulo. (`walletController` now covers `editarTransacao` **and** o roteamento de
@@ -331,6 +364,11 @@ convenção de 252 quebrar, ele acusa) e o que trava a **base do IR ser o pós-I
 
 - [ ] **Migração `saldoBase` do boot falha no Mongoose 9** (`server.js`: `updateMany` com pipeline exige
       `updatePipeline: true`). O erro cai no catch e o reparo seguinte também não roda.
+- [ ] Sair do espaço (hoje só desfazendo no banco). Os dados já ficam separados por dona.
+- [ ] Pix entre o casal quando só uma pessoa conectou banco: cada uma informar o próprio CPF nas
+      Configurações, guardado como HMAC (EC-8).
+- [ ] Conta conjunta conectada pelas duas pessoas conta em dobro: hoje só o aviso `repetida` em `/contas`.
+- [ ] `resetPassword`: contar a tentativa antes de comparar e dar teto por conta, como na verificação.
 - [ ] Pluggy etapa 2: posições reais dos investimentos e fim do congelamento.
 - [ ] Pluggy etapa 3: faturas, assinaturas detectadas e remoção do que perder sentido.
 - [ ] Aprender a categoria por destinatário: Pix para pessoas ainda cai em `Outros`.

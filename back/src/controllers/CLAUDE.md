@@ -7,7 +7,12 @@ modelos, retorna JSON.
 
 ### `authController.js`
 - `register` — cria usuário (bcrypt na senha via pre-save do model User) + envia **código** de
-  verificação por e-mail (não falha o cadastro se o e-mail não sair)
+  verificação por e-mail (não falha o cadastro se o e-mail não sair). Repetido em conta não verificada, grava
+  nome e senha **junto** com o código novo, senão valeria a senha de quem cadastrou o e-mail antes. No teto de
+  envios responde igual, sem gravar nem enviar
+- **Teto de códigos (por conta)** — 5 envios em 24 h somando `register` e `resend-verification`, e 5 tentativas
+  por código. Os dois contadores são `findOneAndUpdate` com o limite no filtro, então requisições simultâneas
+  não passam juntas
 - `login` — valida credenciais e retorna JWT assinado com `JWT_SECRET`; **403** se `emailVerified` false
 - `verifyEmail` — `{ email, code }`: confirma o e-mail por código (idempotente, limite de tentativas→429, `timingSafeEqual`)
 - `resendVerification` — `{ email }` (rate-limit): regenera e reenvia o código; resposta genérica (anti-enumeration)
@@ -21,6 +26,42 @@ modelos, retorna JSON.
 > Dependências de I/O do authController (`connectDB`, `emailService`) são CommonJS — ver a nota
 > de testes no `CLAUDE.md` raiz: `vi.mock` não intercepta `require()` aqui; use o curto-circuito
 > de `global.mongoose.conn` e a ponte CJS `authController.testdeps.js`.
+
+### Espaço do casal (EC-1 a EC-9)
+
+**Decisão (2026-12-26, aceita): o acesso é filtrado pelos IDs das pessoas do espaço, resolvidos no banco a cada
+requisição. Nenhum documento ganha `espaco_id`.**
+
+- **Motivo**: não exige migração em produção, onde há outros usuários; `wallets` é somente leitura (RP-0) e não
+  poderia receber o campo; cada documento continua com a própria dona, que é quem pode excluir; desfazer o espaço
+  ou voltar o código não exige volta de dados; e não há o risco de um `espaco_id` indefinido casar com todos os
+  documentos antigos.
+- **Alternativa recusada**: gravar `espaco_id` em cada documento. Uma consulta mais simples, ao custo de migração
+  de todas as coleções, regravação quando o casal se forma ou se desfaz e um campo a mais para esquecer.
+- **Custo aceito**: uma consulta indexada a mais por requisição e `$in` de até 2 IDs, coberto pelos índices que já
+  começam por `usuario_id`.
+- **Rever se** o espaço puder ter muitas pessoas ou alguém puder estar em mais de um.
+
+| Regra | O que vale |
+|-------|-----------|
+| **EC-1** | Convite de uso único, 24 h, preso ao e-mail. Token de 32 bytes aparece uma vez, na resposta de quem convidou; no banco, só o sha256. Convite novo cancela o anterior. Aceitar exige login com o e-mail convidado e verificado. Quem não é o convidado recebe 403 sem saber o estado do convite |
+| **EC-2** | Espaço lido no banco a cada requisição, nunca do corpo nem do token. Sem pessoa válida, 403; banco fora, 500 |
+| **EC-3** | Leitura de lançamentos, contas, conexões, orçamento, ativos, cofrinhos e assinaturas passa por `utils/escopo`. Item devolve `usuario_id`. `?membro=` restringe a uma pessoa **do espaço** |
+| **EC-4** | A outra pessoa troca a categoria de um lançamento e mais nada. Ativo, cofrinho e assinatura dela são só leitura (404 ao alterar). Aporte só em destino próprio |
+| **EC-5** | Conta `conjunta` é "dos dois": conta e lançamentos dela aparecem no `?membro=` de ambos, e a soma dos dois filtros pode passar do total da casa. Só a dona marca, e só dentro de um espaço |
+| **EC-6** | Um orçamento por casa: o de quem convidou (`membros[0]`). O da outra pessoa **continua gravado** e só vale enquanto o primeiro não tiver nenhum. Gravar limites, de qualquer das duas, grava no de `membros[0]` |
+| **EC-7** | Credencial da Pluggy por pessoa, cifrada, conferida na Pluggy antes de gravar, nunca devolvida nem logada. Um item tem uma única dona (409). A dona do ambiente continua no ambiente |
+| **EC-8** | Pix entre as duas é transferência quando o documento da outra ponta é o da outra pessoa. Ver abaixo |
+| **EC-9** | Uma sincronização por vez no espaço, porque a conciliação lê os lançamentos das duas. Trava atômica que expira em 5 min e é solta no `finally` |
+
+**EC-8 em detalhe.** O documento da outra pessoa vem de `taxNumber` das contas que **ela** conectou, lido na Pluggy a
+cada sincronização, usado em memória e descartado. Só vale com exatamente um CPF. O que se grava é
+`bruto.contraparteMembro`, um booleano. Sem documento, nada é presumido por nome: o Pix segue como receita ou
+despesa. As regras de par (RP-4 genérica e RP-5) valem só entre contas da **mesma** pessoa, senão um pagamento de
+uma casaria por coincidência com um recebimento da outra.
+
+**Trava e corte da Vercel.** Se a função for cortada no meio, o `finally` não roda; as duas travas (conexão e espaço)
+são datas, e quem chega depois de 5 min as toma. Nenhuma precisa de limpeza manual.
 
 ### `walletController.js`
 Fluxo de caixa mensal sobre a coleção `lancamentos` (um documento por movimentação). As rotas são as
@@ -77,11 +118,14 @@ lançamento vinculado e recalcula. Saque maior que o saldo → **409** com o má
 
 ### `pluggyController.js` e `contaController.js`
 
-- `GET /pluggy/status`: quem não é `PLUGGY_USER_EMAIL` recebe `disponivel: false` e
+- `GET /pluggy/status`: quem não é `PLUGGY_USER_EMAIL` nem cadastrou credencial recebe `disponivel: false` e
   `configurado: false` (RP-15), sem saber se o servidor está configurado.
 - `POST /pluggy/conexoes/:id/sincronizar`: 403, 404, 409 (em andamento) e 502 (Pluggy). **Nunca 401**,
   que derrubaria a sessão no frontend.
-- `GET /contas`: só contas ativas de conexões que ainda estão em `PLUGGY_ITEM_IDS`. Disponível e
+- `credencialPluggyController`: situação, cadastro, teste e remoção (EC-7). Recusa da Pluggy vira 422, nunca 401.
+  Remover apaga a credencial e tira as contas da tela; os lançamentos ficam.
+- `GET /contas`: contas das duas pessoas, só as ativas de conexões que a dona ainda tem configuradas. `repetida`
+  avisa que as duas conectaram a mesma conta. Disponível e
   cartões somados à parte. Serialização por lista branca.
 
 A regra está em `services/sincronizacaoService.js`:

@@ -25,4 +25,9 @@ do módulo, sem desestruturar, para o teste poder desligá-lo.
 
 ### `pluggy.js`
 Lê `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_IDS` e `PLUGGY_USER_EMAIL`. Só no servidor:
-nenhum desses valores vai para log ou resposta.
+nenhum desses valores vai para log ou resposta. Valem só para `PLUGGY_USER_EMAIL`; as credenciais das outras
+pessoas ficam em `CredencialPluggy`, e quem escolhe entre as duas é `services/credenciaisPluggyService`.
+
+`PLUGGY_CRIPTO_CHAVE` é lida só por `utils/cofre.js`: 32 bytes em base64 ou 64 hexadecimais. Chave fora desse
+formato é tratada como ausente (503 no cadastro). Trocar a chave torna ilegível o que já foi cifrado: a
+pessoa cadastra de novo; lançamentos e contas não se perdem.
