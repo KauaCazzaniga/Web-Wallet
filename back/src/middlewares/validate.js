@@ -21,6 +21,8 @@ const validate = (schema) => (req, res, next) => {
 const CATEGORIAS_VALIDAS = [
     'Alimentação', 'Transporte', 'Lazer', 'Saúde',
     'Salário', 'Investimentos', 'Outros',
+    // Rótulo unificado que o frontend sugere no import e oferece na Nova Transação.
+    'Assinaturas Online',
     'gastos_fixos.aluguel', 'gastos_fixos.energia', 'gastos_fixos.agua',
     'gastos_fixos.internet', 'gastos_fixos.celular', 'gastos_fixos.gas',
     'gastos_fixos.streaming', 'gastos_fixos.cartaoCredito',
@@ -116,7 +118,9 @@ const iniciarMesSchema = Joi.object({
 const importacaoItemSchema = Joi.object({
     competencia: Joi.string().pattern(/^\d{4}-\d{2}$/).required(),
     tipo: Joi.string().valid('receita', 'despesa').required(),
-    categoria: Joi.string().valid(...CATEGORIAS_VALIDAS).required(),
+    categoria: Joi.string().valid(...CATEGORIAS_VALIDAS).required().messages({
+        'any.only': 'categoria inválida na importação.',
+    }),
     valor: Joi.number().positive().required(),
     descricao: Joi.string().min(1).max(200).required(),
     tags: Joi.array().items(Joi.string().max(50)).max(10).default([]),

@@ -126,6 +126,41 @@ describe('parseBankStatement — corte de seções secundárias (Santander)', ()
   });
 });
 
+// ── Fechamento do "Extrato de Conta Corrente" (Santander) ────────────────────
+
+describe('parseBankStatement — fechamento do Extrato de Conta Corrente (Santander)', () => {
+  const CABECALHO = 'Data Descrição Docto Situação Crédito (R$) Débito (R$) Saldo (R$)';
+  const TEXTO = [
+    'EXTRATO DE CONTA CORRENTE',
+    CABECALHO,
+    '10/12/2026 PIX RECEBIDO FULANO DE TAL 123456 500,00 1.500,00',
+    '1/2',
+    CABECALHO,
+    '05/12/2026 PIX ENVIADO BELTRANO 123457 -100,00 1.000,00',
+    'Saldo anterior',
+    'Data Saldo (R$)',
+    '1.100,00',
+    '04/12/2026',
+    '2/2',
+    'EXTRATO DE CONTA CORRENTE',
+    'FULANO DE TAL Agência e Conta: 0001 / 01000000-1',
+    'R$ 1.500,00',
+    'Saldo de conta corrente',
+    'R$ 0,00',
+    'Saldo bloqueado',
+  ].join('\n');
+
+  it('não transforma os saldos do fechamento em receitas', async () => {
+    const { transacoes } = await parseBankStatement(TEXTO);
+    expect(transacoes.map((t) => [t.tipo, t.valor])).toEqual([['receita', 500], ['despesa', 100]]);
+  });
+
+  it('continua lendo após o cabeçalho repetido na troca de página', async () => {
+    const { transacoes } = await parseBankStatement(TEXTO);
+    expect(transacoes.at(-1).data).toBe('2026-12-05');
+  });
+});
+
 // ── Texto vazio ──────────────────────────────────────────────────────────────
 
 describe('parseBankStatement — texto vazio ou invalido', () => {

@@ -19,6 +19,7 @@ import { CATEGORIAS_IMPORTACAO, gerarChaveTransacao, prepararTransacoesImportada
 import { extractTextFromPdf } from '../utils/pdfExtractor';
 import { somarAportes } from '../utils/aportes';
 import { parseBankStatement } from '../utils/geminiParser';
+import { mensagemErroImportacao } from '../utils/erroImportacao';
 
 // sub-componentes do Dashboard
 import { useScrollReveal } from '../hooks/useScrollReveal';
@@ -772,7 +773,7 @@ function DashboardContent() {
       setImportData({ ...parsed, total_transacoes: transacoesComDeduplicacao.length, transacoes: transacoesComDeduplicacao });
       setImportModal(true);
     } catch (err) {
-      notify(err?.message || 'Erro ao importar extrato', 'error');
+      notify(mensagemErroImportacao(err, 'Erro ao importar extrato'), 'error');
     } finally {
       setImportingExtract(false);
     }
@@ -820,7 +821,7 @@ function DashboardContent() {
       if (selecionadas.some(tx => tx.categoria === 'Investimentos')) refetchPatrimonio();
       notify(`${adicionadas.length} transações importadas com sucesso`);
     } catch (err) {
-      notify(err?.message || 'Não foi possível salvar as transações importadas', 'error');
+      notify(mensagemErroImportacao(err, 'Não foi possível salvar as transações importadas'), 'error');
     } finally {
       setImportingSave(false);
     }

@@ -105,6 +105,12 @@ const SECTION_STOP_PATTERNS = [
   // ele é anexado como continuação do último movimento (o salário de fim de mês),
   // poluindo a descrição e invertendo o tipo (o texto contém "saldo devedor").
   /^se voc[eê] n[aã]o tem limite/i,
+  // "Extrato de Conta Corrente" do Santander: a tabela "Saldo anterior / Data Saldo (R$)"
+  // vem logo após o último lançamento e abre o fechamento (saldo da conta, bloqueado,
+  // juros, IOF). Sem o corte, dois saldos viravam receitas fantasmas. Ancorado no fim
+  // para não casar com o cabeçalho da movimentação ("Data Descrição ... Saldo (R$)"),
+  // que se repete a cada página.
+  /^data\s+saldo\s*\(r\$\)$/i,
 ];
 
 const encerraSecaoDeMovimentacao = (linha = '') =>

@@ -42,6 +42,9 @@ varria o saldo diário, as cópias das compras no cartão e os índices (CDI/IPC
 fossem transações — dezenas de duplicatas e ruídos. A guarda "só após o 1º bloco" evita
 casar com o `Compras com Cartão de Débito` que aparece no Resumo, no topo do extrato.
 Vale para o caminho de IA também (reusa `construirBlocosTransacao` via `compactarTextoParaIA`).
+No **Extrato de Conta Corrente** do Santander (outro layout), o corte é a tabela
+`Data Saldo (R$)`, que abre o fechamento: sem ele, o saldo anterior e o saldo da conta
+viravam duas receitas fantasmas por extrato.
 Suíte em `bankStatementParser.test.js`.
 
 ### `pdfExtractor.js`
@@ -60,6 +63,15 @@ A regra: insere espaço só quando `item.x − fimDoAnterior > tamanhoFonte × 0
 (`SPACE_GAP_RATIO`). Dentro de uma palavra/número o gap é ~0; entre palavras é ≥ ~0.2em.
 Vale para PDFs de fragmento-por-palavra também (colunas distantes → um espaço só).
 Suíte em `pdfExtractor.test.js`.
+
+### `erroImportacao.js`
+
+| Export | Descrição |
+|--------|-----------|
+| `mensagemErroImportacao(err, padrao)` | Motivo do backend (`{ erro }`) → aviso de servidor inacessível → `message` local → `padrao` |
+
+Usado pelo Dashboard na leitura e na confirmação do import. Nunca exibir a `message` do
+axios quando houve resposta HTTP: ela esconde o motivo real. Suíte em `erroImportacao.test.js`.
 
 ### `categorizador.js`
 

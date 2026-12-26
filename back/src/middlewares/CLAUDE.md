@@ -27,6 +27,12 @@ sem segundo round-trip ao banco. Em caso de falha responde `403`.
 **Depende de `auth.js`** — `req.usuarioId` deve estar preenchido antes.
 Usado nas rotas de edição (`PATCH`) e exclusão individual de transação.
 
+### `validate.js`
+Schemas Joi do body. `CATEGORIAS_VALIDAS` vale para nova transação e importação e precisa
+conter **toda** categoria de `CATEGORIAS_IMPORTACAO` (frontend), inclusive o rótulo
+`Assinaturas Online`: uma única linha com categoria fora da lista recusa o lote inteiro.
+Suíte em `validate.test.js`.
+
 ## Regras
 
 - **Nunca pular `auth.js`** em rotas que acessem dados do usuário.
