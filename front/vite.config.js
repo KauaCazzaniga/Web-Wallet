@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'path'
 import { VitePWA } from 'vite-plugin-pwa'
+import { FORA_DA_INSTALACAO, REGRAS_DE_CACHE } from './src/pwa/regrasDeCache.js'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -11,42 +12,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       workbox: {
-        // Assets estáticos: cache-first, 1 ano
+        // Arquivos do app: cache-first
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        runtimeCaching: [
-          {
-            // API de autenticação: nunca cacheia
-            urlPattern: /\/api\/auth\//,
-            handler: 'NetworkOnly',
-          },
-          {
-            // Dados financeiros: network-first, fallback cache 5 min
-            urlPattern: /\/api\/wallet\//,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-wallet',
-              networkTimeoutSeconds: 8,
-              expiration: {
-                maxEntries: 60,
-                maxAgeSeconds: 60 * 5, // 5 minutos
-              },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
-            // CDN do pdf.js worker
-            urlPattern: /cdnjs\.cloudflare\.com/,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'pdfjs-cdn',
-              expiration: {
-                maxEntries: 5,
-                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 dias
-              },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-        ],
+        globIgnores: FORA_DA_INSTALACAO,
+        runtimeCaching: REGRAS_DE_CACHE,
         // Não cacheia o sw e o manifest
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/],
