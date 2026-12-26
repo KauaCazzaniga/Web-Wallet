@@ -168,6 +168,29 @@ const investmentConfigSchema = Joi.object({
     'object.min': 'Informe ao menos um campo (rendaMensal ou percentualSugestao).',
 });
 
+const conviteSchema = Joi.object({
+    email: Joi.string().trim().lowercase().email().max(254).required().messages({
+        '*': 'Informe um e-mail válido.',
+    }),
+});
+
+const tokenDeConviteSchema = Joi.object({
+    token: Joi.string().max(200).required().messages({ '*': 'Convite inválido.' }),
+});
+
+const editarContaSchema = Joi.object({
+    conjunta: Joi.boolean().strict().required().messages({ '*': 'Informe se a conta é dos dois.' }),
+});
+
+// Mensagem própria em todos os campos: a padrão do Joi pode repetir o valor recebido, e aqui ele é
+// um segredo.
+const credencialPluggySchema = Joi.object({
+    clientId: Joi.string().trim().guid().required().messages({ '*': 'Client ID inválido.' }),
+    clientSecret: Joi.string().trim().min(8).max(200).required().messages({ '*': 'Client Secret inválido.' }),
+    itemIds: Joi.array().items(Joi.string().trim().lowercase().guid().messages({ '*': 'ID de conexão inválido.' }))
+        .min(1).max(10).required().messages({ '*': 'Informe de 1 a 10 IDs de conexão.' }),
+});
+
 module.exports = {
     validate,
     schemas: {
@@ -177,5 +200,9 @@ module.exports = {
         importacao: importacaoSchema,
         definirLimites: definirLimitesSchema,
         investmentConfig: investmentConfigSchema,
+        convite: conviteSchema,
+        tokenDeConvite: tokenDeConviteSchema,
+        editarConta: editarContaSchema,
+        credencialPluggy: credencialPluggySchema,
     },
 };

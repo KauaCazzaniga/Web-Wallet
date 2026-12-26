@@ -1,0 +1,24 @@
+// Rotas: espacoRoutes
+// Responsabilidade: espaço do casal, membros e convites.
+// Depende de: espacoController, auth, validate, limites
+
+'use strict';
+
+const express = require('express');
+const authMiddleware = require('../middlewares/auth');
+const { validate, schemas } = require('../middlewares/validate');
+const { limitePorPessoa } = require('../middlewares/limites');
+const ctrl = require('../controllers/espacoController');
+
+const router = express.Router();
+const limite = limitePorPessoa();
+router.use(authMiddleware);
+
+router.get('/', ctrl.ver);
+// O token vai no corpo, e não na URL, para não ficar em log de acesso.
+router.post('/convites/consultar', limite, validate(schemas.tokenDeConvite), ctrl.consultar);
+router.post('/convites/aceitar', limite, validate(schemas.tokenDeConvite), ctrl.aceitar);
+router.post('/convites', limite, validate(schemas.convite), ctrl.convidar);
+router.delete('/convites/:id', ctrl.cancelar);
+
+module.exports = router;

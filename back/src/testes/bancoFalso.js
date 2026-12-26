@@ -8,6 +8,16 @@
 
 import { vi } from 'vitest';
 import mongoose from 'mongoose';
+import Espaco from '../models/Espaco';
+import ConviteEspaco from '../models/ConviteEspaco';
+import CredencialPluggy from '../models/CredencialPluggy';
+import ItemPluggy from '../models/ItemPluggy';
+
+/** Consultados por quase toda rota: entram vazios quando o teste não os declara. */
+const SEMPRE = [
+  { Model: Espaco, unico: ['membros'] }, { Model: ConviteEspaco, unico: ['tokenHash'] },
+  { Model: CredencialPluggy, unico: ['_id'] }, { Model: ItemPluggy, unico: ['_id'] },
+];
 
 const norm = (v) => {
   if (v instanceof Date) return v.getTime();
@@ -19,6 +29,7 @@ const ler = (doc, caminho) => caminho.split('.').reduce((o, k) => (o == null ? u
 const OPERADORES = {
   $ne: (a, b) => a !== norm(b),
   $in: (a, b) => b.map(norm).includes(a),
+  $nin: (a, b) => !b.map(norm).includes(a),
   $lt: (a, b) => a != null && a < norm(b),
   $lte: (a, b) => a != null && a <= norm(b),
   $gt: (a, b) => a != null && a > norm(b),
@@ -28,12 +39,16 @@ const casa = (doc, filtro) => Object.entries(filtro).every(([campo, cond]) => {
   if (campo === '$or') return cond.some((f) => casa(doc, f));
   const valor = norm(ler(doc, campo));
   const ehOperador = cond && typeof cond === 'object' && !(cond instanceof Date) && Object.keys(cond).some((k) => k[0] === '$');
-  if (!ehOperador) return valor === norm(cond);
+  // Como no Mongo, igualdade contra um campo lista procura dentro dela.
+  if (!ehOperador) return Array.isArray(valor) ? valor.map(norm).includes(norm(cond)) : valor === norm(cond);
   return Object.entries(cond).every(([op, arg]) => {
     if (!OPERADORES[op]) throw new Error(`bancoFalso: operador ${op} não suportado`);
     return OPERADORES[op](valor, arg);
   });
 });
+
+/** Índice sobre lista: basta um elemento em comum para colidir. */
+const colide = (a, b) => (Array.isArray(a) ? a.some((x) => [].concat(b).map(norm).includes(norm(x))) : norm(a) === norm(b));
 
 const duplicado = () => Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
 
@@ -44,13 +59,14 @@ const duplicado = () => Object.assign(new Error('E11000 duplicate key'), { code:
 export const instalarBanco = (definicoes) => {
   const colecoes = new Map();
 
-  for (const { Model, unico } of definicoes) {
+  const declarados = new Set(definicoes.map((d) => d.Model.modelName));
+  for (const { Model, unico } of [...definicoes, ...SEMPRE.filter((d) => !declarados.has(d.Model.modelName))]) {
     const docs = [];
     colecoes.set(Model.modelName, docs);
 
     const conferirUnico = (novo, ignorar) => {
       if (!unico || unico.some((c) => norm(novo[c]) === null)) return;
-      if (docs.some((d) => d !== ignorar && unico.every((c) => norm(d[c]) === norm(novo[c])))) throw duplicado();
+      if (docs.some((d) => d !== ignorar && unico.every((c) => colide(d[c], novo[c])))) throw duplicado();
     };
     const inserir = (dados) => {
       const doc = new Model(dados);
@@ -79,6 +95,7 @@ export const instalarBanco = (definicoes) => {
       const achado = docs.find((d) => casa(d, filtro));
       if (achado) {
         const novo = { ...achado, ...(update.$set || {}) };
+        for (const [c, n] of Object.entries(update.$inc || {})) novo[c] = (achado[c] || 0) + n;
         conferirUnico(novo, achado);
         return Object.assign(achado, novo);
       }
@@ -121,6 +138,13 @@ export const instalarBanco = (definicoes) => {
     espiar('updateOne', async (f, u, o) => atualizar(f, u, o));
     espiar('updateMany', async (f, u) => { docs.filter((d) => casa(d, f)).forEach((d) => Object.assign(d, u.$set)); });
     espiar('findOneAndUpdate', async (f, u, o) => { const d = atualizar(f, u, o); return d && { ...d }; });
+    const apagar = (filtro, limite) => {
+      const alvos = docs.filter((d) => casa(d, filtro)).slice(0, limite);
+      alvos.forEach((d) => docs.splice(docs.indexOf(d), 1));
+      return { deletedCount: alvos.length };
+    };
+    espiar('deleteOne', async (f) => apagar(f, 1));
+    espiar('deleteMany', async (f) => apagar(f));
     espiar('createIndexes', async () => {});
     espiar('bulkWrite', async (operacoes) => {
       const falhas = [];
@@ -143,7 +167,7 @@ export const instalarBanco = (definicoes) => {
 };
 
 /** RP-0: métodos de escrita que nunca podem ser chamados no arquivo antigo. */
-export const ESCRITAS = ['create', 'insertMany', 'updateOne', 'updateMany', 'findOneAndUpdate', 'bulkWrite'];
+export const ESCRITAS = ['create', 'insertMany', 'updateOne', 'updateMany', 'findOneAndUpdate', 'bulkWrite', 'deleteOne', 'deleteMany'];
 
 /** Curto-circuita connectDB, que devolve cedo se já houver conexão em cache. */
 export const semConexao = () => {

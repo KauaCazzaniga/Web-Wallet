@@ -48,7 +48,7 @@ const CDI = serieDiaria('2024-01-01', 961);
 
 const makeInv = (o = {}) => ({
   _id: OID_ATIVO,
-  usuario_id: 'user-1',
+  usuario_id: 'a1a1a1a1a1a1a1a1a1a1a1a1',
   tipo: 'CDB',
   nome: 'CDB Inter',
   taxa: '110% CDI',
@@ -116,7 +116,7 @@ describe('RR-1 — rendimento derivado é read-only', () => {
     Investment.findOne.mockResolvedValue(inv);
 
     const res = makeRes();
-    await atualizar({ usuarioId: 'user-1', params: { id: OID_ATIVO }, body: { rendimento: 999 } }, res);
+    await atualizar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1', params: { id: OID_ATIVO }, body: { rendimento: 999 } }, res);
 
     expect(res._status).toBe(400);
     expect(inv.saveCount).toBe(0);
@@ -127,7 +127,7 @@ describe('RR-1 — rendimento derivado é read-only', () => {
     Investment.findOne.mockResolvedValue(inv);
 
     const res = makeRes();
-    await atualizar({ usuarioId: 'user-1', params: { id: OID_ATIVO }, body: { rendimento: 250 } }, res);
+    await atualizar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1', params: { id: OID_ATIVO }, body: { rendimento: 250 } }, res);
 
     expect(res._status).toBe(200);
     expect(inv.rendimento).toBe(250);
@@ -138,7 +138,7 @@ describe('RR-1 — rendimento derivado é read-only', () => {
     Investment.findOne.mockResolvedValue(inv);
 
     const res = makeRes();
-    await atualizar({ usuarioId: 'user-1', params: { id: OID_ATIVO }, body: { taxa: '110% CDI', rendimento: 999 } }, res);
+    await atualizar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1', params: { id: OID_ATIVO }, body: { taxa: '110% CDI', rendimento: 999 } }, res);
 
     expect(res._status).toBe(400);
   });
@@ -146,7 +146,7 @@ describe('RR-1 — rendimento derivado é read-only', () => {
   it('POST com rendimento e taxa reconhecida responde 400', async () => {
     const res = makeRes();
     await criar({
-      usuarioId: 'user-1',
+      usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1',
       body: { tipo: 'CDB', nome: 'CDB Inter', taxa: '110% CDI', valor: 1000, rendimento: 500, mesInicio: '2026-08' },
     }, res);
 
@@ -159,7 +159,7 @@ describe('RR-1 — rendimento derivado é read-only', () => {
 
     const res = makeRes();
     await criar({
-      usuarioId: 'user-1',
+      usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1',
       body: { tipo: 'Ações', nome: 'PETR4', taxa: 'Variável', valor: 1000, rendimento: 500, mesInicio: '2026-08' },
     }, res);
 
@@ -173,7 +173,7 @@ describe('RR-1 — rendimento derivado é read-only', () => {
 
     const res = makeRes();
     await criar({
-      usuarioId: 'user-1',
+      usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1',
       body: { tipo: 'CDB', nome: 'CDB Inter', taxa: '110% CDI', valor: 1000, mesInicio: '2026-08' },
     }, res);
 
@@ -184,7 +184,7 @@ describe('RR-1 — rendimento derivado é read-only', () => {
     const inv = makeInv({ rendimentoAtualizadoEm: dia('2026-08-19') });
     Investment.findOne.mockResolvedValue(inv);
 
-    await atualizar({ usuarioId: 'user-1', params: { id: OID_ATIVO }, body: { taxa: '130% CDI' } }, makeRes());
+    await atualizar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1', params: { id: OID_ATIVO }, body: { taxa: '130% CDI' } }, makeRes());
 
     expect(inv.rendimentoAtualizadoEm).toBe(null);
   });
@@ -201,7 +201,7 @@ describe('RR-1.1 — ativo antigo reconstrói o acumulado sem nenhum campo infor
     Investment.find.mockImplementation(() => ({ sort: async () => [inv] }));
 
     const res = makeRes();
-    await listar({ usuarioId: 'user-1' }, res);
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, res);
 
     const serializado = res._body.investimentos[0];
     expect(serializado.rendimento).toBeGreaterThan(1500); // ~2,2 anos a ~15,3% a.a.
@@ -214,7 +214,7 @@ describe('RR-1.1 — ativo antigo reconstrói o acumulado sem nenhum campo infor
     Investment.find.mockImplementation(() => ({ sort: async () => [inv] }));
 
     const res = makeRes();
-    await listar({ usuarioId: 'user-1' }, res);
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, res);
 
     const { investimentos, resumo } = res._body;
     expect(investimentos[0].rendimentoLiquido).toBeLessThan(investimentos[0].rendimento);
@@ -231,7 +231,7 @@ describe('RR-1.1 — ativo antigo reconstrói o acumulado sem nenhum campo infor
     Investment.find.mockImplementation(() => ({ sort: async () => [inv] }));
 
     const res = makeRes();
-    await listar({ usuarioId: 'user-1' }, res);
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, res);
 
     const serializado = res._body.investimentos[0];
     expect(serializado.rendimento).toBeGreaterThan(0);
@@ -243,10 +243,10 @@ describe('RR-1.1 — ativo antigo reconstrói o acumulado sem nenhum campo infor
     const comAporte = makeInv({ mesInicio: '2026-01' });
 
     Investment.find.mockImplementation(() => ({ sort: async () => [semAporte] }));
-    await listar({ usuarioId: 'user-1' }, makeRes());
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, makeRes());
 
     Wallet.find.mockImplementation(() => makeFindResult([{
-      usuario_id: 'user-1',
+      usuario_id: 'a1a1a1a1a1a1a1a1a1a1a1a1',
       transacoes: [{
         _id: 't1', tipo: 'despesa', categoria: 'Investimentos', valor: 5000,
         data_hora: dia('2026-02-01'), deletadoEm: null,
@@ -254,7 +254,7 @@ describe('RR-1.1 — ativo antigo reconstrói o acumulado sem nenhum campo infor
       }],
     }]));
     Investment.find.mockImplementation(() => ({ sort: async () => [comAporte] }));
-    await listar({ usuarioId: 'user-1' }, makeRes());
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, makeRes());
 
     expect(comAporte.rendimento).toBeGreaterThan(semAporte.rendimento);
   });
@@ -269,11 +269,11 @@ describe('RR-7 — frescor e idempotência do recálculo', () => {
     const inv = makeInv({ mesInicio: '2026-01' });
     Investment.find.mockImplementation(() => ({ sort: async () => [inv] }));
 
-    await listar({ usuarioId: 'user-1' }, makeRes());
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, makeRes());
     expect(inv.saveCount).toBe(1);
     const primeiro = inv.rendimento;
 
-    await listar({ usuarioId: 'user-1' }, makeRes());
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, makeRes());
     expect(inv.saveCount).toBe(1);
     expect(inv.rendimento).toBe(primeiro);
   });
@@ -282,7 +282,7 @@ describe('RR-7 — frescor e idempotência do recálculo', () => {
     const inv = makeInv({ rendimentoAtualizadoEm: dia('2026-08-19') });
     Investment.find.mockImplementation(() => ({ sort: async () => [inv] }));
 
-    await listar({ usuarioId: 'user-1' }, makeRes());
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, makeRes());
 
     // A varredura de Wallet é o custo caro da leitura: não pode acontecer à toa.
     expect(Wallet.find).not.toHaveBeenCalled();
@@ -293,7 +293,7 @@ describe('RR-7 — frescor e idempotência do recálculo', () => {
     const inv = makeInv({ mesInicio: '2026-01', rendimentoAtualizadoEm: dia('2026-08-17') });
     Investment.find.mockImplementation(() => ({ sort: async () => [inv] }));
 
-    await listar({ usuarioId: 'user-1' }, makeRes());
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, makeRes());
 
     expect(inv.saveCount).toBe(1);
     expect(inv.rendimentoAtualizadoEm).toEqual(HOJE);
@@ -304,7 +304,7 @@ describe('RR-7 — frescor e idempotência do recálculo', () => {
     Investment.find.mockImplementation(() => ({ sort: async () => [inv] }));
 
     const res = makeRes();
-    await listar({ usuarioId: 'user-1' }, res);
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, res);
 
     expect(bcbService.obterSeriesParaCalculo).not.toHaveBeenCalled();
     expect(Wallet.find).not.toHaveBeenCalled();
@@ -325,7 +325,7 @@ describe('RR-8 — nenhuma falha externa derruba a carteira', () => {
     bcbService.obterSeriesParaCalculo.mockRejectedValue(new Error('ECONNRESET'));
 
     const res = makeRes();
-    await listar({ usuarioId: 'user-1' }, res);
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, res);
 
     expect(res._status).toBe(200);
     expect(res._body.investimentos[0].rendimento).toBe(412.83);
@@ -339,7 +339,7 @@ describe('RR-8 — nenhuma falha externa derruba a carteira', () => {
     seriesEntregues = { cdi: [], selic: [], ipca: [], poupanca: [], calendario: [], sincronizadoEm: null };
 
     const res = makeRes();
-    await listar({ usuarioId: 'user-1' }, res);
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, res);
 
     expect(res._status).toBe(200);
     expect(res._body.investimentos[0].rendimento).toBe(400);
@@ -352,7 +352,7 @@ describe('RR-8 — nenhuma falha externa derruba a carteira', () => {
     Investment.find.mockImplementation(() => ({ sort: async () => [inv] }));
 
     const res = makeRes();
-    await listar({ usuarioId: 'user-1' }, res);
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, res);
 
     expect(res._status).toBe(200);
     expect(res._body.investimentos).toHaveLength(1);
@@ -362,7 +362,7 @@ describe('RR-8 — nenhuma falha externa derruba a carteira', () => {
     Investment.find.mockImplementation(() => ({ sort: async () => [] }));
 
     const res = makeRes();
-    await listar({ usuarioId: 'user-1' }, res);
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, res);
 
     expect(res._body.resumo).toEqual({
       totalAportado: 0, totalRendimento: 0, totalRendimentoLiquido: 0,
@@ -379,25 +379,25 @@ describe('ownership — ativo de outro usuário não entra na conta', () => {
   it('a listagem é recortada por usuario_id', async () => {
     Investment.find.mockImplementation(() => ({ sort: async () => [] }));
 
-    await listar({ usuarioId: 'user-1' }, makeRes());
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, makeRes());
 
-    expect(Investment.find).toHaveBeenCalledWith({ usuario_id: 'user-1', ativo: true });
+    expect(Investment.find).toHaveBeenCalledWith({ usuario_id: 'a1a1a1a1a1a1a1a1a1a1a1a1', ativo: true });
   });
 
   it('as parcelas saem das carteiras do próprio usuário', async () => {
     const inv = makeInv({ mesInicio: '2026-01' });
     Investment.find.mockImplementation(() => ({ sort: async () => [inv] }));
 
-    await listar({ usuarioId: 'user-1' }, makeRes());
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, makeRes());
 
-    expect(Wallet.find).toHaveBeenCalledWith({ usuario_id: 'user-1' });
-    expect(Lancamento.find).toHaveBeenCalledWith(expect.objectContaining({ usuario_id: 'user-1' }));
+    expect(Wallet.find).toHaveBeenCalledWith({ usuario_id: 'a1a1a1a1a1a1a1a1a1a1a1a1' });
+    expect(Lancamento.find).toHaveBeenCalledWith(expect.objectContaining({ usuario_id: 'a1a1a1a1a1a1a1a1a1a1a1a1' }));
   });
 
   it('transação vinculada a OUTRO ativo não infla o rendimento deste', async () => {
     const inv = makeInv({ mesInicio: '2026-01', saldoBase: 1000, valor: 1000 });
     Wallet.find.mockImplementation(() => makeFindResult([{
-      usuario_id: 'user-1',
+      usuario_id: 'a1a1a1a1a1a1a1a1a1a1a1a1',
       transacoes: [{
         _id: 't1', tipo: 'despesa', categoria: 'Investimentos', valor: 999999,
         data_hora: dia('2026-01-05'), deletadoEm: null,
@@ -407,7 +407,7 @@ describe('ownership — ativo de outro usuário não entra na conta', () => {
     Investment.find.mockImplementation(() => ({ sort: async () => [inv] }));
 
     const res = makeRes();
-    await listar({ usuarioId: 'user-1' }, res);
+    await listar({ usuarioId: 'a1a1a1a1a1a1a1a1a1a1a1a1' }, res);
 
     // Só o saldoBase de 1000 rendeu: o rendimento tem de ficar na casa das dezenas.
     expect(res._body.investimentos[0].rendimento).toBeLessThan(200);

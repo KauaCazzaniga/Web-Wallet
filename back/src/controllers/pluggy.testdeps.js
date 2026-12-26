@@ -3,5 +3,6 @@
 module.exports = {
     sincronizacao: require('../services/sincronizacaoService'),
     pluggy: require('../services/pluggyService'),
+    credenciais: require('../services/credenciaisPluggyService'),
     configInvestimentos: require('../config/investimentos'),
 };

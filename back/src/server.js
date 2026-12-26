@@ -71,11 +71,15 @@ app.use('/api/investments',   require('./routes/investmentRoutes'));
 app.use('/api/subscriptions', require('./routes/subscriptionRoutes'));
 app.use('/api/pluggy',        require('./routes/pluggyRoutes'));
 app.use('/api/contas',        require('./routes/contaRoutes'));
+app.use('/api/espaco',        require('./routes/espacoRoutes'));
 
 // --- 5. MIDDLEWARE DE TRATAMENTO DE ERRO (O "Pulo do Gato" de Infra) ---
 // Se alguma rota der erro interno, este middleware captura e responde em JSON
 // Evitando que o servidor mande aquele HTML de erro padrão do Express
 app.use((err, req, res, next) => {
+    // A mensagem do parser cita um trecho do corpo, que pode ser senha ou segredo: não logar nem devolver.
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ erro: 'Corpo da requisição inválido.' });
+
     logger.error(`[SERVER ERROR] ${req.method} ${req.path} — ${err.message}`, { stack: err.stack });
 
     res.status(500).json({
