@@ -34,6 +34,8 @@ const contaSchema = new mongoose.Schema(
         diaVencimento: { type: Number, default: null },
         atualizadaEm: { type: Date, default: null },
         ativo: { type: Boolean, default: true },
+        /** EC-5: conta "dos dois". Só a pessoa dona muda; a sincronização não toca. */
+        conjunta: { type: Boolean, default: false },
     },
     { timestamps: true }
 );

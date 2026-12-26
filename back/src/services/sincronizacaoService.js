@@ -12,13 +12,17 @@
 const ConexaoBancaria = require('../models/ConexaoBancaria');
 const ContaBancaria = require('../models/ContaBancaria');
 const Lancamento = require('../models/Lancamento');
+const Espaco = require('../models/Espaco');
 const pluggyService = require('./pluggyService');
+const credenciais = require('./credenciaisPluggyService');
 const logger = require('../config/logger');
-const { obterConfig } = require('../config/pluggy');
-const { mapearContas, mapearTransacao, nomeDaConexao } = require('../utils/pluggyMapper');
+const {
+    contraparteEhMembro, documentosDosTitulares, mapearContas, mapearTransacao, nomeDaConexao,
+} = require('../utils/pluggyMapper');
 const { recasarContas, recasarLancamentos } = require('../utils/recasamento');
 const { classificar } = require('../utils/classificacao');
 const { diaCivil, dataDoDia, somarMeses } = require('../utils/lancamentos');
+const { filtroDono } = require('../utils/escopo');
 
 const _deps = { pluggy: pluggyService, logger, agora: () => new Date() };
 
@@ -57,12 +61,13 @@ const estaDesatualizada = (conexao, agora) => {
 };
 
 /**
- * Conexões do ambiente, criando o registro das que ainda não têm. O acesso pessoal da Pluggy não
- * lista itens, então `PLUGGY_ITEM_IDS` é a única fonte.
- * @returns {Promise<Array<object>>} na ordem do ambiente
+ * Conexões de uma pessoa, criando o registro das que ainda não têm. O acesso pessoal da Pluggy não
+ * lista itens, então a fonte são os IDs dela: do ambiente ou do cadastro (EC-7).
+ * @param {string} usuario_id
+ * @param {string[]} itemIds - de `credenciais.acessoDe(usuario_id)`, nunca de outra pessoa
+ * @returns {Promise<Array<object>>} na ordem de `itemIds`
  */
-const obterConexoes = async (usuario_id) => {
-    const { itemIds } = obterConfig();
+const obterConexoes = async (usuario_id, itemIds) => {
     const filtro = { usuario_id, itemId: { $in: itemIds } };
     let conexoes = await ConexaoBancaria.find(filtro).lean();
 
@@ -80,28 +85,29 @@ const obterConexoes = async (usuario_id) => {
     return conexoes.sort((a, b) => itemIds.indexOf(a.itemId) - itemIds.indexOf(b.itemId));
 };
 
-const obterStatus = async (usuario_id) => {
+const obterStatus = async (usuario_id, { itemIds }) => {
     const agora = _deps.agora();
-    const conexoes = await obterConexoes(usuario_id);
+    const conexoes = await obterConexoes(usuario_id, itemIds);
     return {
         precisaSincronizar: conexoes.some((c) => estaDesatualizada(c, agora)),
         conexoes: conexoes.map((c) => serializarConexao(c, agora)),
     };
 };
 
+/** Livre ou vencida. É o vencimento que solta a trava de um processo morto no meio do caminho. */
+const travaLivre = (agora) => ({
+    $or: [
+        { sincronizandoDesde: null },
+        { sincronizandoDesde: { $lte: new Date(agora.getTime() - VALIDADE_TRAVA_MS) } },
+    ],
+});
+
 /**
  * RP-16: pega a trava em uma única operação atômica. Quem chega depois recebe null.
  * @returns {Promise<object|null>}
  */
 const adquirirTrava = (usuario_id, conexaoId, agora) => ConexaoBancaria.findOneAndUpdate(
-    {
-        _id: conexaoId,
-        usuario_id,
-        $or: [
-            { sincronizandoDesde: null },
-            { sincronizandoDesde: { $lte: new Date(agora.getTime() - VALIDADE_TRAVA_MS) } },
-        ],
-    },
+    { _id: conexaoId, usuario_id, ...travaLivre(agora) },
     { $set: { sincronizandoDesde: agora } },
     { returnDocument: 'after', lean: true },
 );
@@ -113,6 +119,20 @@ const adquirirTrava = (usuario_id, conexaoId, agora) => ConexaoBancaria.findOneA
 const liberarTrava = (conexao, resultado) => ConexaoBancaria.updateOne(
     { _id: conexao._id, sincronizandoDesde: conexao.sincronizandoDesde },
     { $set: { ...resultado, sincronizandoDesde: null } },
+);
+
+/**
+ * EC-9: a classificação olha os lançamentos das duas pessoas, então só uma sincroniza por vez.
+ * Mesma validade e mesma guarda de soltura da trava por conexão.
+ */
+const adquirirTravaDoEspaco = (espacoId, agora) => Espaco.findOneAndUpdate(
+    { _id: espacoId, ...travaLivre(agora) },
+    { $set: { sincronizandoDesde: agora } },
+    { returnDocument: 'after', lean: true },
+);
+const liberarTravaDoEspaco = (espacoId, desde) => Espaco.updateOne(
+    { _id: espacoId, sincronizandoDesde: desde },
+    { $set: { sincronizandoDesde: null } },
 );
 
 // ── Gravação ──────────────────────────────────────────────────────────────────
@@ -146,7 +166,7 @@ const garantirIndices = () => {
  * Grava as contas do item, reaproveitando as já conhecidas quando só o ID mudou (RP-17).
  * @returns {Promise<Array<object>>} todas as contas do usuário, já atualizadas
  */
-const gravarContas = async (conexao, recebidas, { completa, atualizadaEm }) => {
+const gravarContas = async (conexao, recebidas, { completa, atualizadaEm, itemIds }) => {
     const { usuario_id } = conexao;
     const [gravadas, conexoes] = await Promise.all([
         ContaBancaria.find({ usuario_id }).lean(),
@@ -154,7 +174,6 @@ const gravarContas = async (conexao, recebidas, { completa, atualizadaEm }) => {
     ]);
 
     // Conta de outra conexão ainda em uso não é "a mesma, reconectada".
-    const { itemIds } = obterConfig();
     const emUso = new Set(conexoes
         .filter((c) => String(c._id) !== String(conexao._id) && itemIds.includes(c.itemId))
         .map((c) => String(c._id)));
@@ -192,7 +211,7 @@ const mesmosCampos = (a, b, campos) => (!a || !b
     ? !a && !b
     : campos.every((campo) => comparavel(a[campo]) === comparavel(b[campo])));
 
-const CAMPOS_BRUTO = ['dia', 'valor', 'direcao', 'descricao', 'categoriaId', 'operacao', 'mesmoTitular', 'fatura'];
+const CAMPOS_BRUTO = ['dia', 'valor', 'direcao', 'descricao', 'categoriaId', 'operacao', 'mesmoTitular', 'contraparteMembro', 'fatura'];
 const CAMPOS_PARCELA = ['numero', 'total', 'dataCompra'];
 
 /** Só os campos de `desejado` que diferem do gravado. */
@@ -277,20 +296,29 @@ const operacaoDeInsercao = (usuario_id, recebido, classe) => ({
  * Concilia os lançamentos lidos com o ledger e grava tudo em um lote.
  *
  * @param {string} usuario_id
- * @param {Array<object>} contas - todas as contas do usuário
+ * @param {Array<object>} contas - todas as contas do usuário ou do espaço
  * @param {Array<{ contaId: *, tipo: string, transacoes: Array }>} leituras - só contas lidas até o fim
- * @param {{ completa: boolean, desde: string, agora: Date }} contexto
+ * @param {{ completa: boolean, desde: string, agora: Date, membros: string[],
+ *   documentosDoOutro: Set<string>|null }} contexto
  * @returns {Promise<{ novos: number, atualizados: number, removidos: number }>}
  */
-const gravarLancamentos = async (usuario_id, contas, leituras, { completa, desde, agora }) => {
-    const gravados = await Lancamento.find({ usuario_id, origem: 'pluggy' }).lean();
+const gravarLancamentos = async (usuario_id, contas, leituras, contexto) => {
+    const { completa, desde, agora, membros, documentosDoOutro } = contexto;
+    // Conciliar é só com os próprios; os da outra pessoa entram apenas na classificação (EC-8).
+    const doEspaco = await Lancamento.find({ ...filtroDono(membros), origem: 'pluggy' }).lean();
+    const gravados = doEspaco.filter((l) => String(l.usuario_id) === String(usuario_id));
     const gravadoPorId = new Map(gravados.map((l) => [l.idExterno, l]));
 
     const recebidos = new Map();
     for (const { contaId, tipo, transacoes } of leituras) {
         for (const transacao of transacoes) {
             const lancamento = mapearTransacao(transacao, tipo);
-            if (lancamento) recebidos.set(lancamento.idExterno, { ...lancamento, contaId });
+            if (!lancamento) continue;
+            if (documentosDoOutro && tipo !== 'cartao') {
+                const ehMembro = contraparteEhMembro(transacao, lancamento.bruto.direcao, documentosDoOutro);
+                if (ehMembro !== null) lancamento.bruto.contraparteMembro = ehMembro;
+            }
+            recebidos.set(lancamento.idExterno, { ...lancamento, contaId });
         }
     }
 
@@ -308,8 +336,11 @@ const gravarLancamentos = async (usuario_id, contas, leituras, { completa, desde
     const inseridos = [];
     for (const recebido of recebidos.values()) {
         const gravado = gravadoPorId.get(recebido.idExterno) || recasados.get(recebido.idExterno);
-        if (gravado) recebidoDoGravado.set(String(gravado._id), recebido);
-        else inseridos.push(recebido);
+        if (!gravado) { inseridos.push(recebido); continue; }
+        // Sem como comparar desta vez, vale o que já estava comprovado.
+        const comprovado = gravado.bruto?.contraparteMembro;
+        if (recebido.bruto.contraparteMembro === undefined && comprovado != null) recebido.bruto.contraparteMembro = comprovado;
+        recebidoDoGravado.set(String(gravado._id), recebido);
     }
 
     // RP-8: só leitura completa prova ausência. A margem de dois meses cobre a borda da janela,
@@ -323,8 +354,8 @@ const gravarLancamentos = async (usuario_id, contas, leituras, { completa, desde
         && l.bruto?.dia >= limiteAusencia) : [];
     const idsAusentes = new Set(ausentes.map((l) => String(l._id)));
 
-    // Classifica o conjunto como ele ficará, incluindo as outras conexões.
-    const vigentes = gravados.filter((l) => {
+    // Classifica o conjunto como ele ficará, incluindo as outras conexões e a outra pessoa.
+    const vigentes = doEspaco.filter((l) => {
         const id = String(l._id);
         return l.bruto && (recebidoDoGravado.has(id) || (!l.ausenteDesde && !idsAusentes.has(id)));
     });
@@ -368,13 +399,37 @@ const AVISO_ITEM = {
     OUTDATED: 'A Pluggy não conseguiu atualizar este banco. Os dados podem estar antigos.',
 };
 
+/**
+ * CPF da outra pessoa, lido das contas que ela mesma conectou e mantido só em memória (EC-8). Sem
+ * outra pessoa, sem conexão dela, com falha na leitura ou com mais de um CPF, devolve null: sem
+ * certeza de quem é, nada é marcado.
+ * @param {Set<string>} proprios - CPFs de quem sincroniza; numa conta conjunta podem aparecer
+ * @returns {Promise<Set<string>|null>}
+ */
+const lerDocumentosDoOutro = async (usuario_id, membros, proprios) => {
+    const outro = membros.find((m) => m !== String(usuario_id));
+    if (!outro) return null;
+    try {
+        const acesso = await credenciais.acessoDe(outro);
+        if (!acesso.configurado) return null;
+        const cliente = await credenciais.clienteDe(outro, acesso, _deps.pluggy);
+        const leituras = await Promise.allSettled(acesso.itemIds.map((id) => cliente.listarContas(id)));
+        const documentos = documentosDosTitulares(leituras.flatMap((l) => l.value || []));
+        for (const proprio of proprios) documentos.delete(proprio);
+        return documentos.size === 1 ? documentos : null;
+    } catch {
+        return null; // A sincronização de um não depende do banco do outro.
+    }
+};
+
 /** Lê item, contas e lançamentos. Falha em uma conta não derruba as outras. */
-const lerDaPluggy = async (itemId, desde) => {
-    const item = await _deps.pluggy.obterItem(itemId);
-    const contas = mapearContas(await _deps.pluggy.listarContas(itemId), { segredo: process.env.JWT_SECRET });
+const lerDaPluggy = async (cliente, itemId, desde) => {
+    const item = await cliente.obterItem(itemId);
+    const contasDaPluggy = await cliente.listarContas(itemId);
+    const contas = mapearContas(contasDaPluggy, { segredo: process.env.JWT_SECRET });
 
     const resultados = await Promise.allSettled(
-        contas.map((conta) => _deps.pluggy.listarTransacoes(conta.idExterno, desde)),
+        contas.map((conta) => cliente.listarTransacoes(conta.idExterno, desde)),
     );
     const falhas = resultados.filter((r) => r.status === 'rejected');
     if (contas.length && falhas.length === contas.length) throw falhas[0].reason;
@@ -382,6 +437,7 @@ const lerDaPluggy = async (itemId, desde) => {
     return {
         item,
         contas,
+        titulares: documentosDosTitulares(contasDaPluggy),
         transacoesPorConta: new Map(contas.flatMap((conta, i) => (
             resultados[i].status === 'fulfilled' ? [[conta.idExterno, resultados[i].value]] : []))),
         houveFalha: falhas.length > 0,
@@ -389,34 +445,39 @@ const lerDaPluggy = async (itemId, desde) => {
 };
 
 /** Tenta uma coleta nova. Recusa não impede a leitura do que a Pluggy já tem. */
-const pedirColeta = async (itemId, forcar) => {
+const pedirColeta = async (cliente, itemId, forcar) => {
     if (!forcar) return 'nao_solicitada';
     try {
-        await _deps.pluggy.solicitarColeta(itemId);
+        await cliente.solicitarColeta(itemId);
         return 'solicitada';
     } catch {
         return 'indisponivel';
     }
 };
 
-const executar = async (conexao, forcarColeta, agora) => {
+const executar = async (conexao, { forcarColeta, agora, acesso, membros }) => {
+    const cliente = await credenciais.clienteDe(String(conexao.usuario_id), acesso, _deps.pluggy);
     const desde = somarMeses(diaCivil(agora), -MESES_HISTORICO);
-    const coleta = await pedirColeta(conexao.itemId, forcarColeta);
-    const { item, contas, transacoesPorConta, houveFalha } = await lerDaPluggy(conexao.itemId, desde);
+    const coleta = await pedirColeta(cliente, conexao.itemId, forcarColeta);
+    const { item, contas, titulares, transacoesPorConta, houveFalha } = await lerDaPluggy(cliente, conexao.itemId, desde);
+    const documentosDoOutro = await lerDocumentosDoOutro(conexao.usuario_id, membros, titulares);
 
     // Enquanto a Pluggy coleta, o que ela devolve pode estar pela metade (RP-8).
     const completa = item?.status === 'UPDATED' && item?.executionStatus !== 'PARTIAL_SUCCESS' && coleta !== 'solicitada';
     const lidaEm = new Date(item?.lastUpdatedAt || agora);
     const atualizadaEm = Number.isNaN(lidaEm.getTime()) ? agora : lidaEm;
 
-    const contasGravadas = await gravarContas(conexao, contas, { completa, atualizadaEm });
+    const contasGravadas = await gravarContas(conexao, contas, { completa, atualizadaEm, itemIds: acesso.itemIds });
     const porIdExterno = new Map(contasGravadas.map((c) => [c.idExterno, c]));
     const leituras = contas.filter((c) => transacoesPorConta.has(c.idExterno)).map((c) => ({
         contaId: porIdExterno.get(c.idExterno)._id,
         tipo: c.tipo,
         transacoes: transacoesPorConta.get(c.idExterno),
     }));
-    const totais = await gravarLancamentos(conexao.usuario_id, contasGravadas, leituras, { completa, desde, agora });
+    const contasDoEspaco = membros.length > 1 ? await ContaBancaria.find(filtroDono(membros)).lean() : contasGravadas;
+    const totais = await gravarLancamentos(conexao.usuario_id, contasDoEspaco, leituras, {
+        completa, desde, agora, membros, documentosDoOutro,
+    });
 
     const aviso = houveFalha
         ? 'Uma das contas não pôde ser lida. Sincronize de novo em instantes.'
@@ -437,12 +498,14 @@ const executar = async (conexao, forcarColeta, agora) => {
 
 /**
  * Sincroniza uma conexão do usuário.
- * @param {{ usuario_id: string, conexaoId: string, forcarColeta?: boolean }} pedido
+ * @param {{ usuario_id: string, conexaoId: string, forcarColeta?: boolean, acesso: object,
+ *   espaco: { id: string|null, membros: string[] } }} pedido - `acesso` e `espaco` resolvidos no
+ *   banco nesta requisição
  * @returns {Promise<{ novos, atualizados, removidos, coleta, conexao }>}
  * @throws erro com `.status` 404, 409 ou 502
  */
-const sincronizar = async ({ usuario_id, conexaoId, forcarColeta = false }) => {
-    const conexoes = await obterConexoes(usuario_id);
+const sincronizar = async ({ usuario_id, conexaoId, forcarColeta = false, acesso, espaco }) => {
+    const conexoes = await obterConexoes(usuario_id, acesso.itemIds);
     if (!conexoes.some((c) => String(c._id) === String(conexaoId))) {
         throw erroHttp(404, 'Conexão não encontrada.');
     }
@@ -452,23 +515,32 @@ const sincronizar = async ({ usuario_id, conexaoId, forcarColeta = false }) => {
     const conexao = await adquirirTrava(usuario_id, conexaoId, agora);
     if (!conexao) throw erroHttp(409, 'Esta conexão já está sendo sincronizada.');
 
+    if (espaco.id) {
+        const livre = await adquirirTravaDoEspaco(espaco.id, agora).catch(() => null);
+        if (!livre) {
+            await liberarTrava(conexao, {}).catch(() => {});
+            throw erroHttp(409, 'Já há uma sincronização em andamento no seu espaço. Tente de novo em instantes.');
+        }
+    }
+
     // Vale se algo falhar fora do previsto.
     let resultado = { status: 'erro', ultimoErro: 'Não foi possível gravar os dados do banco. Tente de novo.' };
     try {
-        const execucao = await executar(conexao, forcarColeta, agora);
+        const execucao = await executar(conexao, { forcarColeta, agora, acesso, membros: espaco.membros });
         resultado = execucao.resultado;
         return {
             ...execucao.resposta,
             conexao: serializarConexao({ ...conexao, ...resultado, sincronizandoDesde: null }),
         };
     } catch (erro) {
-        if (erro instanceof _deps.pluggy.ErroPluggy) resultado = { status: 'erro', ultimoErro: erro.message };
+        if (erro instanceof _deps.pluggy.ErroPluggy || erro.publico) resultado = { status: 'erro', ultimoErro: erro.message };
         // Só nome e códigos: a mensagem do driver pode citar valores do documento.
         _deps.logger.error(`[pluggy] sincronizacao falhou: ${erro?.name} (${erro?.statusOrigem ?? erro?.code ?? 'sem codigo'})`);
         throw erro;
     } finally {
         // Se nem isto funcionar, a trava expira sozinha em 5 min.
         await liberarTrava(conexao, resultado).catch(() => {});
+        if (espaco.id) await liberarTravaDoEspaco(espaco.id, agora).catch(() => {});
     }
 };
 

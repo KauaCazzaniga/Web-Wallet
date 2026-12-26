@@ -93,6 +93,24 @@ const ehMesmoTitular = (paymentData) => {
     return Boolean(pagador) && pagador === documentoDe(paymentData?.receiver);
 };
 
+/** CPFs dos titulares das contas de alguém, só para comparar em memória. Nunca gravar nem logar. */
+const documentosDosTitulares = (contas) => new Set(
+    (contas || []).map((conta) => digitos(conta?.taxNumber)).filter((doc) => doc.length === 11),
+);
+
+/**
+ * EC-8: quem está do outro lado do lançamento é a outra pessoa do espaço? Só o booleano sai daqui.
+ * @param {object} transacao
+ * @param {'entrada'|'saida'} direcao
+ * @param {Set<string>} documentos - da outra pessoa
+ * @returns {boolean|null} null quando o banco não informou o documento
+ */
+const contraparteEhMembro = (transacao, direcao, documentos) => {
+    const { payer, receiver } = transacao?.paymentData || {};
+    const doc = documentoDe(direcao === 'saida' ? receiver : payer);
+    return doc ? documentos.has(doc) : null;
+};
+
 /** RP-2: `type` manda. Sem ele, o sinal decide, e no cartão o sinal é invertido. */
 const direcaoDe = ({ type, amount }, tipoConta) => {
     if (type === 'DEBIT') return 'saida';
@@ -173,6 +191,8 @@ module.exports = {
     mapearContas,
     nomeDaConexao,
     mapearTransacao,
+    documentosDosTitulares,
+    contraparteEhMembro,
     assinaturaDoLancamento,
     chaveDoNumero,
 };

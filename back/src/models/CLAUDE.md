@@ -19,7 +19,8 @@ default 0 — limite anti-brute-force, máx. 5).
 Verificação de e-mail (mesmo padrão do reset, todos `select: false` exceto `emailVerified`):
 `emailVerified` (Boolean, default false), `emailVerificationToken` (hash sha256 do código de
 6 dígitos), `emailVerificationExpires` (Date, 24 h) e `emailVerificationAttempts` (Number,
-default 0 — limite máx. 5).
+default 0 — limite máx. 5). `emailVerificationEnvios` e `emailVerificationJanelaEm` contam os envios da
+janela de 24 h (máx. 5). Opcionais: conta antiga sem eles começa uma janela nova.
 
 Hook `pre('save')`: se `password` foi modificada, aplica `bcrypt.genSalt(10)` +
 `bcrypt.hash`. Não usa `next()` — a função é async e o Mongoose detecta o fim.
@@ -36,11 +37,28 @@ O ledger. Um documento por movimentação, de origem `pluggy`, `manual` ou `pdf`
   `valorEditado`: o que a sincronização não pode tocar (RP-7).
 - `deletadoEm` é exclusão do usuário; `ausenteDesde`, pendente que sumiu do banco (RP-8).
 - `bruto`: fatos do banco para classificar e recasar. Não sai na API e não leva documento de ninguém.
+  `bruto.contraparteMembro` é só `true|false`: a outra ponta é a outra pessoa do espaço (EC-8).
 
 ### `ConexaoBancaria.js`, `ContaBancaria.js`
 Item da Pluggy, único por `(usuario_id, itemId)`, com a trava `sincronizandoDesde` (expira em 5 min; o
 status `sincronizando` deriva dela). Conta, única por `(usuario_id, idExterno)`: guarda só os 4 finais e
-`chaveNumero`, HMAC do número com `JWT_SECRET`. Em cartão, `saldo` é o valor devido.
+`chaveNumero`, HMAC do número com `JWT_SECRET`. Em cartão, `saldo` é o valor devido. `conjunta` (default false)
+é marcada pela dona; a sincronização nunca a toca (EC-5).
+
+### `Espaco.js`, `ConviteEspaco.js`
+`Espaco.membros`: exatamente 2 IDs, **com ordem** (o primeiro convidou, EC-6). O índice único sobre a lista impede
+a mesma pessoa em dois espaços. `sincronizandoDesde` é a trava da EC-9. O espaço nasce no aceite: não existe
+espaço de uma pessoa. `ConviteEspaco` guarda só `tokenHash` (sha256, `select: false`), o e-mail convidado,
+`expiraEm` (24 h), `usadoEm` e `canceladoEm`.
+
+### `CredencialPluggy.js`, `ItemPluggy.js`
+`CredencialPluggy._id` é o ID do usuário; `cifrado` (`select: false`) guarda Client ID e Secret em AES-256-GCM,
+com o ID do dono autenticado junto, então o texto copiado para outra pessoa não abre. `ItemPluggy._id` é o itemId:
+dá unicidade no sistema inteiro sem mexer nos índices de `ConexaoBancaria`.
+
+### Compatibilidade do espaço do casal
+**Sem migração e sem script.** Só coleções novas e campos opcionais com default; nenhum índice existente mudou.
+Voltar o código anterior não exige volta de dados: ele ignora as coleções e os campos novos.
 
 ### `Orcamento.js`
 Limites do mês, único por `(usuario_id, competencia)`. `limites` é lista `{ categoria, valor }` porque

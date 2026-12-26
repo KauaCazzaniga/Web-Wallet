@@ -8,6 +8,7 @@
 const express = require('express');
 
 const authMiddleware        = require('../middlewares/auth');
+const { resolverEspaco }    = require('../middlewares/espaco');
 const investmentController  = require('../controllers/investmentController');
 const goalController        = require('../controllers/goalController');
 const { validate, schemas } = require('../middlewares/validate');
@@ -15,7 +16,7 @@ const { validate, schemas } = require('../middlewares/validate');
 const router = express.Router();
 
 // Aplica autenticação em todas as rotas deste arquivo
-router.use(authMiddleware);
+router.use(authMiddleware, resolverEspaco);
 
 // ── Config de investimento (estática → ANTES de /:id) ─────────────────────────
 // GET /api/investments/config → { rendaMensal, percentualSugestao, sugestaoMensal }

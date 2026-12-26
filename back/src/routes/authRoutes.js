@@ -21,8 +21,18 @@ const emailCodeLimiter = rateLimit({
     message: { error: 'Muitas solicitacoes de codigo. Tente novamente em 15 minutos.' },
 });
 
+// Cadastro e conferência do código: teto por IP, além do teto por conta que vive no controller
+const cadastroLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutos
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Muitas tentativas. Tente novamente em 15 minutos.' },
+    skip: () => process.env.NODE_ENV === 'test',
+});
+
 // Rota para Cadastro: POST /api/auth/register
-router.post('/register', authController.register);
+router.post('/register', cadastroLimiter, authController.register);
 
 // Rota para Login: POST /api/auth/login (limitada a 10 tentativas / 15 min por IP)
 router.post('/login', loginLimiter, authController.login);
@@ -32,7 +42,7 @@ router.post('/login', loginLimiter, authController.login);
 router.get('/me', authMiddleware, authController.me);
 
 // Rota para verificar e-mail com código: POST /api/auth/verify-email  { email, code }
-router.post('/verify-email', authController.verifyEmail);
+router.post('/verify-email', cadastroLimiter, authController.verifyEmail);
 
 // Rota para reenviar o código de verificação: POST /api/auth/resend-verification (limitada a 5 / 15 min por IP)
 router.post('/resend-verification', emailCodeLimiter, authController.resendVerification);

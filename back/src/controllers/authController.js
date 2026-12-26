@@ -10,6 +10,11 @@ const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
 // Máximo de tentativas de código (reset de senha e verificação de e-mail) antes de exigir novo envio
 const MAX_CODE_ATTEMPTS = 5;
 
+// Máximo de códigos de verificação por conta em 24 h, somando cadastro repetido e reenvio. Cada código
+// novo zera as tentativas, então sem este teto o limite acima não limitaria nada.
+const MAX_ENVIOS_VERIFICACAO = 5;
+const JANELA_ENVIOS_MS = 24 * 60 * 60 * 1000;
+
 // Validade dos códigos
 const RESET_CODE_TTL_MS = 15 * 60 * 1000;       // 15 min — reset de senha
 const VERIFY_CODE_TTL_MS = 24 * 60 * 60 * 1000; // 24 h — verificação de e-mail no cadastro
@@ -18,6 +23,43 @@ const VERIFY_CODE_TTL_MS = 24 * 60 * 60 * 1000; // 24 h — verificação de e-m
 const gerarCodigoVerificacao = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 
 const hashCodigo = (codigo) => crypto.createHash('sha256').update(String(codigo)).digest('hex');
+
+/**
+ * Grava um código novo de verificação, se a conta ainda tiver envios na janela. Cada tentativa é uma
+ * operação atômica com o limite no filtro: pedidos simultâneos não passam do teto.
+ * @param {object} user
+ * @param {object} [cadastro] - nome e senha (já em hash) do cadastro repetido, gravados junto
+ * @returns {Promise<string|null>} o código, ou null quando o teto foi atingido
+ */
+const renovarCodigoDeVerificacao = async (user, cadastro = {}) => {
+    const agora = new Date();
+    const codigo = gerarCodigoVerificacao();
+    const novo = {
+        ...cadastro,
+        emailVerificationToken: hashCodigo(codigo),
+        emailVerificationExpires: new Date(agora.getTime() + VERIFY_CODE_TTL_MS),
+        emailVerificationAttempts: 0,
+    };
+    const naoVerificada = { _id: user._id, emailVerified: { $ne: true } };
+
+    const primeiroDaJanela = await User.findOneAndUpdate(
+        {
+            ...naoVerificada,
+            $or: [
+                { emailVerificationJanelaEm: null },
+                { emailVerificationJanelaEm: { $lte: new Date(agora.getTime() - JANELA_ENVIOS_MS) } },
+            ],
+        },
+        { $set: { ...novo, emailVerificationEnvios: 1, emailVerificationJanelaEm: agora } },
+    );
+    if (primeiroDaJanela) return codigo;
+
+    const dentroDoTeto = await User.findOneAndUpdate(
+        { ...naoVerificada, emailVerificationEnvios: { $lt: MAX_ENVIOS_VERIFICACAO } },
+        { $set: novo, $inc: { emailVerificationEnvios: 1 } },
+    );
+    return dentroDoTeto ? codigo : null;
+};
 
 const generateToken = (id) => {
     if (!process.env.JWT_SECRET) {
@@ -44,11 +86,20 @@ exports.register = async (req, res) => {
             }
             // Conta existe mas nunca foi verificada → reenvia o código e leva à verificação,
             // em vez de um beco sem saída. (emailVerified não é select:false, leitura é direta.)
-            const codigoReenvio = gerarCodigoVerificacao();
-            existente.emailVerificationToken = hashCodigo(codigoReenvio);
-            existente.emailVerificationExpires = new Date(Date.now() + VERIFY_CODE_TTL_MS);
-            existente.emailVerificationAttempts = 0;
-            await existente.save({ validateBeforeSave: false });
+            const codigoReenvio = await renovarCodigoDeVerificacao(existente, {
+                // O código prova de quem é o e-mail, então confirma os dados do cadastro que o gerou. Sem
+                // isto valeria a senha de quem cadastrou o e-mail primeiro, que pode não ser a dona dele.
+                name: String(name),
+                password: await bcrypt.hash(String(password), 10),
+            });
+            if (!codigoReenvio) {
+                // Segue para a tela do código: o último enviado ainda pode valer.
+                return res.status(200).json({
+                    needsVerification: true,
+                    email: existente.email,
+                    message: 'Esta conta já existe e já recebeu vários códigos hoje. Use o último que enviamos ou tente de novo amanhã.',
+                });
+            }
 
             try {
                 await emailService.sendVerificationEmail({ to: existente.email, name: existente.name, code: codigoReenvio });
@@ -73,6 +124,8 @@ exports.register = async (req, res) => {
             emailVerificationToken: hashCodigo(codigo),
             emailVerificationExpires: new Date(Date.now() + VERIFY_CODE_TTL_MS),
             emailVerificationAttempts: 0,
+            emailVerificationEnvios: 1,
+            emailVerificationJanelaEm: new Date(),
         });
 
         // O cadastro não falha se o e-mail não sair — o usuário pode usar "reenviar código"
@@ -166,8 +219,17 @@ exports.verifyEmail = async (req, res) => {
             return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
         }
 
-        // Excedeu o limite de tentativas → exige novo envio
-        if ((user.emailVerificationAttempts || 0) >= MAX_CODE_ATTEMPTS) {
+        // A tentativa é contada antes da comparação e com o limite no filtro: palpites simultâneos
+        // não passam do teto. Excedeu → exige novo envio.
+        const contada = await User.findOneAndUpdate(
+            {
+                _id: user._id,
+                emailVerificationToken: user.emailVerificationToken,
+                $or: [{ emailVerificationAttempts: null }, { emailVerificationAttempts: { $lt: MAX_CODE_ATTEMPTS } }],
+            },
+            { $inc: { emailVerificationAttempts: 1 } },
+        );
+        if (!contada) {
             return res.status(429).json({ error: 'Muitas tentativas. Solicite um novo codigo.' });
         }
 
@@ -178,8 +240,6 @@ exports.verifyEmail = async (req, res) => {
             && crypto.timingSafeEqual(fornecido, armazenado);
 
         if (!confere) {
-            user.emailVerificationAttempts = (user.emailVerificationAttempts || 0) + 1;
-            await user.save({ validateBeforeSave: false });
             return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
         }
 
@@ -210,12 +270,9 @@ exports.resendVerification = async (req, res) => {
             return res.json(respostaGenerica);
         }
 
-        const codigo = gerarCodigoVerificacao();
-
-        user.emailVerificationToken = hashCodigo(codigo);
-        user.emailVerificationExpires = new Date(Date.now() + VERIFY_CODE_TTL_MS);
-        user.emailVerificationAttempts = 0;
-        await user.save({ validateBeforeSave: false });
+        // Teto atingido → a mesma resposta, sem envio: revelar o limite revelaria a conta.
+        const codigo = await renovarCodigoDeVerificacao(user);
+        if (!codigo) return res.json(respostaGenerica);
 
         await emailService.sendVerificationEmail({ to: user.email, name: user.name, code: codigo });
 

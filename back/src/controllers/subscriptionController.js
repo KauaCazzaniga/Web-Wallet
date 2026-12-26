@@ -1,6 +1,7 @@
 const Subscription = require('../models/Subscription');
 const connectDB = require('../config/database');
 const { proximaCobranca } = require('../utils/assinaturas');
+const { filtroDono, donosDaLeitura } = require('../utils/escopo');
 
 /** RP-14: cobrança vencida sai avançada na resposta; o banco fica como está. */
 const serializar = (sub) => {
@@ -12,7 +13,7 @@ module.exports = {
     async listar(req, res) {
         try {
             await connectDB();
-            const subs = await Subscription.find({ usuario_id: req.usuarioId, ativo: true })
+            const subs = await Subscription.find({ ...filtroDono(donosDaLeitura(req)), ativo: true })
                 .sort({ next_charge_date: 1 })
                 .lean();
             // Avançar muda a ordem: reordena pela data que vai na resposta.

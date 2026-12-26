@@ -17,8 +17,9 @@ POST /api/auth/reset-password       # { email, code, newPassword }
 Rota protegida (via `authMiddleware`): `GET /api/auth/me`.
 
 ### `walletRoutes.js`
-Todas as rotas protegidas por `authMiddleware` (via `router.use`).
-Prefixo montado em `server.js`: `/api/wallet`.
+Todas as rotas protegidas por `authMiddleware` e `resolverEspaco` (via `router.use`).
+Prefixo montado em `server.js`: `/api/wallet`. `/meses`, `/total-investido`, `/dashboard` e `/extrato` aceitam
+`?membro=<id>`.
 
 | Método | Caminho | Middleware extra | Controller |
 |--------|---------|-----------------|-----------|
@@ -29,15 +30,16 @@ Prefixo montado em `server.js`: `/api/wallet`.
 | POST | `/transacao` | — | `adicionarTransacao` |
 | POST | `/transacoes/importar` | — | `importarTransacoes` |
 | GET | `/extrato/:competencia` | — | `obterExtrato` |
-| PATCH | `/transacao/:transacaoId` | `verifyTransactionOwnership` + `validate(editarTransacao)` | `editarTransacao` |
-| PATCH | `/:competencia/transacao/:transacaoId` | `verifyTransactionOwnership` + `validate(editarTransacao)` | `editarTransacao` |
+| PATCH | `/transacao/:transacaoId` | `verifyTransactionEdit` + `validate(editarTransacao)` | `editarTransacao` |
+| PATCH | `/:competencia/transacao/:transacaoId` | `verifyTransactionEdit` + `validate(editarTransacao)` | `editarTransacao` |
 | DELETE | `/transacao/:transacaoId` | `verifyTransactionOwnership` | `deletarTransacao` |
 | DELETE | `/:competencia/transacao/:transacaoId` | `verifyTransactionOwnership` | `deletarTransacao` |
 | DELETE | `/:competencia/transacoes` | — | `deletarTodasTransacoes` |
 | PUT | `/:competencia/limites` | — | `definirLimites` |
 
 ### `investmentRoutes.js`
-Todas protegidas por `authMiddleware` (via `router.use`). Prefixo em `server.js`: `/api/investments`.
+Todas protegidas por `authMiddleware` e `resolverEspaco`. Prefixo em `server.js`: `/api/investments`.
+As duas listagens (`/` e `/goals`) aceitam `?membro=<id>`; o resto é só da dona.
 
 | Método | Caminho | Middleware extra | Controller |
 |--------|---------|-----------------|-----------|
@@ -58,22 +60,41 @@ Todas protegidas por `authMiddleware` (via `router.use`). Prefixo em `server.js`
 - **`/config`, `/indicadores` e `/goals` são estáticas → declaradas ANTES de `/:id`** (senão `:id` captura
   `config`/`indicadores`/`goals`). `/:id/aportar` é seguro (sufixo fixo após o parâmetro).
 
+### `espacoRoutes.js`
+Protegidas por `authMiddleware`. Prefixo `/api/espaco`. Os `POST` têm `limitePorPessoa()`.
+
+| Método | Caminho | Controller |
+|--------|---------|-----------|
+| GET | `/` | `espacoController.ver` |
+| POST | `/convites` | `espacoController.convidar` |
+| POST | `/convites/consultar` | `espacoController.consultar` |
+| POST | `/convites/aceitar` | `espacoController.aceitar` |
+| DELETE | `/convites/:id` | `espacoController.cancelar` |
+
+O token vai no **corpo**, nunca na URL: caminho e query acabam em log de servidor.
+
 ### `pluggyRoutes.js` e `contaRoutes.js`
-Protegidas por `authMiddleware`. Prefixos `/api/pluggy` e `/api/contas`.
+Protegidas por `authMiddleware` e `resolverEspaco`. Prefixos `/api/pluggy` e `/api/contas`.
 
 | Método | Caminho | Controller |
 |--------|---------|-----------|
 | GET | `/pluggy/status` | `pluggyController.status` |
 | POST | `/pluggy/conexoes/:id/sincronizar` | `pluggyController.sincronizar` |
-| GET | `/contas` | `contaController.listar` |
+| GET | `/pluggy/credenciais` | `credencialPluggyController.situacao` |
+| PUT | `/pluggy/credenciais` | `credencialPluggyController.cadastrar` |
+| POST | `/pluggy/credenciais/testar` | `credencialPluggyController.testar` |
+| DELETE | `/pluggy/credenciais` | `credencialPluggyController.remover` |
+| GET | `/contas` | `contaController.listar` (aceita `?membro=`) |
+| PATCH | `/contas/:id` | `contaController.marcarConjunta` (`{ conjunta }`, só a dona) |
 
 ### `subscriptionRoutes.js`
-CRUD de assinaturas em `/api/subscriptions`. A rota `/:id/lancar` foi removida (RP-14).
+CRUD de assinaturas em `/api/subscriptions`. A listagem aceita `?membro=`. A rota `/:id/lancar` foi removida (RP-14).
 
 ## Regras
 
 - **Rotas estáticas antes de rotas com parâmetro** — `/meses` e `/total-investido`
   devem vir antes de `/:competencia/...` para não serem capturadas como parâmetro.
 - Qualquer nova rota que acesse dados de uma transação específica deve passar
-  por `verifyTransactionOwnership`.
+  por `verifyTransactionOwnership` (ou `verifyTransactionEdit`, no `PATCH`).
+- Rota que lê dados da casa: `router.use(authMiddleware, resolverEspaco)`, nessa ordem.
 - Não colocar lógica de negócio aqui — apenas mapeamento e middlewares.

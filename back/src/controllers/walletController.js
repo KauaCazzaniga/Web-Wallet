@@ -21,14 +21,15 @@ const {
     resolverEdicaoDeTipo,
     tipoDaDirecao,
 } = require('../utils/lancamentos');
+const { membrosDe } = require('../utils/escopo');
 
 const { VISIVEL, extrairInvestimentoRef, serializarLancamento } = ledger;
 
-/** Extrato do mês na forma que o frontend consome. */
-const montarExtrato = async (usuario_id, competencia) => {
+/** Extrato do mês na forma que o frontend consome. Os limites são sempre os da casa (EC-6). */
+const montarExtrato = async (membros, competencia, filtro) => {
     const [lancamentos, limites] = await Promise.all([
-        ledger.lancamentosDoMes(usuario_id, competencia),
-        ledger.obterLimites(usuario_id, competencia),
+        ledger.lancamentosDoMes(membros, competencia, filtro),
+        ledger.obterLimites(membros, competencia),
     ]);
     return {
         competencia,
@@ -127,8 +128,8 @@ module.exports = {
     async obterDashboard(req, res) {
         try {
             await connectDB();
-            const usuario_id = req.usuarioId;
-            const meses = (await Lancamento.distinct('competencia', { usuario_id, ...VISIVEL })).sort();
+            const filtro = await ledger.filtroDaLeitura(req);
+            const meses = (await Lancamento.distinct('competencia', { ...filtro, ...VISIVEL })).sort();
             if (!meses.length) {
                 return res.status(200).json({
                     competencia: 'Nenhum mes iniciado',
@@ -142,7 +143,7 @@ module.exports = {
             // Parcela pendente cria mês futuro: "atual" é o último até hoje.
             const mesAtual = competenciaDe(new Date());
             const competencia = meses.filter((m) => m <= mesAtual).pop() || meses[0];
-            const extrato = await montarExtrato(usuario_id, competencia);
+            const extrato = await montarExtrato(membrosDe(req), competencia, filtro);
 
             const gastosPorCategoria = {};
             for (const { tipo, categoria, valor } of extrato.transacoes) {
@@ -167,16 +168,16 @@ module.exports = {
         try {
             await connectDB();
             const { competencia } = req.body;
-            const usuario_id = req.usuarioId;
+            const membros = membrosDe(req);
             if (!competenciaEhValida(competencia)) {
                 return res.status(400).json({ erro: 'Competencia invalida.' });
             }
 
-            const extrato = await montarExtrato(usuario_id, competencia);
+            const extrato = await montarExtrato(membros, competencia);
             if (extrato.transacoes.length) {
                 return res.status(400).json({ erro: 'Este mes ja foi iniciado.' });
             }
-            await Orcamento.create({ usuario_id, competencia, limites: limitesParaLista(extrato.limites) });
+            await Orcamento.create({ usuario_id: membros[0], competencia, limites: limitesParaLista(extrato.limites) });
             return res.status(201).json(extrato);
         } catch (error) {
             // Índice único (usuario_id + competencia)
@@ -215,7 +216,7 @@ module.exports = {
 
             return res.status(200).json({
                 mensagem: 'Sucesso!',
-                resumo: await ledger.resumoDoMes(usuario_id, competencia),
+                resumo: await ledger.resumoDoMes(membrosDe(req), competencia),
                 transacao: serializarLancamento(lancamento),
             });
         } catch (error) {
@@ -224,16 +225,17 @@ module.exports = {
         }
     },
 
-    /** PATCH parcial. `req.lancamento` vem de verifyTransactionOwnership. */
+    /** PATCH parcial. `req.lancamento` vem de verifyTransactionEdit, que limita o que a outra pessoa muda. */
     async editarTransacao(req, res) {
         try {
             await connectDB();
-            const usuario_id = req.usuarioId;
             const { lancamento } = req;
             if (!lancamento || lancamento.deletadoEm || lancamento.ausenteDesde) {
                 return res.status(404).json({ erro: 'Transacao nao encontrada.' });
             }
 
+            // O destino vinculado é de quem lançou, que pode não ser quem edita (EC-4).
+            const usuario_id = String(lancamento.usuario_id);
             const { valor, descricao, data_hora } = req.body;
             const dia = data_hora ? diaCivil(data_hora) : null;
             if (data_hora && !dia) return res.status(400).json({ erro: 'Data invalida.' });
@@ -268,7 +270,7 @@ module.exports = {
 
             return res.status(200).json({
                 mensagem: 'Transacao atualizada!',
-                resumo: await ledger.resumoDoMes(usuario_id, lancamento.competencia),
+                resumo: await ledger.resumoDoMes(membrosDe(req), lancamento.competencia),
                 transacao: serializarLancamento(lancamento),
                 ...(lancamento.competencia !== competenciaAnterior ? { competencia: lancamento.competencia } : {}),
             });
@@ -326,7 +328,9 @@ module.exports = {
             if (!competenciaEhValida(competencia)) {
                 return res.status(400).json({ erro: 'Competencia invalida.' });
             }
-            return res.status(200).json(await montarExtrato(req.usuarioId, competencia));
+            return res.status(200).json(
+                await montarExtrato(membrosDe(req), competencia, await ledger.filtroDaLeitura(req)),
+            );
         } catch {
             return res.status(500).json({ erro: 'Erro ao buscar extrato.' });
         }
@@ -340,7 +344,7 @@ module.exports = {
             if (lancamento.deletadoEm) {
                 return res.status(200).json({
                     mensagem: 'Transacao ja removida.',
-                    resumo: await ledger.resumoDoMes(usuario_id, lancamento.competencia),
+                    resumo: await ledger.resumoDoMes(membrosDe(req), lancamento.competencia),
                 });
             }
 
@@ -360,7 +364,7 @@ module.exports = {
 
             return res.status(200).json({
                 mensagem: 'Removido!',
-                resumo: await ledger.resumoDoMes(usuario_id, lancamento.competencia),
+                resumo: await ledger.resumoDoMes(membrosDe(req), lancamento.competencia),
             });
         } catch {
             return res.status(500).json({ erro: 'Erro ao deletar.' });
@@ -409,7 +413,7 @@ module.exports = {
             await connectDB();
             const { ate } = req.query;
             const lancamentos = await Lancamento.find({
-                usuario_id: req.usuarioId,
+                ...(await ledger.filtroDaLeitura(req)),
                 tipo: 'transferencia',
                 categoria: CATEGORIA_INVESTIMENTOS,
                 ...VISIVEL,
@@ -426,7 +430,7 @@ module.exports = {
     async listarMeses(req, res) {
         try {
             await connectDB();
-            const meses = await Lancamento.distinct('competencia', { usuario_id: req.usuarioId, ...VISIVEL });
+            const meses = await Lancamento.distinct('competencia', { ...(await ledger.filtroDaLeitura(req)), ...VISIVEL });
             return res.status(200).json({ meses: meses.sort().reverse() });
         } catch {
             return res.status(500).json({ erro: 'Erro ao listar meses.' });
@@ -438,13 +442,13 @@ module.exports = {
             await connectDB();
             const { competencia } = req.params;
             const { limites } = req.body;
-            const usuario_id = req.usuarioId;
+            const [responsavel] = membrosDe(req); // EC-6: um orçamento por casa
             if (!competenciaEhValida(competencia)) {
                 return res.status(400).json({ erro: 'Competencia invalida.' });
             }
 
             await Orcamento.updateOne(
-                { usuario_id, competencia },
+                { usuario_id: responsavel, competencia },
                 { $set: { limites: limitesParaLista(limites) } },
                 { upsert: true },
             );

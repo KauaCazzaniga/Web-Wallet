@@ -180,3 +180,38 @@ describe('RP-19 — pagamento reembolsado por inteiro', () => {
     expect(tipos([p, v], CONTAS, new Set([p.idExterno]))[1]).toBe('receita');
   });
 });
+
+describe('EC-8 — entre as duas pessoas do espaço', () => {
+  const CASAL = new Map([
+    ['ana', { tipo: 'corrente', conexaoId: 'A', usuario_id: 'ana' }],
+    ['ana2', { tipo: 'corrente', conexaoId: 'A2', usuario_id: 'ana' }],
+    ['bia', { tipo: 'corrente', conexaoId: 'B', usuario_id: 'bia' }],
+    ['cartaoBia', { tipo: 'cartao', conexaoId: 'B', usuario_id: 'bia' }],
+  ]);
+  const M = { contraparteMembro: true };
+
+  it('valor e data iguais entre as duas não bastam', () => {
+    expect(tipos([l('ana', 'saida', 80, 'Pix enviado'), l('bia', 'entrada', 80, 'Pix recebido')], CASAL)).toEqual(['despesa', 'receita']);
+  });
+
+  it('entre contas da mesma pessoa a RP-5 continua valendo', () => {
+    expect(tipos([l('ana', 'saida', 80, 'Pix enviado'), l('ana2', 'entrada', 80, 'Pix recebido')], CASAL)).toEqual(['transferencia', 'transferencia']);
+  });
+
+  it('uma ponta comprovada resolve a outra, se houver uma só candidata', () => {
+    expect(tipos([l('ana', 'saida', 80, 'Pix enviado', M), l('bia', 'entrada', 80, 'Pix recebido')], CASAL)).toEqual(['transferencia', 'transferencia']);
+    expect(tipos([l('ana', 'saida', 80, 'Pix enviado', M), l('bia', 'entrada', 80, 'Pix recebido'), l('bia', 'entrada', 80, 'Pix recebido')], CASAL))
+      .toEqual(['transferencia', 'receita', 'receita']);
+  });
+
+  it('com as duas pontas comprovadas, um terceiro Pix igual continua receita', () => {
+    expect(tipos([l('ana', 'saida', 80, 'Pix', M), l('bia', 'entrada', 80, 'Pix', M), l('bia', 'entrada', 80, 'Pix de cliente')], CASAL))
+      .toEqual(['transferencia', 'transferencia', 'receita']);
+  });
+
+  it('uma paga a fatura da outra: só o débito que se diz fatura casa', () => {
+    const pagamento = () => l('cartaoBia', 'entrada', 900, 'Pagamento recebido');
+    expect(tipos([pagamento(), l('ana', 'saida', 900, 'Pagamento de fatura')], CASAL)).toEqual(['transferencia', 'transferencia']);
+    expect(tipos([pagamento(), l('ana', 'saida', 900, 'Pix enviado')], CASAL)).toEqual(['transferencia', 'despesa']);
+  });
+});

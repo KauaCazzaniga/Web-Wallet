@@ -26,6 +26,7 @@ const Lancamento = require('../models/Lancamento');
 const configInvestimentos = require('../config/investimentos');
 const { montarLancamento, recalcularSaldoDestino, coletarParcelasPorDestino } = require('../services/ledgerService');
 const { competenciaDe } = require('../utils/lancamentos');
+const { filtroDono, donosDaLeitura } = require('../utils/escopo');
 
 // Motor de rendimento (RR-1..RR-8): a segunda fonte derivada da Abordagem A. A transação
 // continua sendo o ledger único; o rendimento é curva, não fluxo de caixa, e por isso
@@ -71,6 +72,7 @@ const serializar = (doc) => {
 
     return {
         id:         obj._id,
+        usuario_id: obj.usuario_id ? String(obj.usuario_id) : null,
         tipo:       obj.tipo,
         nome:       obj.nome,
         taxa:       obj.taxa,
@@ -102,11 +104,11 @@ const serializar = (doc) => {
  * RR-8: qualquer falha aqui é engolida. A listagem responde 200 com os valores
  * persistidos, mesmo velhos. Zerar seria pior que estar velho.
  *
- * @param {string} usuario_id
+ * @param {string|string[]} donos - de quem são os ativos
  * @param {Array} investimentos - documentos Mongoose (mutados e salvos in-place)
  * @returns {Promise<void>}
  */
-const recalcularRendimentos = async (usuario_id, investimentos) => {
+const recalcularRendimentos = async (donos, investimentos) => {
     try {
         const calculaveis = investimentos
             .map((inv) => ({ inv, taxa: interpretarTaxa(inv.taxa, inv.tipo) }))
@@ -126,7 +128,7 @@ const recalcularRendimentos = async (usuario_id, investimentos) => {
 
         if (desatualizados.length === 0) return;
 
-        const parcelasPorDestino = await coletarParcelasPorDestino(usuario_id);
+        const parcelasPorDestino = await coletarParcelasPorDestino(donos);
         const agora = new Date();
 
         for (const { inv, taxa } of desatualizados) {
@@ -170,15 +172,15 @@ module.exports = {
     async listar(req, res) {
         try {
             await connectDB();
-            const usuario_id = req.usuarioId;
+            const donos = donosDaLeitura(req);
 
-            const investimentos = await Investment.find({ usuario_id, ativo: true }).sort({ createdAt: -1 });
+            const investimentos = await Investment.find({ ...filtroDono(donos), ativo: true }).sort({ createdAt: -1 });
 
             // RP-12: congelado, a leitura devolve valor e rendimento como estão gravados.
             // RR-7: descongelado, materializa o rendimento de quem está atrás da curva, porque
             // ele muda com o tempo, não com a mutação.
             if (!configInvestimentos.INVESTIMENTOS_CONGELADOS) {
-                await recalcularRendimentos(usuario_id, investimentos);
+                await recalcularRendimentos(donos, investimentos);
             }
 
             const totalAportado   = investimentos.reduce((s, i) => s + i.valor, 0);

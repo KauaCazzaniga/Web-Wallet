@@ -22,6 +22,7 @@ const {
 const Lancamento = require('../models/Lancamento');
 const { montarLancamento, recalcularSaldoDestino, projetarSaldoDestino } = require('../services/ledgerService');
 const { competenciaDe } = require('../utils/lancamentos');
+const { filtroDono, donosDaLeitura } = require('../utils/escopo');
 
 // ─────────────────────────────────────────────────────────────
 // HELPERS PRIVADOS
@@ -51,6 +52,7 @@ const serializar = (doc) => {
     const pct  = obj.valorMeta > 0 ? (obj.valorAtual / obj.valorMeta) * 100 : 0;
     return {
         id:          obj._id,
+        usuario_id:  obj.usuario_id ? String(obj.usuario_id) : null,
         nome:        obj.nome,
         icone:       obj.icone,
         cor:         obj.cor,
@@ -77,9 +79,8 @@ module.exports = {
     async listar(req, res) {
         try {
             await connectDB();
-            const usuario_id = req.usuarioId;
 
-            const cofrinhos = await Goal.find({ usuario_id, ativo: true }).sort({ createdAt: -1 });
+            const cofrinhos = await Goal.find({ ...filtroDono(donosDaLeitura(req)), ativo: true }).sort({ createdAt: -1 });
 
             const totalAcumulado = cofrinhos.reduce((s, g) => s + g.valorAtual, 0);
             const totalMetas     = cofrinhos.reduce((s, g) => s + g.valorMeta, 0);

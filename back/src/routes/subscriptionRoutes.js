@@ -1,9 +1,10 @@
 const express = require('express');
 const authMiddleware = require('../middlewares/auth');
+const { resolverEspaco } = require('../middlewares/espaco');
 const ctrl = require('../controllers/subscriptionController');
 
 const router = express.Router();
-router.use(authMiddleware);
+router.use(authMiddleware, resolverEspaco);
 
 router.get('/',           ctrl.listar);
 router.post('/',          ctrl.criar);

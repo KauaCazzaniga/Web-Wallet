@@ -403,7 +403,9 @@ describe('GET /contas', () => {
     const corpo = await listar();
     expect(corpo).toMatchObject({ totalDisponivel: 100.3, totalCartoes: 300 });
     expect(corpo.contas).toHaveLength(3);
-    expect(Object.keys(corpo.contas[0]).sort()).toEqual(['_id', 'atualizadaEm', 'banco', 'fatura', 'limite', 'nome', 'numeroFinal', 'saldo', 'tipo']);
+    expect(Object.keys(corpo.contas[0]).sort()).toEqual([
+      '_id', 'atualizadaEm', 'banco', 'conjunta', 'fatura', 'limite', 'nome', 'numeroFinal', 'repetida', 'saldo', 'tipo', 'usuario_id',
+    ]);
   });
 
   it('RP-18: a fatura do cartão não inclui parcelas futuras nem o pagamento da anterior', async () => {
