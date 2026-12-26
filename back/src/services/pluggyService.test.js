@@ -103,3 +103,35 @@ describe('paginação de lançamentos', () => {
     await expect(service.listarTransacoes('acc', '2025-12-26')).rejects.toMatchObject({ status: 502 });
   });
 });
+
+describe('EC-7 — uma chave temporária por credencial', () => {
+  const ANA = { clientId: 'ana', clientSecret: 's-ana' };
+  const BIA = { clientId: 'bia', clientSecret: 's-bia' };
+  let usos;
+  beforeEach(() => {
+    usos = [];
+    service._deps.axios = { request: vi.fn(async (config) => {
+      if (config.url.endsWith('/auth')) {
+        // Bia autentica mais devagar: as duas autenticações ficam em andamento juntas.
+        await new Promise((ok) => { setTimeout(ok, config.data.clientId === 'bia' ? 15 : 5); });
+        return { data: { apiKey: `chave:${config.data.clientId}:${config.data.clientSecret}` } };
+      }
+      usos.push([config.url.split('/').pop(), config.headers['X-API-KEY']]);
+      return { data: { id: 'i' } };
+    }) };
+  });
+
+  it('chamadas simultâneas e alternadas usam sempre a chave da própria credencial', async () => {
+    const [ana, bia] = [service.criarCliente(ANA), service.criarCliente(BIA)];
+    await Promise.all([ana.obterItem('ana'), bia.obterItem('bia'), service.obterItem('id'), ana.obterItem('ana'), bia.obterItem('bia')]);
+    for (let i = 0; i < 3; i += 1) { await ana.obterItem('ana'); await bia.obterItem('bia'); await service.obterItem('id'); }
+    expect(usos).toHaveLength(14);
+    for (const [dono, chave] of usos) expect(chave.split(':')[1]).toBe(dono);
+  });
+
+  it('credencial trocada não herda a chave da anterior', async () => {
+    await service.criarCliente(BIA).obterItem('bia');
+    await service.criarCliente({ ...BIA, clientSecret: 's-novo' }).obterItem('bia');
+    expect(usos.at(-1)[1]).toBe('chave:bia:s-novo');
+  });
+});

@@ -32,13 +32,10 @@ class ErroPluggy extends Error {
     }
 }
 
-let chaveEmCache = null;
-const limparChave = () => { chaveEmCache = null; };
-
 const traduzirErro = (erro) => {
     if (erro instanceof ErroPluggy) return erro;
     const status = erro?.response?.status ?? null;
-    if (status === 401 || status === 403) return new ErroPluggy('A Pluggy recusou as credenciais do servidor.', status);
+    if (status === 401 || status === 403) return new ErroPluggy('A Pluggy recusou as credenciais de acesso.', status);
     if (status === 404) return new ErroPluggy('A Pluggy não encontrou esta conexão. Refaça a conexão do banco.', status);
     if (status === 429) return new ErroPluggy('A Pluggy limitou as consultas. Tente de novo em um minuto.', status);
     return new ErroPluggy('A Pluggy não respondeu como esperado. Tente de novo em instantes.', status);
@@ -54,36 +51,10 @@ const requisitar = async (config) => {
     }
 };
 
-const obterChave = async () => {
-    if (chaveEmCache && chaveEmCache.expiraEm > _deps.agora()) return chaveEmCache.valor;
-    const { clientId, clientSecret } = obterConfig();
-    const data = await requisitar({ method: 'POST', url: `${BASE_URL}/auth`, data: { clientId, clientSecret } });
-    if (!data?.apiKey) throw new ErroPluggy('A Pluggy não devolveu uma chave de acesso.');
-    chaveEmCache = { valor: data.apiKey, expiraEm: _deps.agora() + VALIDADE_CHAVE_MS };
-    return chaveEmCache.valor;
-};
-
-/** Chamada autenticada. Chave recusada é renovada uma única vez. */
-const chamar = async (config) => {
-    const enviar = async () => requisitar({ ...config, headers: { 'X-API-KEY': await obterChave() } });
-    try {
-        return await enviar();
-    } catch (erro) {
-        if (erro.statusOrigem !== 401 && erro.statusOrigem !== 403) throw erro;
-        limparChave();
-        return enviar();
-    }
-};
-
 const listaDe = (data) => {
     if (!Array.isArray(data?.results)) throw new ErroPluggy('A Pluggy devolveu uma resposta em formato inesperado.');
     return data.results;
 };
-
-const obterItem = (itemId) => chamar({ method: 'GET', url: `${BASE_URL}/items/${encodeURIComponent(itemId)}` });
-
-const listarContas = async (itemId) =>
-    listaDe(await chamar({ method: 'GET', url: `${BASE_URL}/accounts?${new URLSearchParams({ itemId })}` }));
 
 /**
  * Resolve o `next` da paginação. Vem como query relativa ("?accountId=...&after=..."), mas uma
@@ -105,39 +76,77 @@ const resolverProxima = (next) => {
 };
 
 /**
- * Todos os lançamentos de uma conta desde `desde`. Ou devolve tudo, ou lança: leitura pela
- * metade não pode ser confundida com completa (RP-8).
- * @param {string} accountId
- * @param {string} desde "YYYY-MM-DD"
- * @returns {Promise<Array<object>>}
+ * Cliente para uma credencial. A chave temporária fica presa ao cliente, e não ao módulo: a de uma
+ * pessoa nunca pode servir uma chamada da outra (EC-7).
+ * @param {() => { clientId: string, clientSecret: string }} obterCredencial
  */
-const listarTransacoes = async (accountId, desde) => {
-    const transacoes = [];
-    const visitadas = new Set();
-    let url = `${BASE_URL}${CAMINHO_TRANSACOES}?${new URLSearchParams({ accountId, dateFrom: desde })}`;
+const montarCliente = (obterCredencial) => {
+    let chaveEmCache = null;
+    const limparChave = () => { chaveEmCache = null; };
 
-    while (url) {
-        if (visitadas.has(url) || visitadas.size >= MAX_PAGINAS) {
-            throw new ErroPluggy('A paginação da Pluggy não terminou.');
+    const obterChave = async () => {
+        if (chaveEmCache && chaveEmCache.expiraEm > _deps.agora()) return chaveEmCache.valor;
+        const { clientId, clientSecret } = obterCredencial();
+        const data = await requisitar({ method: 'POST', url: `${BASE_URL}/auth`, data: { clientId, clientSecret } });
+        if (!data?.apiKey) throw new ErroPluggy('A Pluggy não devolveu uma chave de acesso.');
+        chaveEmCache = { valor: data.apiKey, expiraEm: _deps.agora() + VALIDADE_CHAVE_MS };
+        return chaveEmCache.valor;
+    };
+
+    /** Chamada autenticada. Chave recusada é renovada uma única vez. */
+    const chamar = async (config) => {
+        const enviar = async () => requisitar({ ...config, headers: { 'X-API-KEY': await obterChave() } });
+        try {
+            return await enviar();
+        } catch (erro) {
+            if (erro.statusOrigem !== 401 && erro.statusOrigem !== 403) throw erro;
+            limparChave();
+            return enviar();
         }
-        visitadas.add(url);
-        const data = await chamar({ method: 'GET', url });
-        for (const transacao of listaDe(data)) transacoes.push(transacao);
-        url = data.next ? resolverProxima(data.next) : null;
-    }
-    return transacoes;
+    };
+
+    const obterItem = (itemId) => chamar({ method: 'GET', url: `${BASE_URL}/items/${encodeURIComponent(itemId)}` });
+
+    const listarContas = async (itemId) =>
+        listaDe(await chamar({ method: 'GET', url: `${BASE_URL}/accounts?${new URLSearchParams({ itemId })}` }));
+
+    /**
+     * Todos os lançamentos de uma conta desde `desde`. Ou devolve tudo, ou lança: leitura pela
+     * metade não pode ser confundida com completa (RP-8).
+     * @param {string} accountId
+     * @param {string} desde "YYYY-MM-DD"
+     * @returns {Promise<Array<object>>}
+     */
+    const listarTransacoes = async (accountId, desde) => {
+        const transacoes = [];
+        const visitadas = new Set();
+        let url = `${BASE_URL}${CAMINHO_TRANSACOES}?${new URLSearchParams({ accountId, dateFrom: desde })}`;
+
+        while (url) {
+            if (visitadas.has(url) || visitadas.size >= MAX_PAGINAS) {
+                throw new ErroPluggy('A paginação da Pluggy não terminou.');
+            }
+            visitadas.add(url);
+            const data = await chamar({ method: 'GET', url });
+            for (const transacao of listaDe(data)) transacoes.push(transacao);
+            url = data.next ? resolverProxima(data.next) : null;
+        }
+        return transacoes;
+    };
+
+    /** Pede nova coleta no banco, com as credenciais já guardadas na Pluggy. */
+    const solicitarColeta = (itemId) =>
+        chamar({ method: 'PATCH', url: `${BASE_URL}/items/${encodeURIComponent(itemId)}`, data: {} });
+
+    return { limparChave, obterItem, listarContas, listarTransacoes, solicitarColeta };
 };
 
-/** Pede nova coleta no banco, com as credenciais já guardadas na Pluggy. */
-const solicitarColeta = (itemId) =>
-    chamar({ method: 'PATCH', url: `${BASE_URL}/items/${encodeURIComponent(itemId)}`, data: {} });
+const criarCliente = ({ clientId, clientSecret }) => montarCliente(() => ({ clientId, clientSecret }));
 
 module.exports = {
     _deps,
     ErroPluggy,
-    limparChave,
-    obterItem,
-    listarContas,
-    listarTransacoes,
-    solicitarColeta,
+    criarCliente,
+    /** Cliente da credencial do ambiente. */
+    ...montarCliente(obterConfig),
 };
