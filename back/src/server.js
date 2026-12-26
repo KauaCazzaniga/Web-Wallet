@@ -6,6 +6,11 @@ const logger = require('./config/logger');
 
 const app = express();
 
+// Na Vercel, só o último IP de X-Forwarded-For é confiável: quem o escreve é a borda dela. Sem isto
+// todos os visitantes caem no mesmo balde dos limites por IP. Fora de lá não confia em nada, senão
+// qualquer um forjaria o cabeçalho para fugir do limite.
+if (process.env.VERCEL) app.set('trust proxy', 1);
+
 // --- 2. MIDDLEWARES GLOBAIS ---
 app.use(helmet({
     crossOriginResourcePolicy: { policy: 'same-site' },

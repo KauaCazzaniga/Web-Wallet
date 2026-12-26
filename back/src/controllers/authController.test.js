@@ -20,6 +20,8 @@ global.mongoose.conn = global.mongoose.conn || {};
 beforeAll(() => {
   vi.spyOn(User, 'findOne');
   vi.spyOn(User, 'create');
+  // Reenvio e contagem de tentativas são operações atômicas; os tetos estão em authController.limites.test.js.
+  vi.spyOn(User, 'findOneAndUpdate').mockResolvedValue({});
   vi.spyOn(emailService, 'sendPasswordResetEmail').mockResolvedValue(undefined);
   vi.spyOn(emailService, 'sendVerificationEmail').mockResolvedValue(undefined);
 });
@@ -224,17 +226,14 @@ describe('register', () => {
   });
 
   it('conta existente não verificada → reenvia código e responde needsVerification', async () => {
-    const saveMock = vi.fn().mockResolvedValue(true);
-    const existente = { email: 'pendente@test.com', name: 'Pendente', emailVerified: false, save: saveMock };
+    const existente = { email: 'pendente@test.com', name: 'Pendente', emailVerified: false };
     User.findOne.mockResolvedValue(existente);
     const res = mockRes();
 
     await register(mockReq({ name: 'Pendente', email: 'pendente@test.com', password: 'segredo123' }), res);
 
     expect(User.create).not.toHaveBeenCalled();
-    expect(existente.emailVerificationToken).toMatch(/^[a-f0-9]{64}$/);
-    expect(existente.emailVerificationAttempts).toBe(0);
-    expect(saveMock).toHaveBeenCalled();
+    expect(User.findOneAndUpdate.mock.calls[0][1].$set.emailVerificationToken).toMatch(/^[a-f0-9]{64}$/);
     expect(emailService.sendVerificationEmail).toHaveBeenCalledWith(
       expect.objectContaining({ to: 'pendente@test.com', code: expect.stringMatching(/^\d{6}$/) })
     );
@@ -283,7 +282,8 @@ describe('verifyEmail', () => {
     await verifyEmail(mockReq({ email: 'user@test.com', code: '000000' }), res);
 
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(fakeUser.emailVerificationAttempts).toBe(1);
+    expect(User.findOneAndUpdate.mock.calls[0][1]).toEqual({ $inc: { emailVerificationAttempts: 1 } });
+    expect(fakeUser.emailVerified).toBe(false);
   });
 
   it('retorna 429 quando excede o limite de tentativas', async () => {
@@ -295,6 +295,7 @@ describe('verifyEmail', () => {
       save: vi.fn().mockResolvedValue(true),
     };
     User.findOne.mockReturnValue({ select: vi.fn().mockResolvedValue(fakeUser) });
+    User.findOneAndUpdate.mockResolvedValueOnce(null); // o filtro com o limite não acha a conta
     const res = mockRes();
 
     await verifyEmail(mockReq({ email: 'user@test.com', code: '123456' }), res);
@@ -352,16 +353,13 @@ describe('resendVerification', () => {
   });
 
   it('gera novo código e reenvia quando a conta existe e não está verificada', async () => {
-    const saveMock = vi.fn().mockResolvedValue(true);
-    const fakeUser = { email: 'user@test.com', name: 'Usuário', emailVerified: false, save: saveMock };
+    const fakeUser = { email: 'user@test.com', name: 'Usuário', emailVerified: false };
     User.findOne.mockResolvedValue(fakeUser);
     const res = mockRes();
 
     await resendVerification(mockReq({ email: 'user@test.com' }), res);
 
-    expect(fakeUser.emailVerificationToken).toMatch(/^[a-f0-9]{64}$/);
-    expect(fakeUser.emailVerificationAttempts).toBe(0);
-    expect(saveMock).toHaveBeenCalled();
+    expect(User.findOneAndUpdate.mock.calls[0][1].$set.emailVerificationToken).toMatch(/^[a-f0-9]{64}$/);
     expect(emailService.sendVerificationEmail).toHaveBeenCalledWith(
       expect.objectContaining({ to: 'user@test.com', code: expect.stringMatching(/^\d{6}$/) })
     );
