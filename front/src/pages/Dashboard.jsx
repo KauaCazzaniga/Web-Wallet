@@ -16,11 +16,9 @@ import {
 } from "lucide-react";
 import { GASTOS_FIXOS, GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
 import { CATEGORIAS_IMPORTACAO, gerarChaveTransacao, prepararTransacoesImportadas } from '../utils/categorizador';
-import { extractTextFromPdf } from '../utils/pdfExtractor';
 import { somarAportes } from '../utils/aportes';
 import { calcularTotais, ehTransferencia } from '../utils/movimentos';
 import { dataCivil } from '../utils/transaction';
-import { parseBankStatement } from '../utils/geminiParser';
 import { mensagemErroImportacao } from '../utils/erroImportacao';
 
 // sub-componentes do Dashboard
@@ -756,6 +754,13 @@ function DashboardContent() {
   const handleImportFile = async (file) => {
     setImportingExtract(true);
     try {
+      // O leitor de PDF é pesado: só é baixado aqui, quando alguém importa um extrato.
+      const [{ extractTextFromPdf }, { parseBankStatement }] = await Promise.all([
+        import('../utils/pdfExtractor'),
+        import('../utils/geminiParser'),
+      ]).catch(() => {
+        throw new Error('Não foi possível abrir o leitor de PDF. Recarregue a página e tente de novo.');
+      });
       const textoExtraido = await extractTextFromPdf(file);
       const parsed = await parseBankStatement(textoExtraido);
       const transacoesPreparadas = prepararTransacoesImportadas(parsed.transacoes);

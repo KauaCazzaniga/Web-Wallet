@@ -73,6 +73,7 @@ Web-Wallet/
 │   ├── contexts/                # AuthContext, ThemeContext
 │   ├── hooks/                   # useTransactions (cache), useToast, useCountUp, useScrollReveal
 │   ├── motion/                  # movement foundation: tokens.js, Reveal.jsx, useReducedMotion.js
+│   ├── pwa/                     # regrasDeCache.js (o que o service worker guarda), limparCaches.js
 │   ├── constants/               # gastosFixos.js, assinaturas.js (single source — do not hardcode)
 │   ├── utils/                   # validators/parsers/calc — pure functions, prime test targets
 │   └── services/                # api.js (axios + JWT interceptor), investments, subscriptions
@@ -173,6 +174,15 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   tempo**. A guarda de frescor faz disso 1× por dia por ativo, e a varredura de carteiras só
   acontece se algum ativo estiver desatualizado — uma vez para todos os destinos
   (`coletarParcelasPorDestino`), não uma por ativo. Ver `controllers/CLAUDE.md`.
+- **Cada página é baixada ao entrar na rota** (`lazy(carregarPagina(...))` em `App.jsx`, um `Suspense`
+  com `key` por rota). Página nova segue o mesmo padrão: `import` estático de página põe o código dela
+  no Login. Se o pedaço sumiu por causa de uma publicação nova, `utils/carregarPagina` atualiza o service
+  worker e recarrega **uma vez**. Leitor e parser de PDF entram por `import()` em `handleImportFile`.
+- **Pacotes do build** (`codeSplitting` em `vite.config.js`): `vendor-react` precisa da maior
+  `priority`, senão React cai no pacote dos gráficos e toda rota passa a baixá-lo.
+- **O service worker nunca guarda resposta de `/api/`** (`pwa/regrasDeCache.js`): o cache é por URL e
+  ignora o token, então mostraria dados de um usuário para outro. `limparCachesDeDados()` roda ao abrir o
+  app e no logout. PDF e gráficos ficam fora da instalação do PWA.
 - **Frontend cache** (`useTransactions`): in-memory `Map` (useRef, 5-min TTL) keyed by competence.
   **Every mutation must call `cacheRef.current.clear()`** (exported as `clearCache()`) — not
   `delete(mes)`, because editing the date moves the transaction to another month and a bank sync writes to several months. After a mutation:
@@ -344,8 +354,9 @@ convenção de 252 quebrar, ele acusa) e o que trava a **base do IR ser o pós-I
 - [ ] IGP-M (série 189 do SGS) — hoje cai em manual.
 - [ ] IPCA com pro-rata intramês, se a divergência do mês corrente incomodar.
 - [ ] Financial health score (planned).
-- [ ] **AIAdvisor: conversation history** — each API call must include prior messages in
-      `contents[]` to keep context between turns (see `AIAdvisor.jsx`).
+- [ ] `GET /wallet/total-investido` ficou sem consumidor no frontend: remover a rota e o método.
+- [ ] `front/vercel.json` devolve `index.html` com status 200 e cache de 1 ano para arquivo inexistente
+      em `/assets/`: excluir `/assets/` do rewrite.
 - [ ] **Migrar o Dashboard para `motion/Reveal`** e aposentar `hooks/useScrollReveal` — hoje
       convivem dois mecanismos de reveal (dívida assumida no redesenho de 2026-08-17).
 - [ ] Extrair o shell de navegação duplicado entre as quatro páginas.

@@ -39,16 +39,18 @@ export default defineConfig({
     },
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: (id) => {
-          if (id.includes('pdfjs-dist'))                                         return 'vendor-pdf';
-          if (id.includes('recharts'))                                           return 'vendor-charts';
-          // `node_modules/motion` e não `motion`: a fundação de movimento do projeto
-          // mora em `src/motion/` e cairia neste chunk por engano.
-          if (id.includes('node_modules/motion'))                                return 'vendor-motion';
-          if (id.includes('styled-components') || id.includes('lucide-react'))   return 'vendor-ui';
-          if (id.includes('react-router-dom') || id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+        // Cada grupo leva junto as dependências do que casou. React vem primeiro (maior
+        // `priority`): senão ele cai no pacote dos gráficos e toda rota, até o Login, o baixa.
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react',  priority: 5, test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/ },
+            { name: 'vendor-ui',     priority: 4, test: /node_modules[\\/](styled-components|lucide-react)[\\/]/ },
+            { name: 'vendor-motion', priority: 3, test: /node_modules[\\/](motion|framer-motion)[\\/]/ },
+            { name: 'vendor-charts', priority: 2, test: /node_modules[\\/]recharts[\\/]/ },
+            { name: 'vendor-pdf',    priority: 1, test: /node_modules[\\/]pdfjs-dist[\\/]/ },
+          ],
         },
       },
     },
