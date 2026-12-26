@@ -99,7 +99,7 @@ juntar com espaço fixo quebrava `01/09` em `01 / 09` e `19,96-` em `19 , 96 -`,
 A regra: insere espaço só quando `item.x − fimDoAnterior > tamanhoFonte × 0.1`
 (`SPACE_GAP_RATIO`). Dentro de uma palavra/número o gap é ~0; entre palavras é ≥ ~0.2em.
 Vale para PDFs de fragmento-por-palavra também (colunas distantes → um espaço só).
-Suíte em `pdfExtractor.test.js`.
+Suíte em `pdfExtractor.test.js`. `isEvalSupported: false` é obrigatório nesta versão do leitor (CVE-2024-4367); travado em `pdfExtractor.seguranca.test.js`.
 
 ### `erroImportacao.js`
 

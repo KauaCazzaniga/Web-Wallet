@@ -107,7 +107,8 @@ const extrairPaginas = async (pdf) => {
 export const extractTextFromPdf = async (file) => {
   try {
     const data = await file.arrayBuffer();
-    const loadingTask = pdfjsLib.getDocument({ data });
+    // Esta versão do leitor pode executar código embutido em um PDF malicioso (CVE-2024-4367).
+    const loadingTask = pdfjsLib.getDocument({ data, isEvalSupported: false });
     const pdf = await loadingTask.promise;
     const paginas = await extrairPaginas(pdf);
 
