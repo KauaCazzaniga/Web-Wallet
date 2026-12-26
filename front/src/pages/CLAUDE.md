@@ -15,7 +15,6 @@ Página principal. Estado local relevante:
 | `resumoMes` | Resumo do backend; a tela usa os totais de `calcularTotais` |
 | `mesesDisponiveis` | Array "YYYY-MM" com dados no backend |
 | `paginaAtual` | Página da tabela de transações (15 por página) |
-| `totalInvestido` | Patrimônio acumulado até `mesSelecionado` (fetch backend) |
 
 Dados derivados via `useMemo`: `transacoesMes`, `transacoesPaginadas`,
 `kpiReceitas`, `kpiDespesas`, `kpiResultado`, `gastosAtuais`, `limites`,
@@ -39,7 +38,8 @@ duplicação). Editar para ou de `Investimentos` também chama `refetchPatrimoni
 Fluxo de fetch:
 1. `fetchMesesDisponiveis` — GET /wallet/meses
 2. `fetchMesSelecionado` — GET /wallet/extrato/:competencia
-3. `totalInvestido` — GET /wallet/total-investido?ate=:competencia
+
+`visibilitychange` só busca com `visibilityState === 'visible'`: o evento também dispara ao sair.
 
 Mês histórico = `mesSelecionado !== competenciaHoje()` → botões de ação
 desabilitados (sem add, sem import, sem aporte).
@@ -52,7 +52,7 @@ anexa `investimentoRef`/`novoDestino` ao payload. Estados: `txDestino`, `investD
 `Investimentos` selecionada estiver sem destino. Após a mutação, mantém o contrato de cache
 (`clearCache()` + `fetchMesSelecionado({ silent:true, skipCache:true })`).
 
-`sugestaoMensal` é carregado via `obterConfigInvestimento()` no mount + `visibilitychange`. O
+`sugestaoMensal` é carregado via `obterConfigInvestimento()` no mount e ao voltar para a aba. O
 `MetaInvestimentoCard` é exibido junto dos `GoalCards`, alimentado por `aporteMesSelecionado` e
 `sugestaoMensal`; o CTA navega para `/investimentos`.
 
@@ -62,7 +62,7 @@ aba Investimentos, para as duas telas não mostrarem "Aporte do Mês" diferente.
 
 **Total de patrimônio:** `portfolioTotal` (exibido no `InvestmentPanel`) é a soma dos ativos com
 rendimento; o saldo deles é recalculado pelo backend a partir do ledger
-(`recalcularSaldoDestino`). É buscado por `refetchPatrimonio()` (`listarInvestimentos`) no mount + `visibilitychange` **e** após cada aporte
+(`recalcularSaldoDestino`). É buscado por `refetchPatrimonio()` (`listarInvestimentos`) no mount, ao voltar para a aba **e** após cada aporte
 feito no Dashboard — `handleSaveTransaction` (categoria `Investimentos`), `handleSaveInvestment` e
 `handleConfirmImport` (quando há linha `Investimentos`). Sem esse re-fetch o painel mostra o saldo
 do destino desatualizado até a próxima troca de aba.

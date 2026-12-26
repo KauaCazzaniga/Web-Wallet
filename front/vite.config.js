@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'path'
 import { VitePWA } from 'vite-plugin-pwa'
+import { FORA_DA_INSTALACAO, REGRAS_DE_CACHE } from './src/pwa/regrasDeCache.js'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -11,42 +12,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       workbox: {
-        // Assets estáticos: cache-first, 1 ano
+        // Arquivos do app: cache-first
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        runtimeCaching: [
-          {
-            // API de autenticação: nunca cacheia
-            urlPattern: /\/api\/auth\//,
-            handler: 'NetworkOnly',
-          },
-          {
-            // Dados financeiros: network-first, fallback cache 5 min
-            urlPattern: /\/api\/wallet\//,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-wallet',
-              networkTimeoutSeconds: 8,
-              expiration: {
-                maxEntries: 60,
-                maxAgeSeconds: 60 * 5, // 5 minutos
-              },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
-            // CDN do pdf.js worker
-            urlPattern: /cdnjs\.cloudflare\.com/,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'pdfjs-cdn',
-              expiration: {
-                maxEntries: 5,
-                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 dias
-              },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-        ],
+        globIgnores: FORA_DA_INSTALACAO,
+        runtimeCaching: REGRAS_DE_CACHE,
         // Não cacheia o sw e o manifest
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/],
@@ -70,16 +39,18 @@ export default defineConfig({
     },
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: (id) => {
-          if (id.includes('pdfjs-dist'))                                         return 'vendor-pdf';
-          if (id.includes('recharts'))                                           return 'vendor-charts';
-          // `node_modules/motion` e não `motion`: a fundação de movimento do projeto
-          // mora em `src/motion/` e cairia neste chunk por engano.
-          if (id.includes('node_modules/motion'))                                return 'vendor-motion';
-          if (id.includes('styled-components') || id.includes('lucide-react'))   return 'vendor-ui';
-          if (id.includes('react-router-dom') || id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+        // Cada grupo leva junto as dependências do que casou. React vem primeiro (maior
+        // `priority`): senão ele cai no pacote dos gráficos e toda rota, até o Login, o baixa.
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react',  priority: 5, test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/ },
+            { name: 'vendor-ui',     priority: 4, test: /node_modules[\\/](styled-components|lucide-react)[\\/]/ },
+            { name: 'vendor-motion', priority: 3, test: /node_modules[\\/](motion|framer-motion)[\\/]/ },
+            { name: 'vendor-charts', priority: 2, test: /node_modules[\\/]recharts[\\/]/ },
+            { name: 'vendor-pdf',    priority: 1, test: /node_modules[\\/]pdfjs-dist[\\/]/ },
+          ],
         },
       },
     },

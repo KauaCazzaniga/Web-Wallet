@@ -8,6 +8,9 @@ Responsabilidade: componentes React reutilizáveis fora do escopo de uma única 
 Guarda de rota — lê `authenticated` do `AuthContext`. Se falso, redireciona para
 `/login` com `<Navigate replace>`. Envolve todas as rotas privadas em `App.jsx`.
 
+### `CarregandoPagina.jsx`
+Espera enquanto o código de uma rota é baixado (`role="status"`). Só aparece depois de 250 ms.
+
 ### `ImportButton.jsx`
 Botão que abre o file picker nativo (`<input type="file" accept=".pdf">`).
 Ao selecionar um PDF chama `extractTextFromPdf` e passa o texto para o pai via
@@ -47,10 +50,6 @@ isso a tabela era cortada, porque `TableScroll` esconde o excedente.
 ### `SubscriptionPanel.jsx` / `SubscriptionCard.jsx`
 Assinatura é só acompanhamento: **não existe mais "lançar"** (RP-14), a cobrança vem do
 extrato. `next_charge_date` é exibida por `dataCivil`, para não recuar um dia no fuso do Brasil.
-
-### `AIAdvisor.jsx`
-O contexto enviado traz receitas, despesas e resultado do mês, sem saldo herdado, e o prompt
-explica que transferência não é gasto.
 
 ### `dashboard/MetaInvestimentoCard.jsx`
 Indicador da meta de investimento mensal. Props `{ aportadoNoMes, sugestaoMensal, onConfigurarRenda }`.
@@ -95,7 +94,7 @@ não é categoria orçável. Uma meta de Investimentos salva antes dessa regra �
 `handleSaveAllGoals` reconstrói `metas` a partir dos drafts).
 
 O overlay é renderizado via `createPortal` em `z-index: 600` (mesma camada de
-`ImportModal`/`AIAdvisor`). **Obrigatório**: o gatilho fica dentro de `GoalCards`, cujos
+`ImportModal`). **Obrigatório**: o gatilho fica dentro de `GoalCards`, cujos
 ancestrais (panels do Dashboard) usam `transform` (scroll-reveal e hover) — isso cria
 stacking context e faz `position: fixed` se ancorar ao ancestral, prendendo o modal dentro
 da coluna e neutralizando qualquer `z-index`. O portal tira o modal dessa subárvore.

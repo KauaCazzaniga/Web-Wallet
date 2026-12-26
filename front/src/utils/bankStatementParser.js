@@ -230,9 +230,6 @@ Saidas esperadas:
 EXTRATO:
 """${texto}"""`;
 
-const criarEndpointGemini = (model) =>
-  `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-
 const esperar = (ms) =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -242,13 +239,6 @@ const criarErroHttp = (status, mensagem, provider) => {
   const erro = new Error(mensagem);
   erro.status = status;
   erro.provider = provider;
-  return erro;
-};
-
-const criarErroConfiguracao = (provider) => {
-  const erro = new Error(`Configure ${provider.envKey} para usar ${provider.nome} na importacao de extratos.`);
-  erro.code = 'MISSING_API_KEY';
-  erro.provider = provider.id;
   return erro;
 };
 
@@ -895,7 +885,7 @@ const chamarProvider = async (providerId, texto) => {
   });
 };
 
-const parsearEmLotes = async (provider, linhas, apiKey) => {
+const parsearEmLotes = async (provider, linhas) => {
   const lotes = [];
   for (let index = 0; index < linhas.length; index += AI_CHUNK_SIZE) {
     lotes.push(linhas.slice(index, index + AI_CHUNK_SIZE).join('\n'));

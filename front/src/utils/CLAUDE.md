@@ -28,6 +28,11 @@ fixo), `aplicarTipo`/`aplicarCategoria` (tipo e categoria se acompanham, RP-10) 
 `rotuloConta` ("Nome ••1234"), `separarContas`, `formatarMomento` e `resumirSincronizacao`
 (mensagem única para o resultado de várias conexões).
 
+### `carregarPagina.js`
+
+Embrulha o `import()` das rotas. Falhou: atualiza o service worker e recarrega, no máximo uma vez por
+minuto; sem internet ou na segunda falha, lança o erro para o `ErrorBoundary`.
+
 ### `transaction.js`
 
 `normalizeTransaction` e `dataCivil`. **Data sem hora vem como meia-noite UTC**: usar

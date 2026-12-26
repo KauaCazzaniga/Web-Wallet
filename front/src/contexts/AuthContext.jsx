@@ -1,5 +1,6 @@
 import React, { createContext, useState, useEffect } from 'react';
 import api from '../services/api';
+import { limparCachesDeDados } from '../pwa/limparCaches';
 
 export const AuthContext = createContext({});
 
@@ -68,6 +69,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem('@WebWallet:user');
         api.defaults.headers.Authorization = null;
         setUser(null);
+        limparCachesDeDados();
     };
 
     // --- 2. DEPOIS O USEEFFECT ---

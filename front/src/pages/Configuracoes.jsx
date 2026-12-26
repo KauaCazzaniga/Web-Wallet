@@ -19,7 +19,6 @@ import { GASTOS_FIXOS } from '../constants/gastosFixos';
 
 // ── Storage keys ──────────────────────────────────────────────────────────────
 const CUSTOM_CATS_KEY  = (uk) => `webwallet_custom_cats:${uk}`;
-const SAVINGS_RATE_KEY = (uk) => `webwallet_taxa_poupanca:${uk}`;
 const HIDDEN_CATS_KEY  = (uk) => `webwallet_hidden_cats:${uk}`;
 const HIDDEN_GF_KEY    = (uk) => `webwallet_hidden_gf:${uk}`;
 
@@ -430,27 +429,6 @@ const GoalAmountInput = styled.input`
   text-align: right; outline: none; transition: border-color 0.15s;
   &:focus { border-color: var(--cfg-primary); }
   @media (max-width: 580px) { grid-column: 1 / -1; width: 100%; }
-`;
-const SavingsCard = styled.div`
-  padding: 1.25rem; border-radius: 0.875rem;
-  background: linear-gradient(135deg, rgba(96,165,250,0.08) 0%, rgba(52,211,153,0.06) 100%);
-  border: 1px solid var(--cfg-primary-soft);
-  display: grid; grid-template-columns: 1fr auto; gap: 1rem; align-items: center;
-  @media (max-width: 580px) { grid-template-columns: 1fr; }
-`;
-const SavingsInfo = styled.div``;
-const SavingsTitle = styled.p`
-  margin: 0 0 0.3rem; font-size: 0.9rem; font-weight: 700; color: var(--cfg-heading);
-  display: flex; align-items: center; gap: 0.5rem;
-`;
-const SavingsDesc = styled.p`margin: 0; font-size: 0.8rem; color: var(--cfg-muted);`;
-const SavingsControl = styled.div`
-  display: flex; align-items: center; gap: 0.75rem; min-width: 220px;
-  @media (max-width: 580px) { min-width: 0; }
-`;
-const SavingsPct = styled.span`
-  font-size: 1.25rem; font-weight: 800; color: var(--cfg-primary);
-  min-width: 3rem; text-align: right;
 `;
 const SaveGoalsBtn = styled(PrimaryBtn)`
   padding: 0.8rem 1.5rem; font-size: 0.9rem; margin-top: 0.5rem;
@@ -876,21 +854,14 @@ function CategoriesSection({ userKey, isDark }) {
 }
 
 // ── SECTION: Metas ────────────────────────────────────────────────────────────
-function GoalsSection({ userKey, isDark }) {
+function GoalsSection({ isDark }) {
   const { metas, gastosFixosMetas, salvarMetas, customCats } = useFinance();
   const [localMetas, setLocalMetas] = useState({});
   const [localGfMetas, setLocalGfMetas] = useState({});
-  const [savingsRate, setSavingsRate] = useState(10);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => { setLocalMetas({ ...metas }); }, [metas]);
   useEffect(() => { setLocalGfMetas({ ...gastosFixosMetas }); }, [gastosFixosMetas]);
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(SAVINGS_RATE_KEY(userKey));
-      if (raw !== null) setSavingsRate(Number(raw));
-    } catch { /* noop */ }
-  }, [userKey]);
 
   const allRegular = [
     ...DEFAULT_CATS,
@@ -908,7 +879,6 @@ function GoalsSection({ userKey, isDark }) {
 
   const handleSave = () => {
     salvarMetas(localMetas, localGfMetas);
-    localStorage.setItem(SAVINGS_RATE_KEY(userKey), String(savingsRate));
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
@@ -917,35 +887,6 @@ function GoalsSection({ userKey, isDark }) {
 
   return (
     <>
-      <Panel>
-        <PanelHeader>
-          <div>
-            <PanelTitle><Target size={18} /> Taxa de poupança</PanelTitle>
-            <PanelDesc>Percentual da renda que você quer guardar todo mês</PanelDesc>
-          </div>
-        </PanelHeader>
-        <PanelBody>
-          <SavingsCard>
-            <SavingsInfo>
-              <SavingsTitle>🐷 Meta de poupança mensal</SavingsTitle>
-              <SavingsDesc>
-                Objetivo: poupar <strong style={{ color: 'var(--cfg-primary)' }}>{savingsRate}%</strong> da receita todo mês.
-                Hoje está fixo em 10% — ajuste conforme sua realidade.
-              </SavingsDesc>
-            </SavingsInfo>
-            <SavingsControl>
-              <RangeInput
-                type="range" min={0} max={100} step={1}
-                value={savingsRate}
-                $pct={savingsRate}
-                onChange={e => setSavingsRate(Number(e.target.value))}
-              />
-              <SavingsPct>{savingsRate}%</SavingsPct>
-            </SavingsControl>
-          </SavingsCard>
-        </PanelBody>
-      </Panel>
-
       <Panel>
         <PanelHeader>
           <div>

@@ -16,11 +16,9 @@ import {
 } from "lucide-react";
 import { GASTOS_FIXOS, GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
 import { CATEGORIAS_IMPORTACAO, gerarChaveTransacao, prepararTransacoesImportadas } from '../utils/categorizador';
-import { extractTextFromPdf } from '../utils/pdfExtractor';
 import { somarAportes } from '../utils/aportes';
 import { calcularTotais, ehTransferencia } from '../utils/movimentos';
 import { dataCivil } from '../utils/transaction';
-import { parseBankStatement } from '../utils/geminiParser';
 import { mensagemErroImportacao } from '../utils/erroImportacao';
 
 // sub-componentes do Dashboard
@@ -28,7 +26,6 @@ import { useScrollReveal } from '../hooks/useScrollReveal';
 import { useCountUp } from '../hooks/useCountUp';
 import { useSincronizacaoBancaria } from '../hooks/useSincronizacaoBancaria';
 import Reveal from '../motion/Reveal';
-import AIAdvisor from '../components/AIAdvisor';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
 import ContasPanel from '../components/dashboard/ContasPanel';
 import EditarTransacaoModal from '../components/dashboard/EditarTransacaoModal';
@@ -455,7 +452,6 @@ function DashboardContent() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [fading, setFading]           = useState(false);
-  const [aiOpen, setAiOpen]           = useState(false);
 
   // Modais
   const [txModal, setTxModal] = useState(false);
@@ -515,8 +511,6 @@ function DashboardContent() {
     return false;
   });
 
-  // Total investido (acumulado até mês selecionado — via wallet transactions)
-  const [totalInvestido, setTotalInvestido] = useState(0);
   // Total do portfólio cadastrado na aba Investimentos (/investments API)
   const [portfolioTotal, setPortfolioTotal] = useState(0);
   // Sugestão mensal de investimento (renda × percentual — config do usuário)
@@ -578,7 +572,6 @@ function DashboardContent() {
 
   // ── Transações — estado, fetch e CRUD ─────────────────────────────────────
   const {
-    transactions,
     transacoesMes,
     initialLoading: loading,
     loadingMes,
@@ -632,16 +625,6 @@ function DashboardContent() {
     setAddMesModal(false);
   };
 
-  // ── Total investido acumulado (wallet transactions) ──────────────────────
-  useEffect(() => {
-    const comp = mesSelecionado || competenciaHoje();
-    api.get(`/wallet/total-investido?ate=${comp}`)
-      .then(res => setTotalInvestido(Number(res.data?.total || 0)))
-      .catch(err => {
-        console.error('[Dashboard] Erro ao buscar total investido:', err?.message);
-      });
-  }, [transactions, mesSelecionado]);
-
   // ── Portfólio (/investments — aba Investimentos) ─────────────────────────
   // O saldo dos ativos é derivado do ledger no backend
   // (recalcularSaldoDestino). Por isso, além de montar/voltar à aba, é preciso
@@ -657,25 +640,26 @@ function DashboardContent() {
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    refetchPatrimonio();
-    document.addEventListener('visibilitychange', refetchPatrimonio);
-    return () => document.removeEventListener('visibilitychange', refetchPatrimonio);
-  }, [refetchPatrimonio]);
-
   // ── Config da meta de investimento mensal (renda × percentual) ────────────
-  // Recarrega ao montar e ao voltar para a aba, pois a renda pode ter sido
-  // configurada na página Investimentos.
-  useEffect(() => {
-    const fetchConfig = () => {
-      obterConfigInvestimento()
-        .then(cfg => setSugestaoMensal(Number(cfg?.sugestaoMensal || 0)))
-        .catch(() => {});
-    };
-    fetchConfig();
-    document.addEventListener('visibilitychange', fetchConfig);
-    return () => document.removeEventListener('visibilitychange', fetchConfig);
+  const refetchSugestao = useCallback(() => {
+    obterConfigInvestimento()
+      .then(cfg => setSugestaoMensal(Number(cfg?.sugestaoMensal || 0)))
+      .catch(() => {});
   }, []);
+
+  // Carrega ao montar e ao voltar para a aba. `visibilitychange` também dispara ao sair dela,
+  // e aí não há ninguém olhando.
+  useEffect(() => {
+    const aoVoltar = () => {
+      if (document.visibilityState !== 'visible') return;
+      refetchPatrimonio();
+      refetchSugestao();
+    };
+    refetchPatrimonio();
+    refetchSugestao();
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => document.removeEventListener('visibilitychange', aoVoltar);
+  }, [refetchPatrimonio, refetchSugestao]);
 
   // ── Migração de importações legadas ──────────────────────────────────────
   const fetchTransactionsByCompetencia = useCallback(async (competencias = []) => {
@@ -756,6 +740,13 @@ function DashboardContent() {
   const handleImportFile = async (file) => {
     setImportingExtract(true);
     try {
+      // O leitor de PDF é pesado: só é baixado aqui, quando alguém importa um extrato.
+      const [{ extractTextFromPdf }, { parseBankStatement }] = await Promise.all([
+        import('../utils/pdfExtractor'),
+        import('../utils/geminiParser'),
+      ]).catch(() => {
+        throw new Error('Não foi possível abrir o leitor de PDF. Recarregue a página e tente de novo.');
+      });
       const textoExtraido = await extractTextFromPdf(file);
       const parsed = await parseBankStatement(textoExtraido);
       const transacoesPreparadas = prepararTransacoesImportadas(parsed.transacoes);
@@ -1240,8 +1231,6 @@ function DashboardContent() {
         </ModalOverlay>
       )}
 
-      {/* Assistente IA — desativado temporariamente */}
-
       {/* Import Modal */}
       <ImportModal
         open={importModal} parsedData={importData} categories={CATEGORIAS_IMPORTACAO}
@@ -1352,7 +1341,6 @@ function DashboardContent() {
             {/* Investimentos */}
             <RevealSection ref={refInv} $visible={visInv} $delay={40}>
               <InvestmentPanel
-                totalInvestido={totalInvestido}
                 portfolioTotal={portfolioTotal}
                 aporteMesSelecionado={aporteMesSelecionado}
                 ehMesAtual={ehMesAtual}

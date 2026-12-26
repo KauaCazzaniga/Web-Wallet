@@ -1,4 +1,4 @@
-import React, { useContext } from 'react';
+import React, { lazy, Suspense, useContext } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import { AuthProvider } from './contexts/AuthContext';
@@ -7,17 +7,25 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { FinanceProvider } from './context/FinanceContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import CarregandoPagina from './components/CarregandoPagina';
+import { carregarPagina } from './utils/carregarPagina';
 
-// DICA: Verifique se os nomes abaixo batem 100% com os nomes dos arquivos na sua pasta 'pages'
-import Index from './pages/Index';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import ForgotPassword from './pages/ForgotPassword';
-import VerifyEmail from './pages/VerifyEmail';
-import Dashboard from './pages/Dashboard'; // Se o arquivo for 'dashboard.jsx', mude para 'dashboard'
-import Relatorios from './pages/Relatorios';
-import Configuracoes from './pages/Configuracoes';
-import Investimentos from './pages/Investimentos';
+// Cada página é um pedaço próprio, baixado ao entrar na rota.
+const Index = lazy(carregarPagina(() => import('./pages/Index')));
+const Login = lazy(carregarPagina(() => import('./pages/Login')));
+const Register = lazy(carregarPagina(() => import('./pages/Register')));
+const ForgotPassword = lazy(carregarPagina(() => import('./pages/ForgotPassword')));
+const VerifyEmail = lazy(carregarPagina(() => import('./pages/VerifyEmail')));
+const Dashboard = lazy(carregarPagina(() => import('./pages/Dashboard')));
+const Relatorios = lazy(carregarPagina(() => import('./pages/Relatorios')));
+const Configuracoes = lazy(carregarPagina(() => import('./pages/Configuracoes')));
+const Investimentos = lazy(carregarPagina(() => import('./pages/Investimentos')));
+
+// Um Suspense por rota, com `key`: o roteador navega em transição e, com um só, a tela antiga
+// ficaria parada, sem nenhum sinal, enquanto a próxima é baixada.
+const tela = (nome, pagina) => (
+    <Suspense key={nome} fallback={<CarregandoPagina />}>{pagina}</Suspense>
+);
 
 function FinanceGate({ children }) {
     const { user } = useContext(AuthContext);
@@ -38,11 +46,11 @@ export default function App() {
                     <FinanceGate>
                         <ErrorBoundary>
                         <Routes>
-                            <Route path="/" element={<Index />} />
-                            <Route path="/login" element={<Login />} />
-                            <Route path="/register" element={<Register />} />
-                            <Route path="/forgot-password" element={<ForgotPassword />} />
-                            <Route path="/verify-email" element={<VerifyEmail />} />
+                            <Route path="/" element={tela('Index', <Index />)} />
+                            <Route path="/login" element={tela('Login', <Login />)} />
+                            <Route path="/register" element={tela('Register', <Register />)} />
+                            <Route path="/forgot-password" element={tela('ForgotPassword', <ForgotPassword />)} />
+                            <Route path="/verify-email" element={tela('VerifyEmail', <VerifyEmail />)} />
                             {/* Rota legada de link por token aposentada — fluxo agora é por código em /forgot-password */}
                             <Route path="/reset-password" element={<Navigate to="/forgot-password" replace />} />
 
@@ -50,7 +58,7 @@ export default function App() {
                                 path="/dashboard"
                                 element={
                                     <ProtectedRoute>
-                                        <Dashboard />
+                                        {tela('Dashboard', <Dashboard />)}
                                     </ProtectedRoute>
                                 }
                             />
@@ -59,7 +67,7 @@ export default function App() {
                                 path="/investimentos"
                                 element={
                                     <ProtectedRoute>
-                                        <Investimentos />
+                                        {tela('Investimentos', <Investimentos />)}
                                     </ProtectedRoute>
                                 }
                             />
@@ -68,7 +76,7 @@ export default function App() {
                                 path="/relatorios"
                                 element={
                                     <ProtectedRoute>
-                                        <Relatorios />
+                                        {tela('Relatorios', <Relatorios />)}
                                     </ProtectedRoute>
                                 }
                             />
@@ -77,7 +85,7 @@ export default function App() {
                                 path="/configuracoes"
                                 element={
                                     <ProtectedRoute>
-                                        <Configuracoes />
+                                        {tela('Configuracoes', <Configuracoes />)}
                                     </ProtectedRoute>
                                 }
                             />

@@ -1,12 +1,14 @@
 // Testa as features adicionadas no polish sprint de 2026-05-12:
-// NAV_ITEMS, activeTab via pathname, AIFloatBtn + AIAdvisor, FadeWrapper, RevealSection
+// NAV_ITEMS, activeTab via pathname, FadeWrapper, RevealSection
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthContext } from '../contexts/AuthContext';
 import { ThemeContext } from '../contexts/ThemeContext';
 import { FinanceContext } from '../context/FinanceContext';
+import api from '../services/api';
+import { listarInvestimentos, obterConfigInvestimento } from '../services/investments';
 import Dashboard from './Dashboard';
 
 // ── Mocks pesados ─────────────────────────────────────────────────────────────
@@ -41,13 +43,6 @@ vi.mock('../components/dashboard/GoalCards',        () => ({ default: () => <div
 vi.mock('../components/dashboard/TransactionList',  () => ({ default: () => <div data-testid="transaction-list" /> }));
 vi.mock('../components/SubscriptionPanel',          () => ({ default: () => <div data-testid="subscription-panel" /> }));
 vi.mock('../components/ImportModal',                () => ({ default: () => null }));
-vi.mock('../components/AIAdvisor', () => ({
-  default: ({ onClose }) => (
-    <div data-testid="ai-advisor">
-      <button onClick={onClose}>Fechar</button>
-    </div>
-  ),
-}));
 
 // Hooks mockados para evitar dependências de browser API
 vi.mock('../hooks/useScrollReveal', () => ({
@@ -154,35 +149,6 @@ describe('Dashboard — NAV_ITEMS e navegação', () => {
   });
 });
 
-// AIAdvisor descontinuado — botão flutuante removido do Dashboard
-describe.skip('Dashboard — AIAdvisor (botão flutuante)', () => {
-  it('renderiza o botão flutuante do assistente com aria-label correto', async () => {
-    renderDashboard();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /abrir assistente ia/i })).toBeInTheDocument();
-    });
-  });
-
-  it('abre o AIAdvisor ao clicar no botão flutuante', async () => {
-    const { user } = renderDashboard();
-    await waitFor(() => screen.getByRole('button', { name: /abrir assistente ia/i }));
-
-    await user.click(screen.getByRole('button', { name: /abrir assistente ia/i }));
-    expect(screen.getByTestId('ai-advisor')).toBeInTheDocument();
-  });
-
-  it('fecha o AIAdvisor ao chamar onClose', async () => {
-    const { user } = renderDashboard();
-    await waitFor(() => screen.getByRole('button', { name: /abrir assistente ia/i }));
-
-    await user.click(screen.getByRole('button', { name: /abrir assistente ia/i }));
-    expect(screen.getByTestId('ai-advisor')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /fechar/i }));
-    expect(screen.queryByTestId('ai-advisor')).not.toBeInTheDocument();
-  });
-});
-
 describe('Dashboard — sub-componentes principais', () => {
   it('renderiza DashboardHeader', async () => {
     renderDashboard();
@@ -252,5 +218,34 @@ describe('Dashboard — roteamento de aporte', () => {
       expect(addTransactionSpy).toHaveBeenCalled();
       expect(listarInvestimentos.mock.calls.length).toBeGreaterThan(chamadasAntes);
     });
+  });
+});
+
+describe('Dashboard — requisições sem necessidade', () => {
+  const mudarVisibilidade = (estado) => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(estado);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('ao sair da aba não busca nada; ao voltar, atualiza patrimônio e meta uma vez', async () => {
+    renderDashboard();
+    await waitFor(() => expect(listarInvestimentos).toHaveBeenCalledTimes(1));
+
+    mudarVisibilidade('hidden');
+    expect(listarInvestimentos).toHaveBeenCalledTimes(1);
+    expect(obterConfigInvestimento).toHaveBeenCalledTimes(1);
+
+    mudarVisibilidade('visible');
+    expect(listarInvestimentos).toHaveBeenCalledTimes(2);
+    expect(obterConfigInvestimento).toHaveBeenCalledTimes(2);
+  });
+
+  it('não pede o total investido acumulado, que nenhuma tela mostra', async () => {
+    renderDashboard();
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    expect(api.get.mock.calls.filter(([url]) => url.includes('total-investido'))).toEqual([]);
   });
 });

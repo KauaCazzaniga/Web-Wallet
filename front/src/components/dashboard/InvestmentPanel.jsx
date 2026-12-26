@@ -63,14 +63,12 @@ const InvestmentAction = styled.button`
 // ── Componente ────────────────────────────────────────────────────────────────
 
 /**
- * @param {number}   totalInvestido        - Aportes acumulados via extrato (wallet transactions)
  * @param {number}   portfolioTotal        - Capital: soma dos ativos da aba Investimentos, com rendimento
  * @param {number}   aporteMesSelecionado  - Soma de aportes somente do mês selecionado
  * @param {boolean}  ehMesAtual            - Se falso, desabilita o botão de registrar
  * @param {Function} onRegisterAporte      - Abre o modal de registro de aporte
  */
 export default function InvestmentPanel({
-  totalInvestido,
   portfolioTotal,
   aporteMesSelecionado,
   ehMesAtual,
