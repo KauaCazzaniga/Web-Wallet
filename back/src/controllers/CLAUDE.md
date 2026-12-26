@@ -46,6 +46,9 @@ de antes; o armazenamento mudou. Spec: `docs/superpowers/specs/2026-12-26-pluggy
 
 - **RP-9** `receitas` e `despesas` ignoram `transferencia`. **Não há saldo encadeado**:
   `saldo_inicial` é sempre 0 e `saldo_atual === resultado`. O resumo é calculado na leitura.
+- **RP-20 Estorno de cartão** é `tipo: 'despesa'` com `direcao: 'entrada'`: abate da categoria e das
+  despesas, nunca é receita. Toda soma de gasto usa `utils/lancamentos.valorComoDespesa` (gêmea de
+  `valorComoDespesa` em `front/src/utils/movimentos.js`), nunca `valor` direto.
 - **Visível** = `{ deletadoEm: null, ausenteDesde: null }` (`ledger.VISIVEL`). Toda consulta que
   alimenta tela ou total usa esse filtro.
 - **RP-7** Em lançamento da Pluggy, cada campo editado recebe a marca `*Editado(a)`, **só se o valor
@@ -82,7 +85,8 @@ lançamento vinculado e recalcula. Saque maior que o saldo → **409** com o má
 - `POST /pluggy/conexoes/:id/sincronizar`: 403, 404, 409 (em andamento) e 502 (Pluggy). **Nunca 401**,
   que derrubaria a sessão no frontend.
 - `GET /contas`: só contas ativas de conexões que ainda estão em `PLUGGY_ITEM_IDS`. Disponível e
-  cartões somados à parte. Serialização por lista branca.
+  cartões somados à parte. Serialização por lista branca. A fatura (RP-18) inclui o que a pessoa excluiu do
+  app: o banco continua cobrando. Só o pendente que sumiu do banco (`ausenteDesde`) fica de fora.
 
 A regra está em `services/sincronizacaoService.js`:
 
@@ -95,7 +99,7 @@ trava (RP-16) → lê item, contas e lançamentos → grava contas → concilia 
 - **RP-7** Cada campo editável é uma operação à parte com a marca **no filtro**: edição feita durante a
   sincronização também vence.
 - **RP-8** Ausência só com `status: UPDATED` sem `PARTIAL_SUCCESS` e com a conta lida até o fim.
-- **Classificação (RP-4 a RP-6 e RP-19)** roda sobre **todos** os lançamentos da Pluggy do usuário, porque o par
+- **Classificação (RP-4 a RP-6, RP-19 e RP-20)** roda sobre **todos** os lançamentos da Pluggy do usuário, porque o par
   pode estar em outra conexão. Usa `bruto` (fatos do banco), nunca os campos editáveis. Na conta,
   descrição que diz fatura e cartão vence a categoria do banco (Mercado Pago manda "Serviços"). Pagamento reembolsado por inteiro
   na mesma conta sai de receitas e despesas (RP-19).

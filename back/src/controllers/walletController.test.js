@@ -83,6 +83,13 @@ describe('extrato do mês', () => {
     });
   });
 
+  it('RP-20: estorno de cartão abate da categoria no resumo e no dashboard', async () => {
+    lanc({ categoria: 'Compras', valor: 100 });
+    lanc({ categoria: 'Compras', valor: 40, direcao: 'entrada', origem: 'pluggy' });
+    expect((await extrato()).resumo).toMatchObject({ total_receitas: 0, total_despesas: 60 });
+    expect((await chamar('obterDashboard'))._body.gastosPorCategoria).toEqual({ Compras: 60 });
+  });
+
   it('cada transação leva os campos do contrato e nenhum dado interno', async () => {
     lanc({ origem: 'pluggy', contaId: OUTRO, idExterno: 'segredo', bruto: { descricao: 'cru' }, situacao: 'pendente', parcela: { numero: 2, total: 3, dataCompra: null } });
     const corpo = await extrato();
@@ -275,6 +282,12 @@ describe('edição', () => {
     expect((await editar(_id, { tipo: 'despesa' }))._body).toMatchObject({
       resumo: { total_despesas: 100 }, transacao: { tipo: 'despesa', categoria: 'Alimentação' },
     });
+  });
+
+  it('RP-20: editar a categoria de um estorno grava e mantém a direção', async () => {
+    const { _id } = lanc({ origem: 'pluggy', direcao: 'entrada' });
+    expect((await editar(_id, { categoria: 'Lazer' }))._status).toBe(200);
+    expect(lancamentos()[0]).toMatchObject({ tipo: 'despesa', direcao: 'entrada', categoria: 'Lazer', tipoEditado: false });
   });
 
   it('data inválida responde 400', async () => {

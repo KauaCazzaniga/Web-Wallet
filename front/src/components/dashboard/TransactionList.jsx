@@ -8,7 +8,7 @@ import { ArrowLeftRight, Trash2, Pencil, Search, X } from 'lucide-react';
 import { Panel, PanelHeader } from './dashboardStyles';
 import { CAT_ICONS, fmt, parseDate, getTransactionRawDate, resolveCatDisplay, ICONE_TRANSFERENCIA, ITEMS_POR_PAGINA } from './dashboardUtils';
 import { GASTOS_FIXOS } from '../../constants/gastosFixos';
-import { CATEGORIA_TRANSFERENCIA, ehReceita, ehTransferencia, rotuloTipo } from '../../utils/movimentos';
+import { CATEGORIA_TRANSFERENCIA, ehEstorno, ehReceita, ehTransferencia, rotuloTipo } from '../../utils/movimentos';
 import { rotuloConta } from '../../utils/contas';
 
 // ── Skeleton ─────────────────────────────────────────────────────────────────
@@ -322,7 +322,8 @@ export default function TransactionList({
             const raw  = getTransactionRawDate(tx);
             const dt   = parseDate(raw);
             const dStr = dt ? dt.toLocaleDateString('pt-BR') : '—';
-            const isIn = ehReceita(tx);
+            const estorno = ehEstorno(tx);
+            const isIn = ehReceita(tx) || estorno;
             const neutra = ehTransferencia(tx);
             const nomeConta = tx.contaId ? nomesDasContas.get(String(tx.contaId)) : null;
             const pendente = tx.situacao === 'pendente';
@@ -340,10 +341,10 @@ export default function TransactionList({
                 <td style={{ fontWeight: 500 }}>
                   {tx.descricao}
                   <CategoriaMovel data-categoria-movel>{catIcon} {catLabel}</CategoriaMovel>
-                  {(nomeConta || neutra || tx.parcela || pendente) && (
+                  {(nomeConta || neutra || estorno || tx.parcela || pendente) && (
                     <Detalhes>
                       {nomeConta && <span>{nomeConta}</span>}
-                      {neutra && <Selo>{rotuloTipo(tx)}</Selo>}
+                      {(neutra || estorno) && <Selo>{rotuloTipo(tx)}</Selo>}
                       {tx.parcela && (
                         <Selo><SoLeitor>Parcela </SoLeitor><span>{tx.parcela.numero}/{tx.parcela.total}</span></Selo>
                       )}

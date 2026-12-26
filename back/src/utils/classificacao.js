@@ -1,12 +1,12 @@
 // Util: classificacao
-// Responsabilidade: decidir tipo e categoria dos lançamentos da Pluggy (RP-4, RP-5, RP-6 e RP-19).
+// Responsabilidade: decidir tipo e categoria dos lançamentos da Pluggy (RP-4 a RP-6, RP-19 e RP-20).
 //   Função pura sobre os fatos do banco (`bruto`), então rodar de novo dá o mesmo resultado, em
 //   qualquer ordem de sincronização das conexões.
 // Depende de: utils/lancamentos, utils/categoriasPluggy, utils/categorizador
 
 'use strict';
 
-const { tipoDaDirecao, CATEGORIA_INVESTIMENTOS, CATEGORIA_TRANSFERENCIA } = require('./lancamentos');
+const { tipoDoBanco, CATEGORIA_INVESTIMENTOS, CATEGORIA_TRANSFERENCIA } = require('./lancamentos');
 const { normalizarDescricao, sugerirCategoria } = require('./categorizador');
 const cat = require('./categoriasPluggy');
 
@@ -196,7 +196,7 @@ const classificar = (lancamentos, contas, ignorarPares = new Set()) => {
     return new Map(itens.map((item) => {
         const categoriaTransferencia = transferencias.get(item.idExterno);
         return [item.idExterno, {
-            tipo: categoriaTransferencia ? 'transferencia' : tipoDaDirecao(item.bruto.direcao),
+            tipo: categoriaTransferencia ? 'transferencia' : tipoDoBanco(item.bruto.direcao, item.conta?.tipo === 'cartao'),
             direcao: item.bruto.direcao,
             categoria: categoriaTransferencia || cat.categoriaDoApp(item.bruto.categoriaId, item.texto),
         }];

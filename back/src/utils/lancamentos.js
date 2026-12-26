@@ -71,6 +71,21 @@ const diaNaCompetencia = (competencia, agora = new Date()) => {
 const tipoDaDirecao = (direcao) => (direcao === 'entrada' ? 'receita' : 'despesa');
 const direcaoDoTipo = (tipo) => (tipo === 'receita' ? 'entrada' : 'saida');
 
+/**
+ * Tipo de um movimento do banco que não é transferência. No cartão não existe receita: o que entra
+ * é estorno, uma despesa com direção de entrada (RP-20).
+ */
+const tipoDoBanco = (direcao, doCartao) => (doCartao ? 'despesa' : tipoDaDirecao(direcao));
+
+/**
+ * RP-20: quanto um lançamento pesa nas despesas, com sinal. Estorno de cartão abate. Toda soma de
+ * gasto passa por aqui; a regra gêmea do frontend é `utils/movimentos.valorComoDespesa`.
+ */
+const valorComoDespesa = ({ tipo, direcao, valor }) => {
+    if (tipo !== 'despesa') return 0;
+    return direcao === 'entrada' ? -Number(valor) : Number(valor);
+};
+
 /** Categorias que por definição são movimentação de patrimônio, não consumo (RP-10). */
 const ehCategoriaDeTransferencia = (categoria) =>
     categoria === CATEGORIA_INVESTIMENTOS || categoria === CATEGORIA_TRANSFERENCIA;
@@ -89,11 +104,12 @@ const normalizarMovimento = ({ tipo, categoria }) => ({
  *
  * - `transferencia` mantém a direção atual, a menos que outra seja pedida.
  * - Sair de transferência deriva o tipo da direção: o dinheiro entrou ou saiu, e isso é fato.
+ * - Sem trocar o tipo, a direção fica: editar a categoria de um estorno não o transforma em gasto.
  * - Categoria de transferência leva o tipo junto (RP-10), exceto quando o usuário pede só para
  *   deixar de ser transferência: aí é a categoria que muda, para a sugerida.
  * - Vinculado a um destino é sempre transferência; virar despesa contaria o aporte como gasto.
  *
- * @param {{ tipo, direcao, categoria, origem, categoriaEditada, investimentoRef }} atual
+ * @param {{ tipo, direcao, categoria, origem, categoriaEditada, investimentoRef, bruto }} atual
  * @param {{ tipo?: string, direcao?: string, categoria?: string }} pedido
  * @param {() => string} sugerir - categoria sugerida para quando a de transferência não serve mais
  * @returns {{ tipo: string, direcao: string, categoria: string }}
@@ -107,9 +123,10 @@ const resolverEdicaoDeTipo = (atual, pedido, sugerir) => {
     let { direcao } = atual;
     let categoria = pedido.categoria ?? atual.categoria;
 
-    if (pediuSair) tipo = tipoDaDirecao(direcao);
+    // `bruto.fatura` só existe em lançamento de cartão.
+    if (pediuSair) tipo = tipoDoBanco(direcao, Boolean(atual.bruto?.fatura));
     else if (tipo === 'transferencia') direcao = pedido.direcao ?? direcao;
-    else direcao = direcaoDoTipo(tipo);
+    else if (tipo !== atual.tipo) direcao = direcaoDoTipo(tipo);
 
     if (atual.investimentoRef?.destinoId) {
         tipo = 'transferencia';
@@ -123,13 +140,13 @@ const resolverEdicaoDeTipo = (atual, pedido, sugerir) => {
     return { tipo, direcao, categoria };
 };
 
-/** RP-9: totais do mês. Transferência não entra; não há saldo encadeado. */
+/** RP-9 e RP-20: totais do mês. Transferência não entra, estorno abate; não há saldo encadeado. */
 const calcularResumo = (lancamentos) => {
     let receitas = 0;
     let despesas = 0;
-    for (const { tipo, valor } of lancamentos) {
-        if (tipo === 'receita') receitas += Number(valor);
-        else if (tipo === 'despesa') despesas += Number(valor);
+    for (const lancamento of lancamentos) {
+        if (lancamento.tipo === 'receita') receitas += Number(lancamento.valor);
+        despesas += valorComoDespesa(lancamento);
     }
     const resultado = sanitizarValor(receitas - despesas);
     return {
@@ -154,6 +171,8 @@ module.exports = {
     diaNaCompetencia,
     tipoDaDirecao,
     direcaoDoTipo,
+    tipoDoBanco,
+    valorComoDespesa,
     ehCategoriaDeTransferencia,
     normalizarMovimento,
     resolverEdicaoDeTipo,

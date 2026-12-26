@@ -95,6 +95,15 @@ describe('agregarGastosPorCategoria', () => {
     expect(agregarGastosPorCategoria(transacoes)['Alimentação']).toBe(500);
   });
 
+  it('estorno de cartão abate da categoria e do total do orçamento (RP-20)', () => {
+    const txs = [
+      { tipo: 'despesa', direcao: 'saida', categoria: 'Compras', valor: 100 },
+      { tipo: 'despesa', direcao: 'entrada', categoria: 'Compras', valor: 30 },
+    ];
+    expect(agregarGastosPorCategoria(txs)).toEqual({ Compras: 70 });
+    expect(somarDespesasOrcaveis(txs)).toBe(70);
+  });
+
   it('colapsa assinaturas.* em "Assinaturas Online"', () => {
     expect(agregarGastosPorCategoria(transacoes)['Assinaturas Online']).toBe(60);
   });

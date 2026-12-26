@@ -68,8 +68,11 @@ const compilarTermo = (termo) => {
 
 const REGRAS_COMPILADAS = REGRAS.map(({ categoria, termos }) => ({ categoria, padroes: termos.map(compilarTermo) }));
 
+/** Meio de pagamento, não loja: sem isto, "Mercado Pago" casaria com "mercado" e viraria comida. */
+const RE_INTERMEDIADOR = /(?<![a-z])mercado ?pago(?![a-z])/g;
+
 const sugerirCategoria = (descricao = '') => {
-    const texto = normalizarDescricao(descricao);
+    const texto = normalizarDescricao(descricao).replace(RE_INTERMEDIADOR, ' ');
 
     const match = REGRAS_COMPILADAS.find((regra) => regra.padroes.some((padrao) => padrao.test(texto)));
 

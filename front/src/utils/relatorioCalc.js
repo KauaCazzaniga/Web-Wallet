@@ -1,3 +1,5 @@
+import { valorComoDespesa } from './movimentos';
+
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
@@ -105,7 +107,8 @@ export const listMonthsBetween = (start, end) => {
 };
 
 const getVariation = (currentValue, previousValue) => {
-  if (previousValue == null || previousValue === 0) return null;
+  // Mês com mais estorno do que gasto fica negativo: não serve de base para percentual.
+  if (previousValue == null || previousValue <= 0) return null;
 
   return roundTo(((currentValue - previousValue) / previousValue) * 100, 1);
 };
@@ -139,7 +142,7 @@ export const processarMeses = (transacoes = [], dataInicio, dataFim) => {
     const item = agregados.get(monthKey);
     // Transferência não entra em nenhum dos dois (RP-9).
     if (transacao.tipo === 'receita') item.receita = roundTo(item.receita + valor);
-    if (transacao.tipo === 'despesa') item.despesa = roundTo(item.despesa + valor);
+    item.despesa = roundTo(item.despesa + valorComoDespesa(transacao));
   });
 
   const lista = Array.from(agregados.values()).sort((left, right) => left.mes.localeCompare(right.mes));

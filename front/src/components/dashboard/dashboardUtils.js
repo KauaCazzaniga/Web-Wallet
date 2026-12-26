@@ -4,7 +4,7 @@
 import { resolverGastoFixo } from '../../constants/gastosFixos';
 import { resolverCategoria } from '../../utils/categorizador';
 import { CATEGORIA_INVESTIMENTO } from '../../utils/aportes';
-import { CATEGORIA_TRANSFERENCIA } from '../../utils/movimentos';
+import { CATEGORIA_TRANSFERENCIA, valorComoDespesa } from '../../utils/movimentos';
 import { dataCivil } from '../../utils/transaction';
 
 // ── Constantes ────────────────────────────────────────────────
@@ -74,7 +74,7 @@ export const ehCategoriaDeGasto = (categoria) =>
 
 /**
  * Gasto do mês por categoria, já com as regras de agrupamento do orçamento:
- * assinaturas colapsam em "Assinaturas Online" e aportes ficam de fora.
+ * assinaturas colapsam em "Assinaturas Online", estornos abatem e aportes ficam de fora.
  *
  * @param {Array<{tipo?: string, categoria?: string, valor?: number}>} transacoes
  * @returns {Record<string, number>}
@@ -87,7 +87,7 @@ export const agregarGastosPorCategoria = (transacoes) => {
     const cat = String(t.categoria || '').startsWith('assinaturas.')
       ? 'Assinaturas Online'
       : t.categoria;
-    result[cat] = (result[cat] || 0) + Number(t.valor || 0);
+    result[cat] = (result[cat] || 0) + valorComoDespesa(t);
   });
   return result;
 };
@@ -103,7 +103,7 @@ export const somarDespesasOrcaveis = (transacoes) => {
   if (!Array.isArray(transacoes)) return 0;
   return transacoes
     .filter((t) => t?.tipo === 'despesa' && ehCategoriaDeGasto(t.categoria))
-    .reduce((acc, t) => acc + Number(t.valor || 0), 0);
+    .reduce((acc, t) => acc + valorComoDespesa(t), 0);
 };
 
 // ── Formatação ────────────────────────────────────────────────

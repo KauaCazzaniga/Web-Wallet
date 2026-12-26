@@ -6,15 +6,17 @@ Responsabilidade: funções puras e helpers sem estado React.
 
 ### `movimentos.js`
 
-**Regra única de como uma transação conta no mês (RP-9).** Nenhuma tela deduz "se não é
+**Regra única de como uma transação conta no mês (RP-9 e RP-20).** Nenhuma tela deduz "se não é
 receita, é despesa": é assim que transferência vira gasto.
 
 | Export | Descrição |
 |--------|-----------|
 | `ehReceita` / `ehDespesa` / `ehTransferencia` | Teste do `tipo` |
+| `ehEstorno(tx)` | Despesa que entra: devolução no cartão (RP-20) |
+| `valorComoDespesa(tx)` | Peso nas despesas, **com sinal**: estorno abate. Toda soma de gasto usa esta função, nunca `tx.valor` |
 | `direcaoDe(tx)` | `'entrada'`, `'saida'` ou `null`; dado antigo sem `direcao` deriva do tipo |
 | `calcularTotais(txs)` | `{ receitas, despesas, resultado }`, sem transferências |
-| `rotuloTipo(tx)` | Receita, Despesa, Aporte, Resgate, Transferência enviada/recebida |
+| `rotuloTipo(tx)` | Receita, Despesa, Estorno, Aporte, Resgate, Transferência enviada/recebida |
 | `CATEGORIA_TRANSFERENCIA` | `'Transferência'` |
 
 ### `edicaoTransacao.js`
@@ -110,7 +112,7 @@ axios quando houve resposta HTTP: ela esconde o motivo real. Suíte em `erroImpo
 | Export | Descrição |
 |--------|-----------|
 | `CATEGORIAS_IMPORTACAO` | Array de categorias disponíveis no modal de importação |
-| `sugerirCategoria(descricao)` | Sugere categoria por termos no começo de palavra (termo de até 6 letras exige a palavra inteira). Mesmas regras de `back/src/utils/categorizador.js` |
+| `sugerirCategoria(descricao)` | Sugere categoria por termos no começo de palavra (termo de até 6 letras exige a palavra inteira). "Mercado Pago" é ignorado antes de casar: é meio de pagamento, não mercado. Mesmas regras de `back/src/utils/categorizador.js` |
 | `gerarChaveTransacao({data, valor, descricao})` | Chave de deduplicação |
 | `prepararTransacoesImportadas(transacoes)` | Normaliza + sugere categoria + `incluir: true` |
 

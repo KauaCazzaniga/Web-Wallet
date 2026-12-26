@@ -419,6 +419,10 @@ describe('GET /contas', () => {
       const corpo = await listar();
       expect(corpo.totalFaturas).toBe(100);
       expect(corpo.contas[0]).toMatchObject({ saldo: 250, fatura: { vencimento: '2027-01-10', valor: 100, futuras: 150 } });
+
+      // Excluir do app não cancela a cobrança: a fatura continua a do banco.
+      lancamentos().find((l) => l.idExterno === 'c1').deletadoEm = new Date();
+      expect((await listar()).totalFaturas).toBe(100);
     } finally { vi.useRealTimers(); }
   });
 

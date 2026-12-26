@@ -44,6 +44,30 @@ describe('RP-9 — totais do mês', () => {
   });
 });
 
+describe('RP-20 — estorno de cartão abate das despesas', () => {
+  const compra = { tipo: 'despesa', direcao: 'saida', valor: 100 };
+  const estorno = { tipo: 'despesa', direcao: 'entrada', valor: 100, categoria: 'Compras', origem: 'pluggy', bruto: { fatura: '2026-05' } };
+
+  it('compra estornada por inteiro não conta como gasto nem como receita', () => {
+    expect(calcularResumo([compra, estorno])).toMatchObject({ total_receitas: 0, total_despesas: 0, resultado: 0 });
+  });
+
+  it('estorno de compra de outro mês deixa a despesa do mês negativa, sem virar receita', () => {
+    expect(calcularResumo([estorno])).toMatchObject({ total_receitas: 0, total_despesas: -100, resultado: 100 });
+  });
+
+  it('trocar a categoria de um estorno não o transforma em gasto', () => {
+    expect(resolverEdicaoDeTipo(estorno, { categoria: 'Lazer' }, () => 'Outros'))
+      .toEqual({ tipo: 'despesa', direcao: 'entrada', categoria: 'Lazer' });
+  });
+
+  it('desmarcar transferência em um crédito do cartão volta a ser estorno, não receita', () => {
+    const marcado = { ...estorno, tipo: 'transferencia', categoria: 'Transferência' };
+    expect(resolverEdicaoDeTipo(marcado, { tipo: 'receita' }, () => 'Compras'))
+      .toEqual({ tipo: 'despesa', direcao: 'entrada', categoria: 'Compras' });
+  });
+});
+
 describe('RP-10 — categoria de investimento vira transferência', () => {
   it('despesa é saída e receita é entrada', () => {
     expect(normalizarMovimento({ tipo: 'despesa', categoria: 'Investimentos' })).toEqual({ tipo: 'transferencia', direcao: 'saida' });

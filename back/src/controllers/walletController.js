@@ -20,6 +20,7 @@ const {
     diaCivil,
     resolverEdicaoDeTipo,
     tipoDaDirecao,
+    valorComoDespesa,
 } = require('../utils/lancamentos');
 
 const { VISIVEL, extrairInvestimentoRef, serializarLancamento } = ledger;
@@ -145,9 +146,10 @@ module.exports = {
             const extrato = await montarExtrato(usuario_id, competencia);
 
             const gastosPorCategoria = {};
-            for (const { tipo, categoria, valor } of extrato.transacoes) {
-                if (tipo !== 'despesa') continue;
-                gastosPorCategoria[categoria] = sanitizarValor((gastosPorCategoria[categoria] || 0) + valor);
+            for (const transacao of extrato.transacoes) {
+                if (transacao.tipo !== 'despesa') continue;
+                const { categoria } = transacao;
+                gastosPorCategoria[categoria] = sanitizarValor((gastosPorCategoria[categoria] || 0) + valorComoDespesa(transacao));
             }
 
             return res.status(200).json({

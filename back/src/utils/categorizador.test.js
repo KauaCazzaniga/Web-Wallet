@@ -36,6 +36,18 @@ describe('categoria da Pluggy → categoria do app', () => {
     expect(categoriaDoApp('08000000', 'MERCADO LIVRE')).toBe('Compras');
   });
 
+  it.each(['Mercado Pago', 'MERCADOPAGO *PAGAMENTO', 'Pix enviado Mercado Pago IP'])(
+    '%s é meio de pagamento, não mercado: não vira Alimentação', (descricao) => {
+      expect(categoriaDoApp(null, descricao)).toBe('Outros');
+      expect(doFrontend(descricao)).toBe('Outros');
+    });
+
+  it('loja paga pelo Mercado Pago segue pela loja, e mercado continua mercado', () => {
+    expect(categoriaDoApp(null, 'Mercado Pago Padaria Sol')).toBe('Alimentação');
+    expect(categoriaDoApp(null, 'Mercado Bom Preco')).toBe('Alimentação');
+    expect(categoriaDoApp(null, 'MERCADO LIVRE')).toBe('Compras');
+  });
+
   it('serviço genérico usa a descrição quando ela diz o que é', () => {
     expect(categoriaDoApp('07000000', 'PIX ENVIADO SECRETARIA DA FAZENDA')).toBe('Impostos e Taxas');
     expect(categoriaDoApp('07000000', 'Pix Marketplace')).toBe('Compras');

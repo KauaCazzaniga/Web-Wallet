@@ -31,7 +31,8 @@ O ledger. Um documento por movimentação, de origem `pluggy`, `manual` ou `pdf`
   idempotência (RP-1). Manual e PDF têm null.
 - `data_hora` é o **dia civil de São Paulo gravado como meia-noite UTC**, a mesma convenção do
   `"YYYY-MM-DD"` do frontend. Converter com `utils/lancamentos`, nunca com `getMonth()`.
-- `tipo` `receita|despesa|transferencia`; `direcao` `entrada|saida`, coerente com o tipo. `valor` > 0.
+- `tipo` `receita|despesa|transferencia`; `direcao` `entrada|saida`, coerente com o tipo:
+  receita só entra; despesa sai, ou **entra quando é estorno de cartão** (RP-20). `valor` > 0.
 - `categoriaEditada`, `tipoEditado` (cobre a direção), `dataEditada`, `descricaoEditada`,
   `valorEditado`: o que a sincronização não pode tocar (RP-7).
 - `deletadoEm` é exclusão do usuário; `ausenteDesde`, pendente que sumiu do banco (RP-8).

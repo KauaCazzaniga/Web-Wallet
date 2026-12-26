@@ -36,6 +36,10 @@ describe('tiposPermitidos — a direção do dinheiro é fato', () => {
     expect(tiposPermitidos({ tipo: 'transferencia', direcao: 'entrada' })).toEqual(['receita', 'transferencia']);
   });
 
+  it('estorno de cartão não pode virar receita (RP-20)', () => {
+    expect(tiposPermitidos({ ...doBanco, direcao: 'entrada' })).toEqual(['despesa', 'transferencia']);
+  });
+
   it('lançamento manual aceita os três tipos', () => {
     expect(tiposPermitidos({ tipo: 'despesa', origem: 'manual' })).toHaveLength(3);
   });

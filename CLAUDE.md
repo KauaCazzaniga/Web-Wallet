@@ -114,7 +114,9 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `utils/faturas.js` (RP-18).
   Variáveis: `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_IDS`, `PLUGGY_USER_EMAIL`.
   Pagamento reembolsado por inteiro na mesma conta se anula com o reembolso (RP-19).
-  Regras RP-0 a RP-19: `docs/superpowers/specs/2026-12-26-pluggy-etapa1-design.md`.
+  Crédito no cartão que não é pagamento é **estorno** (RP-20): `despesa` com `direcao: 'entrada'`, que
+  abate da categoria e nunca conta como receita. A fatura inclui o que a pessoa excluiu do app.
+  Regras RP-0 a RP-19 (a RP-20 está aqui e em `controllers/CLAUDE.md`): `docs/superpowers/specs/2026-12-26-pluggy-etapa1-design.md`.
 - **Investment** (`/api/investments`) — `tipo ∈ TIPOS_VALIDOS`. Invariants: `rendimento ≥ 0`,
   `mesInicio` in `YYYY-MM`. `valor` é **projeção derivada** (`saldoBase + Σ aportes vinculados`):
   `PATCH /:id/aportar` cria tx `despesa` vinculada e recalcula (RI-1/RI-2); `PUT /:id` **rejeita
@@ -254,7 +256,7 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   Saldo real só no cartão Contas (`ContasPanel`), onde o disponível e o devido nos cartões nunca são
   somados. Não usar `saldo_inicial`/`saldo_atual` em tela nova.
 - **Transferência não é receita nem despesa.** Usar `ehReceita`/`ehDespesa`/`ehTransferencia`; nunca
-  deduzir "se não é receita, é despesa". `Transferência` fica fora de `CATS`/`CAT_ICONS`.
+  deduzir "se não é receita, é despesa". Somar gasto é sempre com `valorComoDespesa` (estorno abate, RP-20). `Transferência` fica fora de `CATS`/`CAT_ICONS`.
 - **O mês é a `competencia`, não a data.** Data sem hora vem como meia-noite UTC: ler com `dataCivil`.
 - **Sincronização bancária**: `services/pluggy.js` → `hooks/useSincronizacaoBancaria.js`. Uma conexão
   por vez, em segundo plano, no máximo uma tentativa automática a cada 15 min. Falha nunca bloqueia

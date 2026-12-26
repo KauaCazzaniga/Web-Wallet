@@ -310,6 +310,12 @@ describe('TransactionList — transferências e lançamentos do banco', () => {
     expect(screen.queryByText(/[+-] R\$ 900,00/)).not.toBeInTheDocument();
   });
 
+  it('estorno de cartão aparece como dinheiro que voltou (RP-20)', () => {
+    renderList({ transacoesMes: [makeTx({ direcao: 'entrada', valor: 40 })] });
+    expect(screen.getByText('Estorno')).toBeInTheDocument();
+    expect(screen.getByText(/^\+ R\$ 40,00$/)).toBeInTheDocument();
+  });
+
   it('aplicação e resgate são nomeados pelo que são', () => {
     const base = { tipo: 'transferencia', categoria: 'Investimentos' };
     renderList({ transacoesMes: [

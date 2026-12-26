@@ -7,7 +7,8 @@
 
 const mongoose = require('mongoose');
 
-const COERENCIA = { receita: 'entrada', despesa: 'saida' };
+/** Despesa aceita os dois sentidos: com direção de entrada, é estorno de cartão (RP-20). */
+const DIRECOES = { receita: ['entrada'], despesa: ['saida', 'entrada'] };
 
 const lancamentoSchema = new mongoose.Schema(
     {
@@ -32,8 +33,8 @@ const lancamentoSchema = new mongoose.Schema(
             validate: {
                 validator(direcao) {
                     // Em update query `this` não é o documento; ali quem garante é o domínio.
-                    const esperada = COERENCIA[this?.tipo];
-                    return !esperada || esperada === direcao;
+                    const aceitas = DIRECOES[this?.tipo];
+                    return !aceitas || aceitas.includes(direcao);
                 },
                 message: 'direcao incoerente com o tipo do lançamento.',
             },

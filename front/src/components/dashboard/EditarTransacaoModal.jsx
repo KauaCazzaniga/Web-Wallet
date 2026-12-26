@@ -9,7 +9,7 @@ import { X } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { GASTOS_FIXOS_PREFIX } from '../../constants/gastosFixos';
 import { CATEGORIA_INVESTIMENTO } from '../../utils/aportes';
-import { CATEGORIA_TRANSFERENCIA, TIPO_DESPESA, TIPO_RECEITA, TIPO_TRANSFERENCIA } from '../../utils/movimentos';
+import { CATEGORIA_TRANSFERENCIA, TIPO_DESPESA, TIPO_RECEITA, TIPO_TRANSFERENCIA, ehEstorno } from '../../utils/movimentos';
 import {
   aplicarCategoria, aplicarTipo, formularioDe, montarAlteracoes, tiposPermitidos,
 } from '../../utils/edicaoTransacao';
@@ -60,6 +60,7 @@ export default function EditarTransacaoModal({ transacao, salvando = false, onSa
     (evento.shiftKey ? ultimo : primeiro).focus();
   };
 
+  const estorno = ehEstorno(transacao);
   const ehTransferencia = form.tipo === TIPO_TRANSFERENCIA;
   const personalizadas = customCats.map(({ label }) => label);
   const comuns = visibleCats.filter((c) => !personalizadas.includes(c));
@@ -98,12 +99,15 @@ export default function EditarTransacaoModal({ transacao, salvando = false, onSa
             onChange={(e) => setForm(aplicarTipo(form, e.target.value))}
           >
             {tiposPermitidos(transacao).map((tipo) => (
-              <option key={tipo} value={tipo}>{NOMES_DE_TIPO[tipo]}</option>
+              <option key={tipo} value={tipo}>
+                {tipo === TIPO_DESPESA && estorno ? 'Estorno' : NOMES_DE_TIPO[tipo]}
+              </option>
             ))}
           </select>
           <Dica id="edit-tipo-dica">
             {ehTransferencia
               ? 'Não conta como receita nem despesa.'
+              : estorno ? 'O valor devolvido no cartão abate dos gastos da categoria.'
               : 'Escolha Transferência se o dinheiro só mudou de lugar, como entre suas contas ou no pagamento da fatura.'}
           </Dica>
         </FormGroup>

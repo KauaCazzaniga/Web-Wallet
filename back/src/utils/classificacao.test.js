@@ -31,9 +31,10 @@ describe('RP-4 — pagamento de fatura, lado do cartão', () => {
     expect(um('cartao', 'entrada', 900, 'Pagamento recebido').tipo).toBe('transferencia');
   });
 
-  it('crédito com categoria de compra é estorno, portanto receita', () => {
-    expect(um('cartao', 'entrada', 80, 'Pagamento Loja X', { categoriaId: '08000000' })).toMatchObject({ tipo: 'receita', categoria: 'Compras' });
-    expect(um('cartao', 'entrada', 80, 'Estorno de pagamento').tipo).toBe('receita');
+  it('RP-20: crédito que não é pagamento é estorno: despesa que entra, na categoria da compra', () => {
+    expect(um('cartao', 'entrada', 80, 'Pagamento Loja X', { categoriaId: '08000000' }))
+      .toEqual({ tipo: 'despesa', direcao: 'entrada', categoria: 'Compras' });
+    expect(um('cartao', 'entrada', 80, 'Estorno de pagamento')).toMatchObject({ tipo: 'despesa', direcao: 'entrada' });
   });
 
   it('compra no cartão é despesa', () => {
