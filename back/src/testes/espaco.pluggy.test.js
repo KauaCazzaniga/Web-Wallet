@@ -146,6 +146,14 @@ describe('EC-7 — credencial por pessoa', () => {
     expect(banco.docs(ItemPluggy)).toHaveLength(1);
   });
 
+  it('item que outra pessoa já sincronizou é recusado, mesmo fora do cadastro e do ambiente', async () => {
+    juntar(banco);
+    banco.semear(ConexaoBancaria, { usuario_id: TERCEIRO, itemId: ITEM_BIA, banco: 'Banco' });
+    expect((await cadastrar()).status).toBe(409);
+    expect(banco.docs(CredencialPluggy)).toHaveLength(0);
+    expect(banco.docs(ItemPluggy)).toHaveLength(0);
+  });
+
   it('item de outra pessoa que aparecer depois no ambiente não passa para o dono do ambiente', async () => {
     await casal();
     process.env.PLUGGY_ITEM_IDS = `${ITEM_ANA},${ITEM_BIA}`;
