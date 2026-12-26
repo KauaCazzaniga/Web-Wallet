@@ -2,13 +2,7 @@
 
 Responsabilidade: estilos globais e tokens de design compartilhados.
 
-## Arquivos
-
-### `global.js`
-Atualmente vazio — reservado para `createGlobalStyle` do styled-components
-caso seja necessário reset ou variáveis CSS globais adicionais.
-
-O reset principal está em `src/index.css` (arquivo CSS puro, mínimo).
+Esta pasta só tem este guia. O reset principal está em `src/index.css` (arquivo CSS puro, mínimo).
 
 ## Onde ficam os estilos
 

@@ -1,5 +1,5 @@
 // Testa as features adicionadas no polish sprint de 2026-05-12:
-// NAV_ITEMS, activeTab via pathname, AIFloatBtn + AIAdvisor, FadeWrapper, RevealSection
+// NAV_ITEMS, activeTab via pathname, FadeWrapper, RevealSection
 
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -43,13 +43,6 @@ vi.mock('../components/dashboard/GoalCards',        () => ({ default: () => <div
 vi.mock('../components/dashboard/TransactionList',  () => ({ default: () => <div data-testid="transaction-list" /> }));
 vi.mock('../components/SubscriptionPanel',          () => ({ default: () => <div data-testid="subscription-panel" /> }));
 vi.mock('../components/ImportModal',                () => ({ default: () => null }));
-vi.mock('../components/AIAdvisor', () => ({
-  default: ({ onClose }) => (
-    <div data-testid="ai-advisor">
-      <button onClick={onClose}>Fechar</button>
-    </div>
-  ),
-}));
 
 // Hooks mockados para evitar dependências de browser API
 vi.mock('../hooks/useScrollReveal', () => ({
@@ -153,35 +146,6 @@ describe('Dashboard — NAV_ITEMS e navegação', () => {
       // Sidebar + bottom nav = 2 botões com o mesmo label
       expect(allButtons.length).toBeGreaterThanOrEqual(2);
     });
-  });
-});
-
-// AIAdvisor descontinuado — botão flutuante removido do Dashboard
-describe.skip('Dashboard — AIAdvisor (botão flutuante)', () => {
-  it('renderiza o botão flutuante do assistente com aria-label correto', async () => {
-    renderDashboard();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /abrir assistente ia/i })).toBeInTheDocument();
-    });
-  });
-
-  it('abre o AIAdvisor ao clicar no botão flutuante', async () => {
-    const { user } = renderDashboard();
-    await waitFor(() => screen.getByRole('button', { name: /abrir assistente ia/i }));
-
-    await user.click(screen.getByRole('button', { name: /abrir assistente ia/i }));
-    expect(screen.getByTestId('ai-advisor')).toBeInTheDocument();
-  });
-
-  it('fecha o AIAdvisor ao chamar onClose', async () => {
-    const { user } = renderDashboard();
-    await waitFor(() => screen.getByRole('button', { name: /abrir assistente ia/i }));
-
-    await user.click(screen.getByRole('button', { name: /abrir assistente ia/i }));
-    expect(screen.getByTestId('ai-advisor')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /fechar/i }));
-    expect(screen.queryByTestId('ai-advisor')).not.toBeInTheDocument();
   });
 });
 

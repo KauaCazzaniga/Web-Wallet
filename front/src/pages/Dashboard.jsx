@@ -26,7 +26,6 @@ import { useScrollReveal } from '../hooks/useScrollReveal';
 import { useCountUp } from '../hooks/useCountUp';
 import { useSincronizacaoBancaria } from '../hooks/useSincronizacaoBancaria';
 import Reveal from '../motion/Reveal';
-import AIAdvisor from '../components/AIAdvisor';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
 import ContasPanel from '../components/dashboard/ContasPanel';
 import EditarTransacaoModal from '../components/dashboard/EditarTransacaoModal';
@@ -453,7 +452,6 @@ function DashboardContent() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [fading, setFading]           = useState(false);
-  const [aiOpen, setAiOpen]           = useState(false);
 
   // Modais
   const [txModal, setTxModal] = useState(false);
@@ -1232,8 +1230,6 @@ function DashboardContent() {
           </ModalContent>
         </ModalOverlay>
       )}
-
-      {/* Assistente IA — desativado temporariamente */}
 
       {/* Import Modal */}
       <ImportModal

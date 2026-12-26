@@ -25,11 +25,6 @@ export const resolverAssinatura = (categoria) => {
   return ASSINATURAS_MAP[key] || null;
 };
 
-export const labelAssinatura = (categoria) => {
-  const a = resolverAssinatura(categoria);
-  return a ? a.label : categoria;
-};
-
 /** Retorna URL do ícone ou null para a entrada "outros" */
 export const iconeUrlAssinatura = (categoria) => {
   const a = resolverAssinatura(categoria);
