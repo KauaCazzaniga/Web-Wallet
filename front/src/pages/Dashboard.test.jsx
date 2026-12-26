@@ -1,12 +1,14 @@
 // Testa as features adicionadas no polish sprint de 2026-05-12:
 // NAV_ITEMS, activeTab via pathname, AIFloatBtn + AIAdvisor, FadeWrapper, RevealSection
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthContext } from '../contexts/AuthContext';
 import { ThemeContext } from '../contexts/ThemeContext';
 import { FinanceContext } from '../context/FinanceContext';
+import api from '../services/api';
+import { listarInvestimentos, obterConfigInvestimento } from '../services/investments';
 import Dashboard from './Dashboard';
 
 // ── Mocks pesados ─────────────────────────────────────────────────────────────
@@ -252,5 +254,34 @@ describe('Dashboard — roteamento de aporte', () => {
       expect(addTransactionSpy).toHaveBeenCalled();
       expect(listarInvestimentos.mock.calls.length).toBeGreaterThan(chamadasAntes);
     });
+  });
+});
+
+describe('Dashboard — requisições sem necessidade', () => {
+  const mudarVisibilidade = (estado) => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(estado);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('ao sair da aba não busca nada; ao voltar, atualiza patrimônio e meta uma vez', async () => {
+    renderDashboard();
+    await waitFor(() => expect(listarInvestimentos).toHaveBeenCalledTimes(1));
+
+    mudarVisibilidade('hidden');
+    expect(listarInvestimentos).toHaveBeenCalledTimes(1);
+    expect(obterConfigInvestimento).toHaveBeenCalledTimes(1);
+
+    mudarVisibilidade('visible');
+    expect(listarInvestimentos).toHaveBeenCalledTimes(2);
+    expect(obterConfigInvestimento).toHaveBeenCalledTimes(2);
+  });
+
+  it('não pede o total investido acumulado, que nenhuma tela mostra', async () => {
+    renderDashboard();
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    expect(api.get.mock.calls.filter(([url]) => url.includes('total-investido'))).toEqual([]);
   });
 });
