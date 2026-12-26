@@ -201,6 +201,17 @@ describe('register', () => {
     expect(res.status).toHaveBeenCalledWith(201);
   });
 
+  it('não devolve senha, código nem prazo do código no cadastro', async () => {
+    User.findOne.mockResolvedValue(null);
+    User.create.mockImplementation(async (dados) => ({ _id: 'u1', ...dados }));
+    const res = mockRes();
+
+    await register(mockReq({ name: 'Ana', email: 'ana@test.com', password: 'senha-forte' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json.mock.calls[0][0].user).toEqual({ _id: 'u1', name: 'Ana', email: 'ana@test.com' });
+  });
+
   it('rejeita recadastro de e-mail já verificado (400, sem código)', async () => {
     User.findOne.mockResolvedValue({ email: 'existe@test.com', emailVerified: true });
     const res = mockRes();

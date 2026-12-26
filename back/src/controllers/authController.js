@@ -83,10 +83,10 @@ exports.register = async (req, res) => {
             console.error('Falha ao enviar e-mail de verificação:', emailErr.message);
         }
 
-        user.password = undefined;
-
+        // Só o necessário: o documento criado traz o hash do código de 6 dígitos,
+        // que qualquer um quebraria por tentativa.
         return res.status(201).json({
-            user,
+            user: { _id: user._id, name: user.name, email: user.email },
             message: 'Conta criada! Enviamos um código de verificação para o seu e-mail.',
         });
     } catch (err) {

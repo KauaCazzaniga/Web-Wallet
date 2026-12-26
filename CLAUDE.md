@@ -142,7 +142,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `status ∈ {ativo, pausado, cancelado}`. Só acompanhamento: a
   cobrança chega pelo banco, então não existe mais `lancar`. `next_charge_date` vencida é avançada
   só na resposta (RP-14). Soft-delete.
-- **Auth** (`/api/auth`) — `register`, `login` (rate-limit 10/15min/IP), `me`. Email verification
+- **Auth** (`/api/auth`) — `register`, `login` (rate-limit 10/15min/IP), `me`. `register` devolve só
+  `_id`, `name` e `email`: o documento criado traz o hash do código, quebrável por tentativa. Email verification
   and password reset both use a 6-digit numeric code, stored as sha256 hash, with expiry, max 5
   attempts (`429`) and constant-time compare (`crypto.timingSafeEqual`). Email via Resend
   (`utils/emailService.js`, lazy client `getResend()` so tests don't need the key).
