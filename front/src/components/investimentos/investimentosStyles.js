@@ -57,10 +57,8 @@ export const AddButton = styled.button`
   display: inline-flex; align-items: center; gap: 0.4rem; flex-shrink: 0;
   padding: 0.55rem 1rem; border: none; border-radius: 0.65rem; cursor: pointer;
   font-family: inherit; font-size: 0.8rem; font-weight: 700; color: #fff;
-  background: ${p => p.$color
-    ? `linear-gradient(135deg, ${p.$color}cc, ${p.$color})`
-    : 'linear-gradient(135deg, #2563eb, #60a5fa)'};
-  box-shadow: 0 8px 20px ${p => (p.$color ? `${p.$color}44` : 'rgba(37,99,235,0.32)')};
+  background: linear-gradient(135deg, #2563eb, #60a5fa);
+  box-shadow: 0 8px 20px rgba(37,99,235,0.32);
   transition: transform ${DUR_CSS.fast} ${EASE_CSS.out}, filter ${DUR_CSS.fast} ${EASE_CSS.out};
   &:hover { transform: translateY(-2px); filter: brightness(1.08); }
   &:active { transform: translateY(0); }
@@ -92,14 +90,8 @@ export const EmptyState = styled.div`
 // 60fps no celular, que é onde um app de finanças é realmente usado.
 
 export const ProgressTrack = styled.div`
-  height: ${p => p.$alto ? '8px' : '6px'};
+  height: 6px;
   border-radius: 999px; background: var(--dash-border); overflow: hidden;
-`;
-
-export const ProgressFill = styled.div`
-  height: 100%; width: 100%; border-radius: 999px;
-  transform-origin: left center;
-  background: ${p => p.$cor || 'var(--dash-primary)'};
 `;
 
 // ─────────────────────────────────────────────────────────────
@@ -146,33 +138,4 @@ export const FormActions = styled.div`
   .cancel { background: var(--dash-surface-muted); color: var(--dash-text); &:hover { filter: brightness(1.06); } }
   .save   { background: linear-gradient(135deg, #2563eb, #60a5fa); color: #fff; &:hover { filter: brightness(1.08); } }
   .danger { background: #ef4444; color: #fff; &:hover { filter: brightness(1.08); } }
-`;
-
-export const IconPicker = styled.div`
-  display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.25rem;
-`;
-
-export const IconChoice = styled.button`
-  width: 2.2rem; height: 2.2rem; border-radius: 0.5rem; font-size: 1rem;
-  border: 1.5px solid ${p => (p.$selected ? 'var(--dash-primary)' : 'var(--dash-border)')};
-  background: ${p => (p.$selected ? 'var(--dash-primary-soft)' : 'var(--dash-input-bg)')};
-  cursor: pointer; display: grid; place-items: center;
-  transition: border-color ${DUR_CSS.fast} ${EASE_CSS.out}, transform ${DUR_CSS.tap} ${EASE_CSS.out};
-  &:hover { border-color: var(--dash-primary); }
-  &:active { transform: scale(0.94); }
-  @media (prefers-reduced-motion: reduce) { transition: none; &:active { transform: none; } }
-`;
-
-export const ColorPicker = styled.div`
-  display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.25rem;
-`;
-
-export const ColorChoice = styled.button`
-  width: 1.5rem; height: 1.5rem; border-radius: 50%; cursor: pointer; outline: none;
-  border: 2px solid ${p => (p.$selected ? 'var(--dash-heading)' : 'transparent')};
-  background: ${p => p.$color};
-  transition: transform ${DUR_CSS.fast} ${EASE_CSS.out};
-  &:hover { transform: scale(1.15); }
-  &:focus-visible { outline: 2px solid var(--dash-primary); outline-offset: 2px; }
-  @media (prefers-reduced-motion: reduce) { transition: none; &:hover { transform: none; } }
 `;

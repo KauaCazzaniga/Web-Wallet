@@ -16,5 +16,3 @@ export const updateSubscription = (id, data) =>
 export const deleteSubscription = (id) =>
   api.delete(`/subscriptions/${id}`).then((r) => r.data);
 
-export const lancarCobranca = (id, payload) =>
-  api.post(`/subscriptions/${id}/lancar`, payload).then((r) => r.data);

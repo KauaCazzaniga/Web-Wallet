@@ -4,7 +4,7 @@ import { useTransactions } from '../hooks/useTransactions';
 import styled, { css, keyframes } from "styled-components";
 import { useNavigate, useLocation } from "react-router-dom";
 import api from '../services/api';
-import { listarInvestimentos, listarCofrinhos, obterConfigInvestimento } from '../services/investments';
+import { listarInvestimentos, obterConfigInvestimento } from '../services/investments';
 import SeletorDestinoInvestimento from '../components/SeletorDestinoInvestimento';
 import { AuthContext } from '../contexts/AuthContext';
 import { ThemeContext } from '../contexts/ThemeContext';
@@ -18,14 +18,20 @@ import { GASTOS_FIXOS, GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
 import { CATEGORIAS_IMPORTACAO, gerarChaveTransacao, prepararTransacoesImportadas } from '../utils/categorizador';
 import { extractTextFromPdf } from '../utils/pdfExtractor';
 import { somarAportes } from '../utils/aportes';
+import { calcularTotais, ehTransferencia } from '../utils/movimentos';
+import { dataCivil } from '../utils/transaction';
 import { parseBankStatement } from '../utils/geminiParser';
 import { mensagemErroImportacao } from '../utils/erroImportacao';
 
 // sub-componentes do Dashboard
 import { useScrollReveal } from '../hooks/useScrollReveal';
 import { useCountUp } from '../hooks/useCountUp';
+import { useSincronizacaoBancaria } from '../hooks/useSincronizacaoBancaria';
+import Reveal from '../motion/Reveal';
 import AIAdvisor from '../components/AIAdvisor';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
+import ContasPanel from '../components/dashboard/ContasPanel';
+import EditarTransacaoModal from '../components/dashboard/EditarTransacaoModal';
 import InvestmentPanel from '../components/dashboard/InvestmentPanel';
 import GoalCards from '../components/dashboard/GoalCards';
 import MetaInvestimentoCard from '../components/dashboard/MetaInvestimentoCard';
@@ -37,7 +43,7 @@ import { ModalOverlay, ModalContent, ModalHeader, FormGroup, ModalFooter } from 
 import {
   EMPTY_IMPORT_STATE,
   CAT_ICONS, CATS, fmt, fmtCurrency, competenciaHoje, formatarCompetencia,
-  getTransactionRawDate, getTransactionCompetencia, resolveCatDisplay,
+  getTransactionRawDate, getTransactionCompetencia,
   ehCategoriaDeGasto, agregarGastosPorCategoria, somarDespesasOrcaveis,
 } from '../components/dashboard/dashboardUtils';
 
@@ -101,6 +107,12 @@ const AppContainer = styled.div`
   --btn-hover-shadow:   ${p => p.$dark ? '0 8px 26px rgba(59,130,246,0.52)' : '0 6px 20px rgba(96,165,250,0.28)'};
   --dash-danger-soft:   ${p => p.$dark ? 'rgba(127,29,29,0.3)'   : '#fef2f2'};
   --dash-danger-border: ${p => p.$dark ? 'rgba(248,113,113,0.34)': '#fecaca'};
+  --dash-danger-text:   ${p => p.$dark ? '#fca5a5'   : '#b91c1c'};
+  --dash-positive:      ${p => p.$dark ? '#4ade80'   : '#15803d'};
+  --dash-negative:      ${p => p.$dark ? '#f87171'   : '#b91c1c'};
+  --dash-warn-soft:     ${p => p.$dark ? 'rgba(251,191,36,0.14)' : '#fef3c7'};
+  --dash-warn-border:   ${p => p.$dark ? 'rgba(251,191,36,0.35)' : '#fcd34d'};
+  --dash-warn-text:     ${p => p.$dark ? '#fcd34d'   : '#92400e'};
   --dash-shadow:        ${p => p.$dark ? '0 18px 40px rgba(0,4,16,0.55)'   : '0 16px 36px rgba(13,31,24,0.09)'};
   --dash-soft-shadow:   ${p => p.$dark ? '0 10px 28px rgba(0,4,16,0.40)'   : '0 10px 28px rgba(13,31,24,0.06)'};
 `;
@@ -312,6 +324,7 @@ const KpiGrid = styled.div`
   @media (min-width: 768px) { grid-template-columns: repeat(3, 1fr); }
 `;
 const KpiCard = styled.div`
+  height: 100%;
   background: ${p => p.$dark
     ? 'rgba(5,5,14,0.72)'
     : 'rgba(255,255,255,0.88)'};
@@ -357,11 +370,12 @@ const KpiVal = styled.p`
   letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
 `;
 const HiVal  = styled(KpiVal)`color: #fff;`;
-// Nota sob o KPI de Despesas: o card é saída de caixa total (inclui aportes), enquanto o
-// painel de Orçamento conta só consumo. Sem esta linha os dois números parecem divergir.
+// Nota sob o KPI de Despesas: sem ela, quem pagou a fatura ou fez um aporte procura o valor
+// aqui e acha que ele sumiu.
 const KpiHint = styled.p`
   margin-top: 0.45rem; font-size: 0.7rem; line-height: 1.35; color: var(--dash-muted);
 `;
+const HiHint = styled(KpiHint)`color: #fff;`;
 
 // ── Modais inline ─────────────────────────────────────────────────────────────
 const DeleteModal = ({ onConfirm, onCancel }) => (
@@ -457,7 +471,6 @@ function DashboardContent() {
   const [txDestino, setTxDestino] = useState(null);
   // Edição de transação — editTx guarda a transação sendo editada (null = modal fechado)
   const [editTx, setEditTx] = useState(null);
-  const [editForm, setEditForm] = useState({ categoria: 'Alimentação', valor: '', data: '' });
   const [investmentModal, setInvestmentModal] = useState(false);
   const [savingInvestment, setSavingInvestment] = useState(false);
   const [investmentForm, setInvestmentForm] = useState({ mes: competenciaHoje(), valor: '', descricao: '' });
@@ -506,8 +519,6 @@ function DashboardContent() {
   const [totalInvestido, setTotalInvestido] = useState(0);
   // Total do portfólio cadastrado na aba Investimentos (/investments API)
   const [portfolioTotal, setPortfolioTotal] = useState(0);
-  // Total acumulado nos cofrinhos
-  const [cofrinhoTotal, setCofrinhoTotal] = useState(0);
   // Sugestão mensal de investimento (renda × percentual — config do usuário)
   const [sugestaoMensal, setSugestaoMensal] = useState(0);
 
@@ -569,7 +580,6 @@ function DashboardContent() {
   const {
     transactions,
     transacoesMes,
-    resumoMes,
     initialLoading: loading,
     loadingMes,
     saving,
@@ -584,6 +594,14 @@ function DashboardContent() {
     requestDeleteAll,
     confirmDeleteAll,
   } = useTransactions(mesSelecionado, { notify, onMesesChanged: fetchMesesDisponiveis, onLimitesLoaded: handleLimitesLoaded });
+
+  // ── Conexão bancária ──────────────────────────────────────────────────────
+  const handleSincronizado = useCallback(() => {
+    clearCache();
+    fetchMesesDisponiveis();
+    return fetchMesSelecionado({ silent: true, skipCache: true });
+  }, [clearCache, fetchMesesDisponiveis, fetchMesSelecionado]);
+  const sincronizacao = useSincronizacaoBancaria({ onSincronizado: handleSincronizado });
 
   // ── Escape fecha o modal ativo ────────────────────────────────────────────
   // (declarado após useTransactions para que delConfirm já esteja inicializado)
@@ -624,24 +642,17 @@ function DashboardContent() {
       });
   }, [transactions, mesSelecionado]);
 
-  // ── Portfólio + cofrinhos (/investments — aba Investimentos) ─────────────
-  // Os saldos de ativos/cofrinhos ("goals") são derivados do ledger no backend
+  // ── Portfólio (/investments — aba Investimentos) ─────────────────────────
+  // O saldo dos ativos é derivado do ledger no backend
   // (recalcularSaldoDestino). Por isso, além de montar/voltar à aba, é preciso
   // re-buscar após cada aporte feito aqui no Dashboard — senão o painel exibe o
-  // saldo do destino desatualizado (integração Investimentos ↔ goals).
+  // saldo do destino desatualizado.
   const refetchPatrimonio = useCallback(() => {
     listarInvestimentos()
       .then(res => {
         const total = (res.investimentos || [])
           .reduce((sum, inv) => sum + Number(inv.valor || 0) + Number(inv.rendimento || 0), 0);
         setPortfolioTotal(total);
-      })
-      .catch(() => {});
-    listarCofrinhos()
-      .then(res => {
-        const total = (res.cofrinhos || [])
-          .reduce((sum, c) => sum + Number(c.atual || 0), 0);
-        setCofrinhoTotal(total);
       })
       .catch(() => {});
   }, []);
@@ -694,7 +705,7 @@ function DashboardContent() {
         const transacoesServidor = await fetchTransactionsByCompetencia(competenciasLegadas);
         const chavesExistentes = new Set(
           transacoesServidor.map(tx => gerarChaveTransacao({
-            data: String(getTransactionRawDate(tx) || '').slice(0, 10),
+            data: dataCivil(getTransactionRawDate(tx)),
             valor: tx.valor, descricao: tx.descricao,
           })),
         );
@@ -757,7 +768,7 @@ function DashboardContent() {
       const transacoesServidor = await fetchTransactionsByCompetencia(competenciasExtrato);
       const chavesExistentes = new Set([
         ...transacoesServidor.map(tx => gerarChaveTransacao({
-          data: String(getTransactionRawDate(tx) || '').slice(0, 10),
+          data: dataCivil(getTransactionRawDate(tx)),
           valor: tx.valor, descricao: tx.descricao,
         })),
         ...importedKeys,
@@ -817,7 +828,7 @@ function DashboardContent() {
       clearCache();
       await fetchMesSelecionado({ silent: true, skipCache: true });
       fetchMesesDisponiveis();
-      // Linhas de Investimentos no import alteram saldos de cofrinhos/ativos.
+      // Linhas de Investimentos no import alteram o saldo dos ativos.
       if (selecionadas.some(tx => tx.categoria === 'Investimentos')) refetchPatrimonio();
       notify(`${adicionadas.length} transações importadas com sucesso`);
     } catch (err) {
@@ -840,8 +851,8 @@ function DashboardContent() {
     const extra = txForm.categoria === 'Investimentos' ? (txDestino || {}) : {};
     const ok = await addTransaction({ ...txForm, descricao: desc, ...extra });
     if (ok) {
-      // Aporte atualiza o saldo do destino (cofrinho/ativo) no backend — re-busca
-      // os totais do painel de patrimônio para refletir o novo saldo do "goal".
+      // Aporte atualiza o saldo do ativo no backend — re-busca o total do
+      // painel de patrimônio.
       if (txForm.categoria === 'Investimentos') refetchPatrimonio();
       setTxModal(false);
       setTxForm({ tipo: 'despesa', valor: '', descricao: '', categoria: 'Alimentação' });
@@ -850,28 +861,15 @@ function DashboardContent() {
   };
 
   // ── Editar transação ──────────────────────────────────────────────────────
-  // Abre o modal pré-preenchido. A data vem como "YYYY-MM-DD" para o input type="date".
-  const openEditTransaction = useCallback((tx) => {
-    setEditForm({
-      categoria: tx.categoria || 'Outros',
-      valor: String(tx.valor ?? ''),
-      data: String(getTransactionRawDate(tx) || '').slice(0, 10),
-    });
-    setEditTx(tx);
-  }, []);
-
+  const openEditTransaction = useCallback((tx) => setEditTx(tx), []);
   const closeEditTransaction = () => setEditTx(null);
 
-  const handleSaveEdit = async () => {
-    if (!editForm.valor || Number(editForm.valor) <= 0) return notify('Informe um valor válido', 'error');
-    if (!editForm.categoria) return notify('Selecione uma categoria', 'error');
-    const changes = {
-      categoria: editForm.categoria,
-      valor: Number(editForm.valor),
-      ...(editForm.data ? { data_hora: editForm.data } : {}),
-    };
-    const ok = await editTransaction(editTx._id, changes);
-    if (ok) closeEditTransaction();
+  const handleSaveEdit = async (alteracoes) => {
+    const ok = await editTransaction(editTx._id, alteracoes);
+    if (!ok) return;
+    // Transação vinculada a um destino muda o saldo dele no backend.
+    if (editTx.investimentoRef || editTx.categoria === 'Investimentos') refetchPatrimonio();
+    closeEditTransaction();
   };
 
   // ── Investimentos ─────────────────────────────────────────────────────────
@@ -933,15 +931,11 @@ function DashboardContent() {
     return mesesDisponiveis;
   }, [mesesDisponiveis, mesSelecionado]);
 
-  const kpiReceitas = useMemo(
-    () => transacoesMes.filter(t => t.tipo === 'receita').reduce((acc, t) => acc + Number(t.valor || 0), 0),
-    [transacoesMes],
+  // RP-9: transferência fica fora dos dois totais e não existe saldo herdado do mês anterior.
+  const { receitas: kpiReceitas, despesas: kpiDespesas, resultado: kpiResultado } = useMemo(
+    () => calcularTotais(transacoesMes), [transacoesMes],
   );
-  const kpiDespesas = useMemo(
-    () => transacoesMes.filter(t => t.tipo === 'despesa').reduce((acc, t) => acc + Number(t.valor || 0), 0),
-    [transacoesMes],
-  );
-  const kpiSaldo = Number(resumoMes.saldo_inicial || 0) + kpiReceitas - kpiDespesas;
+  const temTransferencia = useMemo(() => transacoesMes.some(ehTransferencia), [transacoesMes]);
 
   // Gasto por categoria — aporte de investimento fica de fora (não é consumo).
   const gastosAtuais = useMemo(() => agregarGastosPorCategoria(transacoesMes), [transacoesMes]);
@@ -1000,14 +994,11 @@ function DashboardContent() {
 
   const totalOrcamento = Object.values(limites).reduce((a, b) => a + Number(b), 0);
 
-  // Despesa que o orçamento cobre: exclui aportes. `kpiDespesas` (KPI e saldo) continua
-  // sendo a saída de caixa total, senão `saldo_inicial + receitas − despesas` deixaria de
-  // fechar com o resumo do backend.
   const despesasOrcamento = useMemo(() => somarDespesasOrcaveis(transacoesMes), [transacoesMes]);
 
   const acima = totalOrcamento > 0 && despesasOrcamento > totalOrcamento;
 
-  // Aporte líquido do mês pela regra única do ledger (despesa entra, receita é saque).
+  // Aporte líquido do mês pela regra única do ledger (saída soma, entrada é resgate).
   // Mesma função usada pela aba Investimentos — as duas telas não podem divergir.
   const aporteMesSelecionado = useMemo(() => somarAportes(transacoesMes), [transacoesMes]);
 
@@ -1046,7 +1037,7 @@ function DashboardContent() {
   // ── Contadores animados ───────────────────────────────────────────────────
   const animReceitas = useCountUp(kpiReceitas);
   const animDespesas = useCountUp(kpiDespesas);
-  const animSaldo    = useCountUp(kpiSaldo);
+  const animResultado = useCountUp(kpiResultado);
 
   // ── Loading skeleton ─────────────────────────────────────────────────────
   if (loading) return (
@@ -1076,7 +1067,7 @@ function DashboardContent() {
       {/* Toast */}
       {toast.show && (
         <ToastContainer>
-          <Toast $type={toast.type}>
+          <Toast $type={toast.type} role={toast.type === 'error' ? 'alert' : 'status'}>
             {toast.type === 'error' ? <AlertTriangle size={16} /> : <CheckCircle size={16} />}
             {toast.message}
           </Toast>
@@ -1185,7 +1176,7 @@ function DashboardContent() {
             {/* Roteamento de aporte — destino obrigatório quando categoria é Investimentos (RW-1) */}
             {txForm.categoria === 'Investimentos' && (
               <FormGroup>
-                <SeletorDestinoInvestimento value={txDestino} onChange={setTxDestino} />
+                <SeletorDestinoInvestimento onChange={setTxDestino} />
               </FormGroup>
             )}
             <ModalFooter>
@@ -1200,64 +1191,14 @@ function DashboardContent() {
 
       {/* Modal: editar transação */}
       {editTx && (
-        <ModalOverlay onClick={e => e.target === e.currentTarget && closeEditTransaction()}>
-          <ModalContent>
-            <ModalHeader>
-              <h3>Editar Transação</h3>
-              <button onClick={closeEditTransaction}><X size={18} /></button>
-            </ModalHeader>
-            <FormGroup>
-              <label htmlFor="edit-desc">Descrição</label>
-              <input id="edit-desc" type="text" value={editTx.descricao || ''} disabled aria-label="Descrição da transação (não editável)" />
-            </FormGroup>
-            <FormGroup>
-              <label htmlFor="edit-data">Data</label>
-              <input id="edit-data" type="date" aria-label="Data da transação"
-                value={editForm.data} onChange={e => setEditForm({ ...editForm, data: e.target.value })} />
-            </FormGroup>
-            <FormGroup>
-              <label htmlFor="edit-valor">Valor (R$)</label>
-              <input id="edit-valor" type="number" min="0.01" step="0.01" placeholder="0,00" aria-label="Valor em reais"
-                value={editForm.valor} onChange={e => setEditForm({ ...editForm, valor: e.target.value })} />
-            </FormGroup>
-            <FormGroup>
-              <label htmlFor="edit-cat">Categoria</label>
-              <select id="edit-cat" aria-label="Categoria da transação" value={editForm.categoria} onChange={e => setEditForm({ ...editForm, categoria: e.target.value })}>
-                {/* Preserva a categoria atual quando ela não está nas opções padrão (ex.: assinaturas.* ou custom removida) */}
-                {!(
-                  visibleCats.filter(c => !customCatLabels.has(c)).includes(editForm.categoria) ||
-                  visibleGastosFix.some(({ key }) => GASTOS_FIXOS_PREFIX + key === editForm.categoria) ||
-                  customCats.some(({ label }) => label === editForm.categoria)
-                ) && (
-                  <option value={editForm.categoria}>
-                    {resolveCatDisplay(editForm.categoria).icon} {resolveCatDisplay(editForm.categoria).label}
-                  </option>
-                )}
-                {visibleCats.filter(c => !customCatLabels.has(c)).map(c => <option key={c} value={c}>{visibleCatIcons[c]} {c}</option>)}
-                {visibleGastosFix.length > 0 && (
-                  <optgroup label="── Gastos Fixos ──">
-                    {visibleGastosFix.map(({ key, label, icon }) => (
-                      <option key={key} value={GASTOS_FIXOS_PREFIX + key}>{icon} {label}</option>
-                    ))}
-                  </optgroup>
-                )}
-                {customCats.length > 0 && (
-                  <optgroup label="── Gastos Personalizados ──">
-                    {customCats.map(({ label, icon }) => (
-                      <option key={label} value={label}>{icon} {label}</option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-            </FormGroup>
-            <ModalFooter>
-              <button className="cancel" onClick={closeEditTransaction} disabled={saving}>Cancelar</button>
-              <button className="save" onClick={handleSaveEdit} disabled={saving}>
-                {saving ? 'Salvando...' : 'Salvar'}
-              </button>
-            </ModalFooter>
-          </ModalContent>
-        </ModalOverlay>
+        <EditarTransacaoModal
+          key={editTx._id}
+          transacao={editTx}
+          salvando={saving}
+          onSalvar={handleSaveEdit}
+          onFechar={closeEditTransaction}
+          notify={notify}
+        />
       )}
 
       {/* Modal: registrar aporte */}
@@ -1287,7 +1228,7 @@ function DashboardContent() {
             </FormGroup>
             {/* Destino obrigatório do aporte (RW-1 / decisão #5) */}
             <FormGroup>
-              <SeletorDestinoInvestimento value={investDestino} onChange={setInvestDestino} />
+              <SeletorDestinoInvestimento onChange={setInvestDestino} />
             </FormGroup>
             <ModalFooter>
               <button className="cancel" onClick={() => { setInvestmentModal(false); resetInvestmentForm(); }} disabled={savingInvestment}>Cancelar</button>
@@ -1307,6 +1248,7 @@ function DashboardContent() {
         saving={importingSave} onClose={closeImportModal} onConfirm={handleConfirmImport}
         onChangeCategory={handleImportCategoryChange} onChangeType={handleImportTypeChange}
         onToggleInclude={handleToggleImportedSelection}
+        temConexaoBancaria={sincronizacao.disponivel && sincronizacao.conexoes.length > 0}
         destinos={importDestinos} onChangeDestino={handleImportDestinoChange}
       />
 
@@ -1383,30 +1325,35 @@ function DashboardContent() {
                     <IconBox $t="out"><ArrowDownCircle size={18} /></IconBox>
                   </KpiHeader>
                   <KpiVal>R$ {fmt(animDespesas)}</KpiVal>
-                  {aporteMesSelecionado > 0 && (
-                    <KpiHint>
-                      Inclui R$ {fmt(aporteMesSelecionado)} em aportes, que não entram no orçamento.
-                    </KpiHint>
+                  {temTransferencia && (
+                    <KpiHint>Sem transferências, pagamentos de fatura e aportes.</KpiHint>
                   )}
                 </KpiCard>
               </RevealSection>
               <RevealSection $visible={visKpi} $delay={160}>
                 <HighlightCard $dark={isDark}>
                   <HiHeader>
-                    <h3>Saldo do Mês</h3>
+                    <h3>Resultado do mês</h3>
                     <IconBox $t="bal"><Wallet size={18} /></IconBox>
                   </HiHeader>
-                  <HiVal>R$ {fmt(animSaldo)}</HiVal>
+                  <HiVal>{fmtCurrency(animResultado)}</HiVal>
+                  <HiHint>Receitas menos despesas deste mês</HiHint>
                 </HighlightCard>
               </RevealSection>
             </KpiGrid>
+
+            {/* Contas bancárias: só aparece para quem tem a integração */}
+            {sincronizacao.disponivel && (
+              <Reveal>
+                <ContasPanel sincronizacao={sincronizacao} />
+              </Reveal>
+            )}
 
             {/* Investimentos */}
             <RevealSection ref={refInv} $visible={visInv} $delay={40}>
               <InvestmentPanel
                 totalInvestido={totalInvestido}
                 portfolioTotal={portfolioTotal}
-                cofrinhoTotal={cofrinhoTotal}
                 aporteMesSelecionado={aporteMesSelecionado}
                 ehMesAtual={ehMesAtual}
                 onRegisterAporte={openInvestmentModal}
@@ -1464,6 +1411,7 @@ function DashboardContent() {
                 loadingMes={loadingMes}
                 labelMes={labelMes}
                 highlightedIds={highlightedIds}
+                contas={sincronizacao.contas}
                 onEdit={openEditTransaction}
                 onDelete={requestDelete}
                 onDeleteAll={requestDeleteAll}

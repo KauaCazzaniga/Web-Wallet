@@ -1,5 +1,5 @@
 // Componente: ModalConfirmacao
-// Responsabilidade: confirmação de ação destrutiva (exclusão de ativo ou de cofrinho).
+// Responsabilidade: confirmação de ação destrutiva (exclusão de ativo).
 //   Existe porque `window.confirm` é proibido no projeto — confirmação é React + toast.
 // Depende de: ModalShell, investimentosStyles
 

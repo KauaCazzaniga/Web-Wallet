@@ -68,18 +68,6 @@ function buildController(Investment, connectDB, helpers = {}, User = null) {
     } = validators;
 
     const CONFIG_PADRAO = { rendaMensal: 0, percentualSugestao: 0.10 };
-    const competenciaHoje = () => {
-        const d = new Date();
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    };
-
-    const {
-        obterOuCriarWallet         = async () => ({ transacoes: [], resumo: {}, save: async () => {} }),
-        adicionarTransacaoNaWallet = () => ({}),
-        atualizarResumo            = () => {},
-        sincronizarCarteirasEmCadeia = async () => {},
-        recalcularSaldoDestino     = async () => 0,
-    } = helpers;
 
     const obterInvestimentoDoUsuario = async (id, usuario_id) => {
         const inv = await Investment.findOne({ _id: id, usuario_id, ativo: true });
@@ -167,37 +155,6 @@ function buildController(Investment, connectDB, helpers = {}, User = null) {
             } catch (err) {
                 if (err.status) return res.status(err.status).json({ erro: err.erro });
                 res.status(500).json({ erro: 'Erro ao atualizar investimento.' });
-            }
-        },
-
-        async aportar(req, res) {
-            try {
-                await connectDB();
-                const usuario_id = req.usuarioId;
-                const { id } = req.params;
-                const { valor, competencia } = req.body;
-                if (!valorPositivo(valor)) return res.status(400).json({ erro: 'Informe um valor de aporte maior que zero.' });
-                const comp = competencia !== undefined ? competencia : competenciaHoje();
-                if (!competenciaEhValida(comp)) return res.status(400).json({ erro: 'Competência inválida. Use o formato YYYY-MM.' });
-                const inv = await obterInvestimentoDoUsuario(id, usuario_id);
-                const valorAporte = sanitizarValor(valor);
-                const wallet = await obterOuCriarWallet(usuario_id, comp);
-                adicionarTransacaoNaWallet(wallet, {
-                    tipo: 'despesa',
-                    categoria: 'Investimentos',
-                    valor: valorAporte,
-                    descricao: `Aporte em ${inv.nome}`,
-                    investimentoRef: { destinoTipo: 'ativo', destinoId: String(inv._id) },
-                });
-                atualizarResumo(wallet);
-                await wallet.save();
-                await sincronizarCarteirasEmCadeia(usuario_id);
-                await recalcularSaldoDestino(usuario_id, 'ativo', String(inv._id));
-                const atualizado = await obterInvestimentoDoUsuario(id, usuario_id);
-                res.status(200).json({ mensagem: 'Aporte registrado com sucesso.', investimento: serializar(atualizado) });
-            } catch (err) {
-                if (err.status) return res.status(err.status).json({ erro: err.erro });
-                res.status(500).json({ erro: 'Erro ao registrar aporte.' });
             }
         },
 
@@ -499,61 +456,7 @@ describe('investmentController.remover', () => {
 describe('investmentController — aporte e valor derivado (RI-1..RI-5)', () => {
     beforeEach(() => { _findOneMock = null; });
 
-    it('aporte em ativo cria transação de despesa vinculada', async () => {
-        // Captura a transação adicionada à wallet pelo helper de baixo nível.
-        let txGravada = null;
-        let recalculado = null;
-        const fakeInv = makeFakeInv({ _id: 'inv-aporte', nome: 'CDB Itaú', saldoBase: 5000, valor: 5000 });
-        _findOneMock = () => Promise.resolve(fakeInv);
-
-        const helpers = {
-            obterOuCriarWallet: async () => ({ transacoes: [], resumo: {}, save: async () => {} }),
-            adicionarTransacaoNaWallet: (wallet, payload) => { txGravada = payload; return payload; },
-            recalcularSaldoDestino: async (uid, tipo, id) => { recalculado = { uid, tipo, id }; return 7000; },
-        };
-        const ctrlAporte = buildController(InvestmentMock, connectDBMock, helpers);
-
-        const req = makeReq({ params: { id: 'inv-aporte' }, body: { valor: 2000, competencia: '2026-06' } });
-        const res = makeRes();
-        await ctrlAporte.aportar(req, res);
-
-        assert.equal(res._status, 200);
-        // A transação criada é uma DESPESA vinculada ao ativo, categoria Investimentos.
-        assert.ok(txGravada, 'deveria ter gravado uma transação na wallet');
-        assert.equal(txGravada.tipo, 'despesa');
-        assert.equal(txGravada.categoria, 'Investimentos');
-        assert.equal(txGravada.valor, 2000);
-        assert.equal(txGravada.investimentoRef.destinoTipo, 'ativo');
-        assert.equal(txGravada.investimentoRef.destinoId, 'inv-aporte');
-        // E o saldo do destino foi reprojetado a partir do ledger.
-        assert.deepEqual(recalculado, { uid: 'user-123', tipo: 'ativo', id: 'inv-aporte' });
-    });
-
-    it('valor do ativo = saldoBase + soma dos aportes vinculados', async () => {
-        // saldoBase 1000; dois aportes (2000 + 500) → recalcular devolve 3500.
-        const fakeInv = makeFakeInv({ _id: 'inv-soma', saldoBase: 1000, valor: 1000 });
-        let chamadas = 0;
-        // findOne é chamado 2x (verificação + recarga pós-recálculo).
-        // Na recarga o valor já está materializado pelo recalcularSaldoDestino.
-        _findOneMock = () => {
-            chamadas += 1;
-            return Promise.resolve(chamadas >= 2 ? { ...fakeInv, valor: 3500, toObject() { return { ...this }; } } : fakeInv);
-        };
-
-        const helpers = {
-            recalcularSaldoDestino: async () => 3500, // saldoBase(1000) + Σ aportes(2500)
-        };
-        const ctrlSoma = buildController(InvestmentMock, connectDBMock, helpers);
-
-        const req = makeReq({ params: { id: 'inv-soma' }, body: { valor: 2500, competencia: '2026-06' } });
-        const res = makeRes();
-        await ctrlSoma.aportar(req, res);
-
-        assert.equal(res._status, 200);
-        // valor exibido = saldoBase + Σ aportes = 1000 + 2500 = 3500.
-        assert.equal(res._body.investimento.valor, 3500);
-    });
-
+    // Aporte e valor derivado (RI-1/RI-2) são testados sobre o controller real em aportes.test.js.
     it('atualizar rendimento NÃO cria transação no fluxo de caixa', async () => {
         let txCriada = false;
         let recalcChamado = false;

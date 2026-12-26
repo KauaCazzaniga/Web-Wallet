@@ -53,7 +53,7 @@ export default function CardsResumo({ resumo }) {
         <strong>{formatCurrencyBRL(resumo.totalDespesas)}</strong>
       </Card>
       <Card $tone={resumo.saldoPeriodo >= 0 ? '#1D9E75' : '#E24B4A'}>
-        <span>Saldo do período</span>
+        <span>Resultado do período</span>
         <strong>{formatCurrencyBRL(resumo.saldoPeriodo)}</strong>
       </Card>
       <Card $tone="var(--rel-heading)">

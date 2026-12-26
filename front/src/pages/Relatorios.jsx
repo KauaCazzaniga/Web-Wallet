@@ -20,6 +20,7 @@ import {
   processarMeses,
 } from '../utils/relatorioCalc';
 import { normalizeTransaction } from '../utils/transaction';
+import { rotuloTipo } from '../utils/movimentos';
 
 const AppContainer = styled.div`
   min-height: 100vh;
@@ -363,7 +364,9 @@ export default function Relatorios() {
     try {
       const results = await Promise.allSettled(meses.map(async (mes) => {
         const { data } = await api.get(`/wallet/extrato/${mes}`);
-        return Array.isArray(data?.transacoes) ? data.transacoes : [];
+        const lista = Array.isArray(data?.transacoes) ? data.transacoes : [];
+        // O extrato pedido é o mês em que a transação conta, mesmo quando a data é de outro.
+        return lista.map((transacao) => ({ competencia: mes, ...transacao }));
       }));
 
       const falhas = results.filter(r => r.status === 'rejected' && r.reason?.response?.status !== 404).length;
@@ -449,7 +452,7 @@ export default function Relatorios() {
       escapeCsv(tx.data || ''),
       escapeCsv(tx.descricao || ''),
       escapeCsv(tx.categoria || ''),
-      escapeCsv(tx.tipo === 'receita' ? 'Receita' : 'Despesa'),
+      escapeCsv(rotuloTipo(tx)),
       escapeCsv(Number(tx.valor || 0).toFixed(2).replace('.', ',')),
     ].join(','));
     const csv = [header, ...rows].join('\r\n');
@@ -520,7 +523,7 @@ export default function Relatorios() {
               <SectionHead>
                 <div>
                   <h1>Gastos por Mês</h1>
-                  <p>Analise receitas, despesas, saldo e evolução acumulada dentro do intervalo escolhido.</p>
+                  <p>Analise receitas, despesas e o resultado de cada mês do intervalo. Transferências não entram.</p>
                 </div>
                 {hasTransactions && (
                   <ExportBtn type="button" onClick={exportarCSV} aria-label="Exportar transações como CSV">

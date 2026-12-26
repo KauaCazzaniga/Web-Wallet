@@ -68,7 +68,7 @@ a tela em branco esperando um gatilho que não vai animar.
 
 - Animar **só** `transform` e `opacity`.
 - Barra de progresso é `scaleX()` com `transform-origin: left`, **nunca** `width` — `width`
-  força layout a cada quadro. Vale para `AtivoRow`, `CofrinhoCard` e `MetaInvestimentoCard`.
+  força layout a cada quadro. Vale para `AtivoRow` e `MetaInvestimentoCard`.
 - `will-change` só durante a animação, nunca permanente (o Motion já gerencia; não fixar
   `will-change` em CSS).
 - Todo bloco com transição CSS tem `@media (prefers-reduced-motion: reduce)` desligando-a.

@@ -244,7 +244,8 @@ export const FinanceProvider = ({ children, userKey }) => {
   }, [hiddenCatLabels, customCats]);
 
   const visibleCats = useMemo(() => [
-    ...ALL_CATS.filter(c => !hiddenCatLabels.includes(c)),
+    // Categoria personalizada com o mesmo nome de uma padrão vence, para não aparecer duas vezes.
+    ...ALL_CATS.filter(c => !hiddenCatLabels.includes(c) && !customCats.some(({ label }) => label === c)),
     ...customCats.map(c => c.label),
   ], [hiddenCatLabels, customCats]);
 

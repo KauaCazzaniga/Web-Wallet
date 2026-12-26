@@ -295,3 +295,52 @@ describe('TransactionList — paginação', () => {
     expect(screen.getByText(/1–15 de 20 transações/i)).toBeInTheDocument();
   });
 });
+
+// ── Lançamentos vindos do banco ───────────────────────────────────────────────
+
+describe('TransactionList — transferências e lançamentos do banco', () => {
+  const contas = [{ _id: 'c1', nome: 'Conta Corrente', numeroFinal: '4321', tipo: 'corrente' }];
+
+  it('transferência aparece neutra, sem sinal de ganho nem de gasto', () => {
+    renderList({ transacoesMes: [makeTx({
+      descricao: 'Pagamento da fatura', tipo: 'transferencia', direcao: 'saida', categoria: 'Transferência', valor: 900,
+    })] });
+    expect(screen.getByText('Transferência enviada')).toBeInTheDocument();
+    expect(screen.getByText('R$ 900,00')).toBeInTheDocument();
+    expect(screen.queryByText(/[+-] R\$ 900,00/)).not.toBeInTheDocument();
+  });
+
+  it('aplicação e resgate são nomeados pelo que são', () => {
+    const base = { tipo: 'transferencia', categoria: 'Investimentos' };
+    renderList({ transacoesMes: [
+      makeTx({ ...base, direcao: 'saida' }), makeTx({ ...base, direcao: 'entrada' }),
+    ] });
+    expect(screen.getByText('Aporte')).toBeInTheDocument();
+    expect(screen.getByText('Resgate')).toBeInTheDocument();
+  });
+
+  it('mostra a parcela, a pendência e a conta de origem', () => {
+    renderList({ contas, transacoesMes: [makeTx({
+      contaId: 'c1', situacao: 'pendente', parcela: { numero: 2, total: 3, dataCompra: '2026-04-10' },
+    })] });
+    expect(screen.getByText('2/3')).toBeInTheDocument();
+    expect(screen.getByText('Pendente')).toBeInTheDocument();
+    expect(screen.getByText('Conta Corrente ••4321')).toBeInTheDocument();
+  });
+
+  it('lançamento manual confirmado não ganha selo', () => {
+    renderList({ contas, transacoesMes: [makeTx({ contaId: null, situacao: 'confirmada', parcela: null })] });
+    expect(screen.queryByText('Pendente')).not.toBeInTheDocument();
+    expect(screen.queryByText(/••4321/)).not.toBeInTheDocument();
+  });
+
+  it('filtra só as transferências', async () => {
+    const { user } = renderList({ transacoesMes: [
+      makeTx({ descricao: 'Padaria' }),
+      makeTx({ descricao: 'Pix para mim', tipo: 'transferencia', direcao: 'saida', categoria: 'Transferência' }),
+    ] });
+    await user.selectOptions(screen.getByRole('combobox', { name: /filtrar por categoria/i }), 'Transferência');
+    expect(screen.getByText('Pix para mim')).toBeInTheDocument();
+    expect(screen.queryByText('Padaria')).not.toBeInTheDocument();
+  });
+});

@@ -96,6 +96,23 @@ describe('processarMeses', () => {
     expect(jan.saldo).toBe(1000);
   });
 
+  it('transferência não conta como receita nem como despesa', () => {
+    const [jan] = processarMeses([
+      txReceita('2024-01-10', 3000),
+      { data: '2024-01-12', valor: 900, tipo: 'transferencia', direcao: 'saida', categoria: 'Transferência' },
+      { data: '2024-01-13', valor: 400, tipo: 'transferencia', direcao: 'entrada', categoria: 'Investimentos' },
+    ], '2024-01', '2024-01');
+    expect(jan).toMatchObject({ receita: 3000, despesa: 0, saldo: 3000 });
+  });
+
+  it('parcela conta no mês da competência, mesmo com data de outro mês', () => {
+    const [jan, fev] = processarMeses(
+      [{ ...txDespesa('2024-01-20', 100), competencia: '2024-02' }], '2024-01', '2024-02',
+    );
+    expect(jan.despesa).toBe(0);
+    expect(fev.despesa).toBe(100);
+  });
+
   it('primeiro mês não tem variação (varReceita e varDespesa são null)', () => {
     const transacoes = [txReceita('2024-01-10', 1000)];
     const [jan] = processarMeses(transacoes, '2024-01', '2024-02');

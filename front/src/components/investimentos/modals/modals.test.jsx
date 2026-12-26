@@ -1,5 +1,5 @@
 // Testes: modais da aba Investimentos
-// Domínio: Investment (RI-1/RI-3) e Goal (RG-1) + acessibilidade do diálogo.
+// Domínio: Investment (RI-1/RI-3) + acessibilidade do diálogo.
 // A regra que motiva a casca compartilhada: o modal precisa **fechar** — por X, por Esc e
 // por clique fora — e a saída animada não pode deixar o diálogo preso na tela.
 // Rodar: vitest run (npm run test em front/)
@@ -9,9 +9,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ModalShell from './ModalShell';
 import ModalInvestimento from './ModalInvestimento';
-import ModalCofrinho from './ModalCofrinho';
 import ModalAporte from './ModalAporte';
-import ModalMovimentarCofrinho from './ModalMovimentarCofrinho';
 import ModalConfirmacao from './ModalConfirmacao';
 
 describe('ModalShell — fechar o diálogo', () => {
@@ -85,6 +83,12 @@ describe('ModalInvestimento — RI-3: valor é derivado', () => {
     expect(screen.getByText(/Use .Aportar. para movimentá-lo/)).toBeInTheDocument();
   });
 
+  it('com investimentos congelados, não manda usar uma ação que está pausada', () => {
+    render(<ModalInvestimento aberto edicao congelado form={form} />);
+    expect(screen.getByText(/fica como está enquanto os aportes em ativos/)).toBeInTheDocument();
+    expect(screen.queryByText(/Use .Aportar./)).not.toBeInTheDocument();
+  });
+
   it('propaga a mudança de campo para a página', async () => {
     const user = userEvent.setup();
     const onChangeCampo = vi.fn();
@@ -102,47 +106,79 @@ describe('ModalInvestimento — RI-3: valor é derivado', () => {
   });
 });
 
-describe('ModalCofrinho — cadastro da meta', () => {
-  const form = { nome: 'Viagem', icone: '✈️', cor: '#3b82f6', meta: '2000', prazo: '' };
+describe('ModalInvestimento — RR-1: rendimento derivado é read-only', () => {
+  const form = { tipo: 'CDB', nome: 'CDB Inter', taxa: '110% CDI', valor: '750', rendimento: '', mesInicio: '2026-08' };
 
-  it('não expõe o saldo atual (é projeção derivada das transações)', () => {
-    render(<ModalCofrinho aberto form={form} />);
-    expect(screen.queryByLabelText(/Valor atual/i)).not.toBeInTheDocument();
+  const derivado = {
+    rendimentoCalculado: true, indexador: 'CDI',
+    rendimento: 412.83, rendimentoLiquido: 350.91,
+  };
+  const manual = {
+    rendimentoCalculado: false, indexador: null,
+    rendimento: 120, rendimentoLiquido: 0,
+  };
+
+  it('bloqueia o campo de rendimento quando ele vem da taxa contratada', () => {
+    render(<ModalInvestimento aberto edicao form={form} derivado={derivado} />);
+    expect(screen.getByLabelText(/derivado da taxa/)).toBeDisabled();
   });
 
-  it('propaga a escolha de ícone', async () => {
+  it('mostra o rendimento derivado que o backend calculou', () => {
+    render(<ModalInvestimento aberto edicao form={form} derivado={derivado} />);
+    expect(screen.getByLabelText(/derivado da taxa/)).toHaveValue(412.83);
+  });
+
+  it('confirma sob a taxa qual indexador foi reconhecido', () => {
+    render(<ModalInvestimento aberto edicao form={form} derivado={derivado} />);
+    expect(screen.getByText(/Indexador reconhecido: CDI/)).toBeInTheDocument();
+  });
+
+  it('explica que o número se atualiza sozinho e informa o líquido', () => {
+    render(<ModalInvestimento aberto edicao form={form} derivado={derivado} />);
+    expect(screen.getByText(/atualiza sozinho/)).toBeInTheDocument();
+    expect(screen.getByText(/Líquido de IR e IOF: R\$\s*350,91/)).toBeInTheDocument();
+  });
+
+  it('libera o campo quando a taxa não é interpretável', () => {
+    // Sem indexador reconhecido o rendimento continua sendo digitação manual (RR-1).
+    render(<ModalInvestimento aberto edicao form={{ ...form, taxa: 'Variável', rendimento: '120' }} derivado={manual} />);
+    const campo = screen.getByLabelText('Rendimento acumulado (R$)');
+    expect(campo).not.toBeDisabled();
+    expect(campo).toHaveValue(120);
+  });
+
+  it('não mostra o selo do indexador num ativo manual', () => {
+    render(<ModalInvestimento aberto edicao form={form} derivado={manual} />);
+    expect(screen.queryByText(/Indexador reconhecido/)).not.toBeInTheDocument();
+  });
+
+  it('propaga a edição do rendimento manual para a página', async () => {
     const user = userEvent.setup();
     const onChangeCampo = vi.fn();
-    render(<ModalCofrinho aberto form={form} onChangeCampo={onChangeCampo} />);
+    render(
+      <ModalInvestimento
+        aberto edicao
+        form={{ ...form, taxa: 'Variável', rendimento: '12' }}
+        derivado={manual}
+        onChangeCampo={onChangeCampo}
+      />,
+    );
 
-    await user.click(screen.getByRole('button', { name: 'Ícone 🚗' }));
+    await user.type(screen.getByLabelText('Rendimento acumulado (R$)'), '3');
 
-    expect(onChangeCampo).toHaveBeenCalledWith('icone', '🚗');
+    expect(onChangeCampo).toHaveBeenCalledWith('rendimento', '123');
   });
 
-  it('propaga a escolha de cor', async () => {
-    const user = userEvent.setup();
-    const onChangeCampo = vi.fn();
-    render(<ModalCofrinho aberto form={form} onChangeCampo={onChangeCampo} />);
-
-    await user.click(screen.getByRole('button', { name: 'Cor #8b5cf6' }));
-
-    expect(onChangeCampo).toHaveBeenCalledWith('cor', '#8b5cf6');
-  });
-
-  it('só oferece excluir quando está editando', () => {
-    const { rerender } = render(<ModalCofrinho aberto form={form} />);
-    expect(screen.queryByRole('button', { name: 'Excluir' })).not.toBeInTheDocument();
-
-    rerender(<ModalCofrinho aberto edicao form={form} />);
-    expect(screen.getByRole('button', { name: 'Excluir' })).toBeInTheDocument();
+  it('não oferece o campo na criação — ainda não há curva nem histórico', () => {
+    render(<ModalInvestimento aberto form={form} />);
+    expect(screen.queryByLabelText(/Rendimento acumulado/)).not.toBeInTheDocument();
   });
 });
 
 describe('ModalAporte — RI-1: aporte é transação vinculada', () => {
-  it('avisa que o aporte entra como despesa do mês', () => {
+  it('avisa que o aporte é transferência e não conta como despesa', () => {
     render(<ModalAporte aberto ativo={{ id: 'a1', nome: 'CDB Inter' }} />);
-    expect(screen.getByText(/entra como despesa no fluxo de caixa/)).toBeInTheDocument();
+    expect(screen.getByText(/como transferência e não conta como despesa/)).toBeInTheDocument();
   });
 
   it('identifica o ativo alvo', () => {
@@ -172,18 +208,6 @@ describe('ModalAporte — RI-1: aporte é transação vinculada', () => {
   });
 });
 
-describe('ModalMovimentarCofrinho — depósito e saque', () => {
-  it('explica a convenção de sinal do valor', () => {
-    render(<ModalMovimentarCofrinho aberto cofrinho={{ id: 'c1', nome: 'Viagem', cor: '#3b82f6' }} />);
-    expect(screen.getByText(/positivo para depositar ou negativo para sacar/)).toBeInTheDocument();
-  });
-
-  it('aceita valor negativo no campo (saque)', () => {
-    render(<ModalMovimentarCofrinho aberto cofrinho={{ id: 'c1', nome: 'Viagem' }} valor="-200" />);
-    expect(screen.getByLabelText('Valor (R$)')).toHaveValue(-200);
-  });
-});
-
 describe('ModalConfirmacao — ação destrutiva', () => {
   it('avisa que a ação é irreversível', () => {
     render(<ModalConfirmacao aberto titulo="Excluir investimento" />);
@@ -193,7 +217,7 @@ describe('ModalConfirmacao — ação destrutiva', () => {
   it('confirma a exclusão', async () => {
     const user = userEvent.setup();
     const onConfirmar = vi.fn();
-    render(<ModalConfirmacao aberto titulo="Excluir cofrinho" onConfirmar={onConfirmar} />);
+    render(<ModalConfirmacao aberto titulo="Excluir investimento" onConfirmar={onConfirmar} />);
 
     await user.click(screen.getByRole('button', { name: 'Excluir' }));
 
@@ -201,7 +225,7 @@ describe('ModalConfirmacao — ação destrutiva', () => {
   });
 
   it('desabilita os botões enquanto a exclusão está em curso', () => {
-    render(<ModalConfirmacao aberto titulo="Excluir cofrinho" processando />);
+    render(<ModalConfirmacao aberto titulo="Excluir investimento" processando />);
     expect(screen.getByRole('button', { name: 'Removendo…' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
   });

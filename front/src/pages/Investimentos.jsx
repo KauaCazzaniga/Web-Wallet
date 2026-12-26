@@ -15,11 +15,11 @@ import {
 } from 'lucide-react';
 import {
   listarInvestimentos, criarInvestimento, atualizarInvestimento, removerInvestimento,
-  listarCofrinhos, criarCofrinho, atualizarCofrinho, depositarCofrinho, removerCofrinho,
   obterConfigInvestimento, salvarConfigInvestimento,
   aportarAtivo, obterAportesPorCompetencia,
 } from '../services/investments';
 import { derivarEvolucaoAportes, MESES_EVOLUCAO } from '../utils/aportes';
+import { APORTE_ATIVO_PAUSADO, MOTIVO_APORTE_PAUSADO } from '../constants/investimentos';
 import { competenciaHoje } from '../components/dashboard/dashboardUtils';
 import Reveal from '../motion/Reveal';
 import { DUR_CSS, EASE_CSS } from '../motion/tokens';
@@ -27,11 +27,8 @@ import EvolucaoPatrimonialChart from '../components/investimentos/EvolucaoPatrim
 import InvestimentosKpis from '../components/investimentos/InvestimentosKpis';
 import MetaInvestimentoPanel from '../components/investimentos/MetaInvestimentoPanel';
 import CarteiraPanel from '../components/investimentos/CarteiraPanel';
-import CofrinhosPanel from '../components/investimentos/CofrinhosPanel';
 import ModalInvestimento from '../components/investimentos/modals/ModalInvestimento';
-import ModalCofrinho from '../components/investimentos/modals/ModalCofrinho';
 import ModalAporte from '../components/investimentos/modals/ModalAporte';
-import ModalMovimentarCofrinho from '../components/investimentos/modals/ModalMovimentarCofrinho';
 import ModalConfirmacao from '../components/investimentos/modals/ModalConfirmacao';
 import { Spinner, LoadingBox } from '../components/investimentos/investimentosStyles';
 
@@ -274,7 +271,6 @@ export default function Investimentos() {
 
   // ── State de dados (API) ──────────────────────────────────
   const [investimentos, setInvestimentos] = useState([]);
-  const [cofrinhos, setCofrinhos]         = useState([]);
   // Série de aportes lida do ledger: [{ competencia, aporte }] em ordem cronológica.
   const [aportesPorMes, setAportesPorMes] = useState([]);
   const [loading, setLoading]             = useState(true);
@@ -287,19 +283,11 @@ export default function Investimentos() {
   // ── Modais ────────────────────────────────────────────────
   const [invModal, setInvModal]   = useState(false);
   const [invEdit, setInvEdit]     = useState(null);
-  const [invForm, setInvForm]     = useState({ tipo: 'CDB', nome: '', taxa: '', valor: '', mesInicio: '' });
+  const [invForm, setInvForm]     = useState({ tipo: 'CDB', nome: '', taxa: '', valor: '', rendimento: '', mesInicio: '' });
   const [invDelId, setInvDelId]   = useState(null);
 
-  const [cofModal, setCofModal]   = useState(false);
-  const [cofEdit, setCofEdit]     = useState(null);
-  const [cofForm, setCofForm]     = useState({ nome: '', icone: '✈️', cor: '#3b82f6', meta: '', prazo: '' });
-  const [cofDelId, setCofDelId]   = useState(null);
-
-  // Modais com alvo guardam `{ aberto, alvo }` em vez de só o alvo: o alvo precisa
+  // O modal com alvo guarda `{ aberto, alvo }` em vez de só o alvo: o alvo precisa
   // continuar preenchido enquanto a saída animada roda, senão o nome some no meio do fade.
-  const [depModal, setDepModal]   = useState({ aberto: false, alvo: null }); // alvo: { id, nome, cor }
-  const [depValor, setDepValor]   = useState('');
-
   const [aporteModal, setAporteModal] = useState({ aberto: false, alvo: null }); // alvo: { id, nome }
   const [aporteValor, setAporteValor] = useState('');
 
@@ -319,14 +307,12 @@ export default function Investimentos() {
   const carregarDados = useCallback(async () => {
     setLoading(true);
     try {
-      const [resInv, resCof, resCfg, resAportes] = await Promise.all([
+      const [resInv, resCfg, resAportes] = await Promise.all([
         listarInvestimentos(),
-        listarCofrinhos(),
         obterConfigInvestimento(),
         obterAportesPorCompetencia(mesAtual),
       ]);
       setInvestimentos(resInv.investimentos || []);
-      setCofrinhos(resCof.cofrinhos || []);
       setAportesPorMes(resAportes || []);
       if (resCfg) {
         setRendaInput(resCfg.rendaMensal > 0 ? String(resCfg.rendaMensal) : '');
@@ -343,8 +329,7 @@ export default function Investimentos() {
 
   /**
    * Recarrega apenas a série de aportes do ledger. Toda mutação que cria/remove uma
-   * transação vinculada (aporte em ativo, depósito/saque em cofrinho) precisa chamar isto:
-   * sem o refetch o "Aporte do Mês" e a evolução patrimonial ficam defasados até o
+   * transação vinculada (aporte em ativo) precisa chamar isto: sem o refetch o "Aporte do Mês" e a evolução patrimonial ficam defasados até o
    * próximo mount da página.
    */
   const recarregarAportes = useCallback(async () => {
@@ -356,14 +341,12 @@ export default function Investimentos() {
   }, [mesAtual]);
 
   // ── Derivados ────────────────────────────────────────────
-  const patrimonioInv   = investimentos.reduce((s, i) => s + i.valor + (i.rendimento || 0), 0);
-  const patrimonioMeta  = cofrinhos.reduce((s, c) => s + c.atual, 0);
-  const patrimonioTotal = patrimonioInv + patrimonioMeta;
+  const patrimonioTotal = investimentos.reduce((s, i) => s + i.valor + (i.rendimento || 0), 0);
   const rendimentoTotal = investimentos.reduce((s, i) => s + (i.rendimento || 0), 0);
 
   // Aporte do mês corrente lido do LEDGER (transações 'Investimentos' da competência).
   // Não derivar de `mesInicio`: esse campo é o mês de criação do ativo, então aporte em
-  // ativo antigo não contaria e depósito em cofrinho (que não tem mesInicio) nunca contaria.
+  // ativo antigo não contaria.
   const aporteMes = aportesPorMes.find(a => a.competencia === mesAtual)?.aporte ?? 0;
 
   // Evolução patrimonial derivada da mesma série do ledger, ancorada no patrimônio atual.
@@ -407,10 +390,15 @@ export default function Investimentos() {
   function abrirInvModal(inv = null) {
     if (inv) {
       setInvEdit(inv.id);
-      setInvForm({ tipo: inv.tipo, nome: inv.nome, taxa: inv.taxa, valor: String(inv.valor), mesInicio: inv.mesInicio });
+      setInvForm({
+        tipo: inv.tipo, nome: inv.nome, taxa: inv.taxa, valor: String(inv.valor),
+        // RR-1: só faz sentido editar o rendimento quando ele NÃO é derivado da curva.
+        rendimento: inv.rendimentoCalculado ? '' : String(inv.rendimento ?? ''),
+        mesInicio: inv.mesInicio,
+      });
     } else {
       setInvEdit(null);
-      setInvForm({ tipo: 'CDB', nome: '', taxa: '', valor: '', mesInicio: mesAtual });
+      setInvForm({ tipo: 'CDB', nome: '', taxa: '', valor: '', rendimento: '', mesInicio: mesAtual });
     }
     setInvModal(true);
   }
@@ -424,14 +412,24 @@ export default function Investimentos() {
         // RI-3: `valor` é derivado dos aportes e o PUT o rejeita com 400. Só metadados
         // vão no payload — para mudar o saldo o caminho é "Aportar" (transação vinculada).
         const { tipo, nome, taxa, mesInicio } = invForm;
-        const atualizado = await atualizarInvestimento(invEdit, { tipo, nome, taxa, mesInicio });
+        // RR-1: `rendimento` só entra no payload quando o ativo é de rendimento manual —
+        // com indexador reconhecido o backend responde 400, como já faz com `valor` (RI-3).
+        const alvo = investimentos.find(i => i.id === invEdit);
+        const payload = { tipo, nome, taxa, mesInicio };
+        if (!alvo?.rendimentoCalculado && invForm.rendimento !== '') {
+          payload.rendimento = Number(invForm.rendimento) || 0;
+        }
+        const atualizado = await atualizarInvestimento(invEdit, payload);
         setInvestimentos(prev => prev.map(i => i.id === invEdit ? atualizado : i));
         notify('Investimento atualizado.');
       } else {
         // Na criação o valor é o saldo pré-existente do ativo (vira `saldoBase` no backend).
         const valor = Number(invForm.valor);
         if (!valor || valor <= 0) { notify('Informe o valor já aportado neste ativo.', 'error'); return; }
-        const novo = await criarInvestimento({ ...invForm, valor });
+        // Na criação o rendimento nunca vai no payload: se a taxa for reconhecida o
+        // backend rejeita (RR-1), e se não for a primeira leitura já devolve 0.
+        const { rendimento: _ignorado, ...metadados } = invForm;
+        const novo = await criarInvestimento({ ...metadados, valor });
         setInvestimentos(prev => [...prev, novo]);
         notify('Investimento registrado!');
       }
@@ -444,8 +442,8 @@ export default function Investimentos() {
   }
 
   /**
-   * Registra um aporte no ativo (RI-1): cria uma transação `despesa` vinculada no fluxo
-   * de caixa e reprojeta o `valor`. Refaz a leitura do ledger para o hero, o indicador do
+   * Registra um aporte no ativo (RI-1): cria uma transferência vinculada no extrato
+   * do mês e reprojeta o `valor`. Refaz a leitura do ledger para o hero, o indicador do
    * mês e a evolução patrimonial refletirem o aporte imediatamente.
    */
   async function aportar() {
@@ -478,74 +476,6 @@ export default function Investimentos() {
     } finally {
       setSaving(false);
       setInvDelId(null);
-    }
-  }
-
-  // ── CRUD Cofrinhos ────────────────────────────────────────
-  function abrirCofModal(cof = null) {
-    if (cof) {
-      setCofEdit(cof.id);
-      setCofForm({ nome: cof.nome, icone: cof.icone, cor: cof.cor, meta: String(cof.meta), prazo: cof.prazo || '' });
-    } else {
-      setCofEdit(null);
-      setCofForm({ nome: '', icone: '✈️', cor: '#3b82f6', meta: '', prazo: '' });
-    }
-    setCofModal(true);
-  }
-
-  async function salvarCof() {
-    const meta = Number(cofForm.meta);
-    if (!cofForm.nome.trim() || !meta || meta <= 0) { notify('Preencha nome e meta.', 'error'); return; }
-    setSaving(true);
-    try {
-      if (cofEdit) {
-        const atualizado = await atualizarCofrinho(cofEdit, { ...cofForm, meta });
-        setCofrinhos(prev => prev.map(c => c.id === cofEdit ? atualizado : c));
-        notify('Cofrinho atualizado.');
-      } else {
-        const novo = await criarCofrinho({ ...cofForm, meta });
-        setCofrinhos(prev => [...prev, novo]);
-        notify('Cofrinho criado!');
-      }
-      setCofModal(false);
-    } catch (err) {
-      notify(err?.response?.data?.erro || 'Erro ao salvar cofrinho.', 'error');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function excluirCof() {
-    setSaving(true);
-    try {
-      await removerCofrinho(cofDelId);
-      setCofrinhos(prev => prev.filter(c => c.id !== cofDelId));
-      notify('Cofrinho removido.');
-    } catch {
-      notify('Erro ao remover cofrinho.', 'error');
-    } finally {
-      setSaving(false);
-      setCofDelId(null);
-    }
-  }
-
-  async function movimentarCofrinho() {
-    const valor = Number(depValor);
-    if (!valor) { notify('Informe um valor diferente de zero.', 'error'); return; }
-    setSaving(true);
-    try {
-      const alvo = depModal.alvo;
-      const atualizado = await depositarCofrinho(alvo.id, valor);
-      setCofrinhos(prev => prev.map(c => c.id === alvo.id ? atualizado : c));
-      setDepModal(m => ({ ...m, aberto: false }));
-      setDepValor('');
-      notify(valor > 0 ? 'Depósito registrado!' : 'Retirada registrada.');
-      // Depósito/saque também é transação vinculada — atualiza o ledger derivado.
-      await recarregarAportes();
-    } catch (err) {
-      notify(err?.response?.data?.erro || 'Erro ao movimentar cofrinho.', 'error');
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -623,8 +553,6 @@ export default function Investimentos() {
                   patrimonioTotal={patrimonioTotal}
                   aporteMes={aporteMes}
                   rendimentoTotal={rendimentoTotal}
-                  totalCofrinhos={patrimonioMeta}
-                  qtdCofrinhos={cofrinhos.length}
                   evolucao={evolucao}
                   aportesPorMes={aportesPorMes}
                 />
@@ -651,19 +579,12 @@ export default function Investimentos() {
                 {/* 5 — carteira */}
                 <CarteiraPanel
                   investimentos={investimentos}
-                  total={patrimonioInv}
+                  total={patrimonioTotal}
+                  motivoAportePausado={APORTE_ATIVO_PAUSADO ? MOTIVO_APORTE_PAUSADO : undefined}
                   onNovo={() => abrirInvModal()}
                   onAportar={(inv) => { setAporteModal({ aberto: true, alvo: { id: inv.id, nome: inv.nome } }); setAporteValor(''); }}
                   onEditar={(inv) => abrirInvModal(inv)}
                   onExcluir={(inv) => setInvDelId(inv.id)}
-                />
-
-                {/* 6 — cofrinhos */}
-                <CofrinhosPanel
-                  cofrinhos={cofrinhos}
-                  onNovo={() => abrirCofModal()}
-                  onEditar={(cof) => abrirCofModal(cof)}
-                  onMovimentar={(cof) => { setDepModal({ aberto: true, alvo: { id: cof.id, nome: cof.nome, cor: cof.cor } }); setDepValor(''); }}
                 />
               </>
             )}
@@ -700,31 +621,12 @@ export default function Investimentos() {
         aberto={invModal}
         edicao={!!invEdit}
         form={invForm}
+        congelado={APORTE_ATIVO_PAUSADO}
+        derivado={invEdit ? investimentos.find(i => i.id === invEdit) : null}
         salvando={saving}
         onChangeCampo={(campo, valor) => setInvForm(f => ({ ...f, [campo]: valor }))}
         onSalvar={salvarInv}
         onFechar={() => setInvModal(false)}
-      />
-
-      <ModalCofrinho
-        aberto={cofModal}
-        edicao={!!cofEdit}
-        form={cofForm}
-        salvando={saving}
-        onChangeCampo={(campo, valor) => setCofForm(f => ({ ...f, [campo]: valor }))}
-        onSalvar={salvarCof}
-        onExcluir={() => { setCofDelId(cofEdit); setCofModal(false); }}
-        onFechar={() => setCofModal(false)}
-      />
-
-      <ModalMovimentarCofrinho
-        aberto={depModal.aberto}
-        cofrinho={depModal.alvo}
-        valor={depValor}
-        salvando={saving}
-        onChangeValor={setDepValor}
-        onConfirmar={movimentarCofrinho}
-        onFechar={() => setDepModal(m => ({ ...m, aberto: false }))}
       />
 
       <ModalAporte
@@ -743,14 +645,6 @@ export default function Investimentos() {
         processando={saving}
         onConfirmar={excluirInv}
         onFechar={() => setInvDelId(null)}
-      />
-
-      <ModalConfirmacao
-        aberto={!!cofDelId}
-        titulo="Excluir cofrinho"
-        processando={saving}
-        onConfirmar={excluirCof}
-        onFechar={() => setCofDelId(null)}
       />
 
     </AppContainer>

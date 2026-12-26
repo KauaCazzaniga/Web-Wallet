@@ -23,6 +23,35 @@ Cada linha com `categoria === 'Investimentos'` exibe um `SeletorDestinoInvestime
 linha; o botão **Confirmar fica desabilitado** enquanto alguma linha de investimento incluída
 estiver sem destino (decisão #4 / RW-1).
 
+Com `temConexaoBancaria` mostra um aviso (`role="note"`) de possível duplicação: o PDF pode
+trazer as mesmas compras que a sincronização bancária já trouxe.
+
+### `dashboard/ContasPanel.jsx`
+Cartão "Contas". Recebe o retorno de `useSincronizacaoBancaria` em `sincronizacao` e não faz
+fetch. Com `disponivel: false` devolve `null` (RP-15). **Disponível em contas e devido nos
+cartões nunca são somados.** O botão usa `aria-disabled` (o foco não se perde ao clicar) e a
+região `role="status"` fica sempre no DOM, senão a mensagem não é anunciada.
+
+### `dashboard/EditarTransacaoModal.jsx`
+Edição de transação, extraída do Dashboard. As regras moram em `utils/edicaoTransacao`. Envia
+**só os campos alterados**: campo enviado é campo congelado contra a sincronização (RP-7).
+O PATCH não aceita `investimentoRef`; escolher `Investimentos` aqui não altera o saldo de
+nenhum ativo, e o modal diz isso.
+
+### `dashboard/TransactionList.jsx`
+Transferência é neutra: sem sinal, sem verde nem vermelho, com selo do que ela é
+(`rotuloTipo`). Mostra a conta, a parcela (`2/3`) e o selo "Pendente". Até 600 px as colunas
+Categoria e Data somem e a categoria desce para junto da descrição (`CategoriaMovel`): sem
+isso a tabela era cortada, porque `TableScroll` esconde o excedente.
+
+### `SubscriptionPanel.jsx` / `SubscriptionCard.jsx`
+Assinatura é só acompanhamento: **não existe mais "lançar"** (RP-14), a cobrança vem do
+extrato. `next_charge_date` é exibida por `dataCivil`, para não recuar um dia no fuso do Brasil.
+
+### `AIAdvisor.jsx`
+O contexto enviado traz receitas, despesas e resultado do mês, sem saldo herdado, e o prompt
+explica que transferência não é gasto.
+
 ### `dashboard/MetaInvestimentoCard.jsx`
 Indicador da meta de investimento mensal. Props `{ aportadoNoMes, sugestaoMensal, onConfigurarRenda }`.
 Semântica de cores **invertida** (RM-4): aportado `<` sugestão = vermelho ("faltam R$ X");
@@ -42,19 +71,18 @@ Linha editável dentro do `ImportModal` — permite ao usuário ajustar categori
 tipo e valor de cada transação antes de importar.
 
 ### `SeletorDestinoInvestimento.jsx`
-Seletor do destino de um aporte de investimento. Lista os cofrinhos existentes pelo nome
-(via `listarCofrinhos`) + os 9 tipos genéricos de ativo (`TIPOS_INVESTIMENTO`) + opção
-"➕ Novo cofrinho". Mini-forms inline para criar cofrinho (nome, meta, cor, ícone) ou
-personalizar um ativo (nome, taxa).
+Destino de um aporte: tipo de ativo (`TIPOS_INVESTIMENTO`) + nome e taxa. Não busca nada na
+API. **Os cofrinhos foram descontinuados na interface** (2026-12): os dados seguem no banco,
+mas nenhuma tela os lista nem os oferece como destino.
 
-Props `{ value, onChange }`:
-- `value`: `{ investimentoRef } | { novoDestino } | null`.
-- `onChange(destino)`: cofrinho existente → `{ investimentoRef:{ destinoTipo:'cofrinho', destinoId } }`;
-  novo cofrinho → `{ novoDestino:{ destinoTipo:'cofrinho', nome, valorMeta, cor, icone } }`;
-  novo ativo → `{ novoDestino:{ destinoTipo:'ativo', nome, tipo, taxa } }`; ou `null`. Só emite
-  destino válido quando os campos mínimos estão preenchidos.
+Prop `onChange(destino)`: `{ novoDestino:{ destinoTipo:'ativo', nome, tipo, taxa } }` quando há
+tipo e nome; `null` enquanto incompleto ou ao trocar o tipo. Cada aporte cria um ativo novo:
+não há opção de escolher um ativo existente.
 
-Reutilizado em: Nova Transação, Registrar Aporte (Dashboard), `ImportModal` (por linha) e edição.
+Com `APORTE_ATIVO_PAUSADO`, escolher um tipo de ativo mostra uma nota: a transação é gravada,
+mas o valor do ativo não muda até a etapa 2 (RP-12).
+
+Reutilizado em: Nova Transação, Registrar Aporte (Dashboard) e `ImportModal` (por linha).
 
 ### `GerenciarMetas.jsx`
 Modal autônomo de gerenciamento de metas de gastos. Lê e salva `metas` e
@@ -79,13 +107,16 @@ não resolve → fundo/inputs transparentes). Fallback para `document.body` se o
 
 Props: `{ mesSelecionado, notify, onSaved }`
 
+### `dashboard/InvestmentPanel.jsx`
+Capital (soma dos ativos, com rendimento) ao lado do aporte do mês, e o botão "Registrar
+aporte". Não repetir o mesmo total num segundo bloco.
+
 ## Subpastas
 
 - `relatorios/` — componentes exclusivos da página Relatórios (ver CLAUDE.md lá)
 - `investimentos/` — blocos da aba Investimentos (**ver `investimentos/CLAUDE.md`**):
   `InvestimentosKpis` (hero + faixa), `MetaInvestimentoPanel`, `CarteiraPanel`/`AtivoRow`,
-  `CofrinhosPanel`/`CofrinhoCard`, `Sparkline`, `EvolucaoPatrimonialChart`, `modals/` (os 5
-  modais), `investimentosStyles.js` e `investimentosUtils.js`
+  `Sparkline`, `EvolucaoPatrimonialChart`, `modals/` (casca + 3 modais), `investimentosStyles.js` e `investimentosUtils.js`
 
 ### `investimentos/EvolucaoPatrimonialChart.jsx`
 Painel de evolução patrimonial. Props `{ dados, meses }` — `dados` é a série de

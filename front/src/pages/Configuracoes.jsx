@@ -12,6 +12,7 @@ import { AuthContext } from '../contexts/AuthContext';
 import { ThemeContext } from '../contexts/ThemeContext';
 import { useFinance } from '../context/FinanceContext';
 import api from '../services/api';
+import { rotuloTipo } from '../utils/movimentos';
 import { CAT_ICONS, competenciaHoje } from '../components/dashboard/dashboardUtils';
 import { resolverCategoria } from '../utils/categorizador';
 import { GASTOS_FIXOS } from '../constants/gastosFixos';
@@ -1156,7 +1157,7 @@ function ExportSection({ userKey }) {
           t.data || t.data_hora || '',
           `"${(t.descricao || '').replace(/"/g, '""')}"`,
           String(t.valor || 0).replace('.', ','),
-          t.tipo || '',
+          rotuloTipo(t).toLowerCase(),
           resolverCategoria(t.categoria) || '',
           t.competencia || '',
         ]),
@@ -1336,7 +1337,7 @@ function ExportSection({ userKey }) {
         <PanelBody>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '0.75rem' }}>
             {[
-              { icon: '💸', label: 'Transações',    desc: 'Receitas e despesas do período', inCSV: true,  inJSON: true },
+              { icon: '💸', label: 'Transações',    desc: 'Receitas, despesas e transferências do período', inCSV: true,  inJSON: true },
               { icon: '🎯', label: 'Metas de gasto', desc: 'Limites por categoria',         inCSV: false, inJSON: true },
               { icon: '📈', label: 'Investimentos',  desc: 'Aportes registrados',            inCSV: false, inJSON: true },
               { icon: '🏠', label: 'Gastos fixos',   desc: 'Metas de despesas fixas',        inCSV: false, inJSON: true },

@@ -1,6 +1,5 @@
 // Serviço: investments
-// Responsabilidade: wrapper axios para os endpoints de investimentos e cofrinhos.
-//   Normaliza os campos da API para o formato usado nos componentes.
+// Responsabilidade: wrapper axios para os endpoints de investimentos.
 // Depende de: api.js (instância axios com JWT)
 
 import api from './api';
@@ -19,29 +18,6 @@ import { somarAportes, competenciasRecentes, MESES_EVOLUCAO } from '../utils/apo
 export const TIPOS_INVESTIMENTO = Object.freeze([
   'CDB', 'LCI', 'LCA', 'Tesouro', 'Poupança', 'Ações', 'FII', 'Cripto', 'Outro',
 ]);
-
-// ─────────────────────────────────────────────────────────────
-// NORMALIZAÇÃO
-// ─────────────────────────────────────────────────────────────
-
-/**
- * A API retorna { valorMeta, valorAtual, progresso, concluido }.
- * O componente usa { meta, atual } — normaliza aqui para não vazar
- * a nomenclatura interna do backend para dentro dos componentes.
- * @param {object} goal - resposta bruta da API
- * @returns {object}
- */
-const normalizarCofrinho = (goal) => ({
-  id:        goal.id,
-  nome:      goal.nome,
-  icone:     goal.icone,
-  cor:       goal.cor,
-  meta:      goal.valorMeta,
-  atual:     goal.valorAtual,
-  prazo:     goal.prazo ?? null,
-  progresso: goal.progresso,
-  concluido: goal.concluido,
-});
 
 // ─────────────────────────────────────────────────────────────
 // INVESTIMENTOS
@@ -87,82 +63,12 @@ export const removerInvestimento = async (id) => {
 };
 
 // ─────────────────────────────────────────────────────────────
-// COFRINHOS
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Lista todos os cofrinhos ativos do usuário.
- * @returns {Promise<{ cofrinhos: object[], resumo: object }>}
- */
-export const listarCofrinhos = async () => {
-  const { data } = await api.get('/investments/goals');
-  return {
-    cofrinhos: data.cofrinhos.map(normalizarCofrinho),
-    resumo: data.resumo,
-  };
-};
-
-/**
- * Cria um novo cofrinho.
- * @param {{ nome, icone, cor, valorMeta, prazo }} payload
- * @returns {Promise<object>} cofrinho criado (normalizado)
- */
-export const criarCofrinho = async (payload) => {
-  const { data } = await api.post('/investments/goals', {
-    ...payload,
-    valorMeta: payload.meta ?? payload.valorMeta,
-  });
-  return normalizarCofrinho(data.cofrinho);
-};
-
-/**
- * Atualiza metadados de um cofrinho.
- * @param {string} id
- * @param {object} payload
- * @returns {Promise<object>} cofrinho atualizado (normalizado)
- */
-export const atualizarCofrinho = async (id, payload) => {
-  const { data } = await api.put(`/investments/goals/${id}`, {
-    ...payload,
-    valorMeta: payload.meta ?? payload.valorMeta,
-  });
-  return normalizarCofrinho(data.cofrinho);
-};
-
-/**
- * Deposita ou retira valor de um cofrinho.
- * Valor positivo = depósito. Valor negativo = retirada.
- * Cria uma transação vinculada no fluxo de caixa na competência informada
- * (despesa para depósito, receita para saque). Se `competencia` for omitida,
- * o backend usa a competência atual — mantém compatibilidade com chamadas antigas.
- * @param {string} id
- * @param {number} valor
- * @param {string} [competencia] - competência alvo no formato 'YYYY-MM' (opcional)
- * @returns {Promise<object>} cofrinho atualizado (normalizado)
- */
-export const depositarCofrinho = async (id, valor, competencia) => {
-  const body = { valor };
-  if (competencia) body.competencia = competencia;
-  const { data } = await api.patch(`/investments/goals/${id}/depositar`, body);
-  return normalizarCofrinho(data.cofrinho);
-};
-
-/**
- * Remove (soft-delete) um cofrinho.
- * @param {string} id
- * @returns {Promise<void>}
- */
-export const removerCofrinho = async (id) => {
-  await api.delete(`/investments/goals/${id}`);
-};
-
-// ─────────────────────────────────────────────────────────────
 // APORTE EM ATIVO
 // ─────────────────────────────────────────────────────────────
 
 /**
- * Registra um aporte em um ativo da carteira. Cria uma transação `despesa`
- * vinculada no fluxo de caixa e recalcula o saldo derivado do ativo.
+ * Registra um aporte em um ativo da carteira. Cria uma transferência
+ * vinculada no extrato e recalcula o saldo derivado do ativo.
  * @param {string} id - id do investimento (ativo)
  * @param {number} valor - valor aportado (> 0)
  * @param {string} [competencia] - competência alvo 'YYYY-MM' (default: atual no backend)
@@ -181,8 +87,8 @@ export const aportarAtivo = async (id, valor, competencia) => {
 
 /**
  * Aportes por competência lidos do **ledger** (transações `categoria: 'Investimentos'`),
- * que é a fonte da verdade — cobre aportes em ativo E depósitos em cofrinho, inclusive
- * em destinos criados em meses anteriores. Não derivar aporte de `mesInicio`/`valor` do
+ * que é a fonte da verdade — cobre aportes em ativos, inclusive
+ * nos criados em meses anteriores. Não derivar aporte de `mesInicio`/`valor` do
  * ativo: `mesInicio` é o mês de criação do ativo, não o mês do aporte.
  *
  * Uma competência sem carteira devolve extrato virtual (`transacoes: []`) → aporte 0.

@@ -24,7 +24,6 @@ vi.mock('../services/api', () => ({
 
 vi.mock('../services/investments', () => ({
   listarInvestimentos: vi.fn().mockResolvedValue({ investimentos: [] }),
-  listarCofrinhos:     vi.fn().mockResolvedValue({ cofrinhos: [] }),
   obterConfigInvestimento: vi.fn().mockResolvedValue({ rendaMensal: 0, percentualSugestao: 0.1, sugestaoMensal: 0 }),
   TIPOS_INVESTIMENTO: ['CDB', 'LCI', 'LCA', 'Tesouro', 'Poupança', 'Ações', 'FII', 'Cripto', 'Outro'],
 }));
@@ -230,10 +229,10 @@ describe('Dashboard — roteamento de aporte', () => {
     expect(addTransactionSpy).not.toHaveBeenCalled();
   });
 
-  // Integração Investimentos ↔ goals: o saldo do destino (cofrinho/ativo) é derivado
-  // do ledger no backend; o Dashboard precisa re-buscar os totais de patrimônio após o
-  // aporte, senão o painel mostra o saldo do "goal" desatualizado.
-  it('re-busca os totais de patrimônio (goals) após registrar um aporte', async () => {
+  // O saldo do ativo é derivado
+  // do ledger no backend; o Dashboard precisa re-buscar o total de patrimônio após o
+  // aporte, senão o painel mostra um saldo desatualizado.
+  it('re-busca o total de patrimônio após registrar um aporte', async () => {
     const { listarInvestimentos } = await import('../services/investments');
     const { user } = renderDashboard();
 

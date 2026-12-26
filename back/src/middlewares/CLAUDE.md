@@ -19,10 +19,11 @@ Exporta `verifyTransactionOwnership`.
 Verifica que a transação referenciada em `req.params.transacaoId` pertence ao
 usuário autenticado. Faz uma query combinada:
 ```js
-Wallet.findOne({ usuario_id, 'transacoes._id': transacaoId })
+Lancamento.findOne({ _id: transacaoId, usuario_id })
 ```
-Em caso de sucesso anexa `req.wallet` ao request para o controller reutilizar
-sem segundo round-trip ao banco. Em caso de falha responde `403`.
+Em caso de sucesso anexa `req.lancamento` ao request para o controller reutilizar
+sem segundo round-trip ao banco. Em caso de falha, inclusive
+id malformado, responde `403`.
 
 **Depende de `auth.js`** — `req.usuarioId` deve estar preenchido antes.
 Usado nas rotas de edição (`PATCH`) e exclusão individual de transação.
@@ -30,7 +31,7 @@ Usado nas rotas de edição (`PATCH`) e exclusão individual de transação.
 ### `validate.js`
 Schemas Joi do body. `CATEGORIAS_VALIDAS` vale para nova transação e importação e precisa
 conter **toda** categoria de `CATEGORIAS_IMPORTACAO` (frontend), inclusive o rótulo
-`Assinaturas Online`: uma única linha com categoria fora da lista recusa o lote inteiro.
+`Assinaturas Online`, e `Transferência`: uma única linha com categoria fora da lista recusa o lote inteiro.
 Suíte em `validate.test.js`.
 
 ## Regras

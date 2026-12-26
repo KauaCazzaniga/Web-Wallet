@@ -5,6 +5,14 @@ export const CATEGORIAS_IMPORTACAO = [
   'Transporte',
   'Lazer',
   'Saúde',
+  'Compras',
+  'Vestuário',
+  'Casa',
+  'Educação',
+  'Pet',
+  'Serviços',
+  'Seguros',
+  'Impostos e Taxas',
   'Salário',
   'Investimentos',
   'Outros',
@@ -44,7 +52,7 @@ const REGRAS = [
   { categoria: 'gastos_fixos.agua', termos: ['agua e esgoto', 'água e esgoto', 'saneamento', 'sabesp', 'copasa', 'casan', 'embasa'] },
   { categoria: 'gastos_fixos.internet', termos: ['internet', 'fibra', 'banda larga', 'provedor'] },
   { categoria: 'gastos_fixos.celular', termos: ['celular', 'telefone', 'vivo', 'claro', 'tim', 'oi movel', 'oi móvel'] },
-  { categoria: 'gastos_fixos.gas', termos: ['gas encanado', 'gás encanado', 'gas natural', 'gás natural', 'ultragaz', 'supergasbras', 'botijao', 'botijão', 'comgas', 'comgás'] },
+  { categoria: 'gastos_fixos.gas', termos: ['gas encanado', 'gás encanado', 'gas natural', 'gás natural', 'ultragaz', 'liquigas', 'supergasbras', 'botijao', 'botijão', 'comgas', 'comgás'] },
   { categoria: 'Assinaturas Online', termos: ['netflix'] },
   { categoria: 'Assinaturas Online', termos: ['spotify', 'deezer'] },
   { categoria: 'Assinaturas Online', termos: ['prime video', 'amazon prime'] },
@@ -59,10 +67,17 @@ const REGRAS = [
   { categoria: 'gastos_fixos.planoSaude', termos: ['plano de saude', 'plano de saúde', 'unimed', 'amil', 'bradesco saude', 'bradesco saúde', 'sulamerica', 'sulamérica', 'hapvida', 'notre dame'] },
   { categoria: 'gastos_fixos.seguroCarro', termos: ['seguro auto', 'seguro carro', 'seguro veiculo', 'seguro veículo', 'porto seguro', 'tokio marine', 'azul seguros', 'hdi seguros'] },
   { categoria: 'gastos_fixos.condominio', termos: ['condominio', 'condomínio', 'taxa condominial'] },
-  // Categorias gerais
-  { categoria: 'Transporte', termos: ['uber', '99', 'combustivel', 'combustível', 'posto'] },
+  // Categorias gerais. Compras vem antes de Alimentação por causa de "Mercado Livre".
+  { categoria: 'Impostos e Taxas', termos: ['secretaria da fazenda', 'receita federal', 'darf', 'ipva', 'licenciamento', 'detran'] },
+  { categoria: 'Seguros', termos: ['seguro', 'seguradora', 'youse'] },
+  { categoria: 'Educação', termos: ['faculdade', 'universidade', 'escola', 'cruzeiro do sul', 'udemy', 'alura'] },
+  { categoria: 'Pet', termos: ['pet shop', 'petshop', 'petz', 'cobasi', 'petlove', 'veterinaria'] },
+  { categoria: 'Casa', termos: ['leroy merlin', 'telhanorte', 'tok stok', 'madeiramadeira', 'mobly', 'camicado'] },
+  { categoria: 'Vestuário', termos: ['renner', 'riachuelo', 'vans', 'nike', 'adidas', 'centauro', 'zara'] },
+  { categoria: 'Compras', termos: ['mercado livre', 'mercadolivre', 'marketplace', 'amazon', 'shopee', 'shpp', 'magalu', 'magalupay', 'magazine luiza', 'aliexpress', 'shein', 'kabum', 'terabyteshop'] },
+  { categoria: 'Transporte', termos: ['uber', 'ubertrip', '99', '99app', '99pop', 'combustivel', 'combustível', 'posto'] },
   { categoria: 'Alimentação', termos: ['restaurante', 'ifood', 'mercado', 'supermercado', 'padaria'] },
-  { categoria: 'Lazer', termos: ['cinema', 'steam', 'game'] },
+  { categoria: 'Lazer', termos: ['cinema', 'steam', 'steamgames', 'game'] },
   { categoria: 'Saúde', termos: ['farmacia', 'farmácia', 'hospital', 'medico', 'médico'] },
   { categoria: 'Salário', termos: ['salario', 'salário', 'holerite', 'pagamento empresa'] },
 ];
@@ -76,12 +91,27 @@ export const normalizarDescricao = (descricao = '') =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/** Termo com até este tamanho só casa como palavra inteira; o maior pode ser começo de palavra. */
+const TAMANHO_PALAVRA_INTEIRA = 6;
+
+/**
+ * O termo precisa estar no começo de uma palavra: procurar em qualquer posição achava "game" em
+ * "pagamento" e "tim" em "último".
+ */
+const compilarTermo = (termo) => {
+  const texto = normalizarDescricao(termo);
+  const escapado = texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (/^\d+$/.test(texto)) return new RegExp(`(?<![a-z0-9])${escapado}(?![a-z0-9])`);
+  const fim = texto.length <= TAMANHO_PALAVRA_INTEIRA && /[a-z]$/.test(texto) ? 's?(?![a-z])' : '';
+  return new RegExp(`(?<![a-z])${escapado}${fim}`);
+};
+
+const REGRAS_COMPILADAS = REGRAS.map(({ categoria, termos }) => ({ categoria, padroes: termos.map(compilarTermo) }));
+
 export const sugerirCategoria = (descricao = '') => {
   const texto = normalizarDescricao(descricao);
 
-  const match = REGRAS.find((regra) =>
-    regra.termos.some((termo) => texto.includes(normalizarDescricao(termo))),
-  );
+  const match = REGRAS_COMPILADAS.find((regra) => regra.padroes.some((padrao) => padrao.test(texto)));
 
   return match?.categoria || 'Outros';
 };

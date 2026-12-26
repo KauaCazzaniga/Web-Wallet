@@ -52,14 +52,14 @@ const dataNegativo = [
 // ── Estrutura do card ─────────────────────────────────────────────────────────
 
 describe('GraficoSaldoAcumulado — estrutura do card', () => {
-  it('exibe o título "Saldo acumulado"', () => {
+  it('chama a série de resultado, para não ser lida como saldo de conta', () => {
     render(<GraficoSaldoAcumulado data={dataPositivo} />);
-    expect(screen.getByText('Saldo acumulado')).toBeInTheDocument();
+    expect(screen.getByText('Resultado acumulado')).toBeInTheDocument();
   });
 
-  it('exibe a descrição do gráfico', () => {
+  it('avisa que o acumulado não é o saldo das contas', () => {
     render(<GraficoSaldoAcumulado data={dataPositivo} />);
-    expect(screen.getByText(/evolução do saldo/i)).toBeInTheDocument();
+    expect(screen.getByText(/não é o saldo das suas contas/i)).toBeInTheDocument();
   });
 
   it('renderiza o ComposedChart', () => {

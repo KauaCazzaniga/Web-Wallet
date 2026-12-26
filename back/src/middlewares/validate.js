@@ -20,7 +20,11 @@ const validate = (schema) => (req, res, next) => {
 
 const CATEGORIAS_VALIDAS = [
     'Alimentação', 'Transporte', 'Lazer', 'Saúde',
+    'Compras', 'Vestuário', 'Casa', 'Educação',
+    'Pet', 'Serviços', 'Seguros', 'Impostos e Taxas',
     'Salário', 'Investimentos', 'Outros',
+    // Movimentação entre contas próprias: gravada como transferência, fora dos totais.
+    'Transferência',
     // Rótulo unificado que o frontend sugere no import e oferece na Nova Transação.
     'Assinaturas Online',
     'gastos_fixos.aluguel', 'gastos_fixos.energia', 'gastos_fixos.agua',
@@ -87,8 +91,12 @@ const transacaoSchema = Joi.object({
 // preservar transações já existentes com categoria custom ou `assinaturas.*`,
 // já que o model trata `categoria` como String livre.
 const editarTransacaoSchema = Joi.object({
-    tipo: Joi.string().valid('receita', 'despesa').messages({
-        'any.only': 'tipo deve ser "receita" ou "despesa".',
+    tipo: Joi.string().valid('receita', 'despesa', 'transferencia').messages({
+        'any.only': 'tipo deve ser "receita", "despesa" ou "transferencia".',
+    }),
+    // Só vale em transferência; em receita e despesa a direção vem do tipo.
+    direcao: Joi.string().valid('entrada', 'saida').messages({
+        'any.only': 'direcao deve ser "entrada" ou "saida".',
     }),
     categoria: Joi.string().min(1).max(60).messages({
         'string.min': 'categoria não pode estar vazia.',

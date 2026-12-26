@@ -73,7 +73,7 @@ const CustomTooltip = ({ active, payload }) => {
       <p>Receita: {formatCurrencyBRL(data?.receita)}</p>
       <p>Despesa: {formatCurrencyBRL(data?.despesa)}</p>
       <p style={{ color: data?.saldo >= 0 ? '#1D9E75' : '#E24B4A', fontWeight: 700 }}>
-        Saldo: {formatCurrencyBRL(data?.saldo)}
+        Resultado: {formatCurrencyBRL(data?.saldo)}
       </p>
       <p>Variação vs mês anterior: {variacaoLabel}</p>
     </TooltipCard>

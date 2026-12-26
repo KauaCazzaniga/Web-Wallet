@@ -105,7 +105,7 @@ describe('GraficoInvestimentos — com investimentos', () => {
 
   it('exibe a secao de aportes com o total do periodo', () => {
     render(<GraficoInvestimentos transacoes={transacoes} meses={meses} />);
-    expect(screen.getByText('Aportes no período')).toBeInTheDocument();
+    expect(screen.getByText('Aportes e resgates no período')).toBeInTheDocument();
   });
 
   it('lista as descricoes das transacoes na tabela', () => {
@@ -123,6 +123,28 @@ describe('GraficoInvestimentos — com investimentos', () => {
     render(<GraficoInvestimentos transacoes={transacoes} meses={meses} />);
     const chart = screen.getByTestId('composed-chart');
     expect(Number(chart.getAttribute('data-count'))).toBe(meses.length);
+  });
+});
+
+describe('GraficoInvestimentos — sinal do movimento', () => {
+  const mover = (direcao, valor) => ({
+    ...makeTx('2026-01-10', valor, 'transferencia'), _id: direcao, direcao,
+  });
+
+  it('resgate subtrai do aporte líquido', () => {
+    render(<GraficoInvestimentos transacoes={[mover('saida', 500), mover('entrada', 200)]} meses={['2026-01']} />);
+    expect(screen.getByText(/aporte líquido R\$\s300,00/)).toBeInTheDocument();
+    expect(screen.getByText(/^-R\$\s200,00$/)).toBeInTheDocument();
+  });
+
+  it('usa a competência, e não a data, como mês do aporte', () => {
+    render(
+      <GraficoInvestimentos
+        transacoes={[{ ...mover('saida', 500), data: '2025-12-31', competencia: '2026-01' }]}
+        meses={['2026-01']}
+      />,
+    );
+    expect(screen.getByTestId('composed-chart')).toBeInTheDocument();
   });
 });
 

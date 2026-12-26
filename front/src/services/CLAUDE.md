@@ -36,16 +36,29 @@ await api.put(`/wallet/${comp}/limites`, { limites });
 await api.delete(`/wallet/${comp}/transacao/${id}`);
 ```
 
+### `pluggy.js`
+
+| Função | Endpoint |
+|--------|----------|
+| `obterStatusPluggy()` | `GET /pluggy/status` |
+| `sincronizarConexao(id, { forcarColeta })` | `POST /pluggy/conexoes/:id/sincronizar` (timeout próprio de 120 s) |
+| `listarContas()` | `GET /contas` |
+
+As credenciais da Pluggy ficam só no servidor. Nada delas passa por aqui.
+
+### `subscriptionService.js`
+
+CRUD de assinaturas. `lancarCobranca` foi removido (RP-14).
+
 ### `investments.js`
 
-Wrapper axios dos endpoints de investimentos/cofrinhos. Exporta `TIPOS_INVESTIMENTO`
+Wrapper axios dos endpoints de investimentos. Exporta `TIPOS_INVESTIMENTO`
 (`Object.freeze`) — espelha o enum `TIPOS_VALIDOS` do model `Investment.js`, fonte única
 no frontend.
 
 | Função | Endpoint |
 |--------|----------|
 | `aportarAtivo(id, valor, competencia?)` | `PATCH /investments/:id/aportar` |
-| `depositarCofrinho(id, valor, competencia?)` | `PATCH /investments/goals/:id/depositar` (competência opcional, 3º parâmetro) |
 | `obterConfigInvestimento()` | `GET /investments/config` → `{ rendaMensal, percentualSugestao, sugestaoMensal }` |
 | `salvarConfigInvestimento(payload)` | `PUT /investments/config` (body `{ rendaMensal?, percentualSugestao? }`) |
 | `obterAportesPorCompetencia(competenciaFinal, meses?)` | `GET /wallet/extrato/:mes` (um por mês da janela) → `[{ competencia, aporte }]` cronológico |
@@ -57,8 +70,7 @@ derivar aporte de `mesInicio` e não captar histórico. Usa `Promise.allSettled`
 falhe vira aporte 0 em vez de derrubar a série; mês sem carteira devolve extrato virtual
 (`transacoes: []`).
 
-`depositarCofrinho` só inclui `competencia` no body quando informada (compatível com
-chamadas antigas).
+As rotas `/investments/goals*` continuam no backend, mas o frontend não as usa mais.
 
 ## Regras
 

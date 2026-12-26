@@ -58,11 +58,25 @@ const investmentSchema = new mongoose.Schema(
             min: [0, 'Saldo base não pode ser negativo.'],
         },
 
-        /** Rendimento acumulado calculado ou informado pelo usuário */
+        /** Rendimento acumulado **bruto**. Projeção derivada da curva do indexador quando
+         *  a `taxa` é interpretável (RR-1); informado pelo usuário quando não é. */
         rendimento: {
             type: Number,
             default: 0,
             min: [0, 'Rendimento não pode ser negativo.'],
+        },
+
+        /** Rendimento líquido de IR e IOF (RR-6). Derivado; leitura secundária na UI. */
+        rendimentoLiquido: {
+            type: Number,
+            default: 0,
+            min: [0, 'Rendimento líquido não pode ser negativo.'],
+        },
+
+        /** Data do último recálculo derivado (RR-7). null = nunca calculado / manual. */
+        rendimentoAtualizadoEm: {
+            type: Date,
+            default: null,
         },
 
         /** Mês de início do investimento no formato "YYYY-MM" */

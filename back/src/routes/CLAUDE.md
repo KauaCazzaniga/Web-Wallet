@@ -43,6 +43,7 @@ Todas protegidas por `authMiddleware` (via `router.use`). Prefixo em `server.js`
 |--------|---------|-----------------|-----------|
 | GET | `/config` | — | `investmentController.obterConfig` |
 | PUT | `/config` | `validate(investmentConfig)` | `investmentController.atualizarConfig` |
+| GET | `/indicadores` | — | `investmentController.obterIndicadores` |
 | GET | `/` | — | `investmentController.listar` |
 | POST | `/` | — | `investmentController.criar` |
 | PATCH | `/:id/aportar` | — | `investmentController.aportar` |
@@ -54,8 +55,20 @@ Todas protegidas por `authMiddleware` (via `router.use`). Prefixo em `server.js`
 | PATCH | `/goals/:id/depositar` | — | `goalController.depositar` |
 | DELETE | `/goals/:id` | — | `goalController.remover` |
 
-- **`/config` e `/goals` são estáticas → declaradas ANTES de `/:id`** (senão `:id` captura
-  `config`/`goals`). `/:id/aportar` é seguro (sufixo fixo após o parâmetro).
+- **`/config`, `/indicadores` e `/goals` são estáticas → declaradas ANTES de `/:id`** (senão `:id` captura
+  `config`/`indicadores`/`goals`). `/:id/aportar` é seguro (sufixo fixo após o parâmetro).
+
+### `pluggyRoutes.js` e `contaRoutes.js`
+Protegidas por `authMiddleware`. Prefixos `/api/pluggy` e `/api/contas`.
+
+| Método | Caminho | Controller |
+|--------|---------|-----------|
+| GET | `/pluggy/status` | `pluggyController.status` |
+| POST | `/pluggy/conexoes/:id/sincronizar` | `pluggyController.sincronizar` |
+| GET | `/contas` | `contaController.listar` |
+
+### `subscriptionRoutes.js`
+CRUD de assinaturas em `/api/subscriptions`. A rota `/:id/lancar` foi removida (RP-14).
 
 ## Regras
 

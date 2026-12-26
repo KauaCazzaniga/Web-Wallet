@@ -5,6 +5,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { Sparkles, X, Send, Loader2 } from 'lucide-react';
 import api from '../services/api';
+import { ehDespesa, ehReceita } from '../utils/movimentos';
 import { labelCategoria, iconeCategoria } from '../constants/gastosFixos';
 
 const slideIn = keyframes`
@@ -275,7 +276,7 @@ Exemplo errado de PRIMEIRA LINHA:
 ════════════════════════════════════════
 REGRA 3 — ESCOPO
 ════════════════════════════════════════
-Responda sobre: receitas, despesas, saldo, categorias, metas, histórico dos dados fornecidos.
+Responda sobre: receitas, despesas, resultado do mês, categorias, metas, histórico dos dados fornecidos.
 Conceitos financeiros (reserva de emergência, etc.) → somente se perguntado explicitamente.
 Fora do escopo → "Sou especializado em finanças pessoais. Posso analisar seus dados?"
 
@@ -293,10 +294,10 @@ FORMATO
 INTERPRETAÇÃO
 ════════════════════════════════════════
 - Receitas = entradas · Despesas = saídas
-- Saldo = receitas − despesas (azul = positivo · vermelho = negativo)
-- Taxa de poupança = saldo ÷ receitas × 100 — calcule só se receitas > 0
+- Resultado do mês = receitas − despesas (azul = positivo · vermelho = negativo)
+- Taxa de poupança = resultado ÷ receitas × 100 — calcule só se receitas > 0
 - "Nenhum gasto lançado" = sem transações — NÃO infira valores
-- Saldo inicial = herdado do mês anterior, não é receita nova
+- Transferências, pagamentos de fatura e aportes não são receita nem despesa: não os some a nenhum dos dois
 - Lista truncada = análise parcial — avise o usuário
 `;
 
@@ -382,18 +383,18 @@ function buildUserMessage(context, historico, userMsg) {
   const safeMsg      = userMsg.slice(0, 500);
   const receitas     = Number(context.receitas || 0);
   const despesas     = Number(context.despesas || 0);
-  const saldo        = Number(context.saldo || 0);
-  const saldoInicial = Number(context.saldoInicial || 0);
+  // Recalculado aqui: o resultado do mês é só receitas menos despesas, sem saldo herdado.
+  const resultado    = Math.round((receitas - despesas) * 100) / 100;
   const totalInvest  = Number(context.totalInvestido || 0);
-  const taxaPoupanca = receitas > 0 ? Math.round((saldo / receitas) * 100) : null;
-  const saldoStatus  = saldo > 0 ? 'no azul' : saldo < 0 ? 'no vermelho' : 'zerado';
+  const taxaPoupanca = receitas > 0 ? Math.round((resultado / receitas) * 100) : null;
+  const resultadoStatus = resultado > 0 ? 'no azul' : resultado < 0 ? 'no vermelho' : 'zerado';
   const mesLabel     = context.mes ? fmtMesLabel(context.mes) : 'mês atual';
 
   const categorias = formatarCategoriasParaIA(context.gastos, context.limites);
 
   const txs = Array.isArray(context.transacoes) ? context.transacoes : [];
 
-  const despesasAll = txs.filter(t => t.tipo === 'despesa').sort((a, b) => Number(b.valor) - Number(a.valor));
+  const despesasAll = txs.filter(ehDespesa).sort((a, b) => Number(b.valor) - Number(a.valor));
   const MAX_TX = 20;
   const truncado = despesasAll.length > MAX_TX;
   const despesasLista = despesasAll
@@ -401,7 +402,7 @@ function buildUserMessage(context, historico, userMsg) {
     .map(t => `  ${fmtData(t.data_hora || t.data)} | ${t.descricao} | ${labelCategoria(t.categoria)} | ${fmtBRL(Number(t.valor))}`)
     .join('\n') || '  Nenhuma despesa lançada.';
 
-  const receitasAll = txs.filter(t => t.tipo === 'receita').sort((a, b) => Number(b.valor) - Number(a.valor));
+  const receitasAll = txs.filter(ehReceita).sort((a, b) => Number(b.valor) - Number(a.valor));
   const receitasLista = receitasAll
     .map(t => `  ${fmtData(t.data_hora || t.data)} | ${t.descricao} | ${fmtBRL(Number(t.valor))}`)
     .join('\n') || '  Nenhuma receita lançada.';
@@ -411,9 +412,9 @@ function buildUserMessage(context, historico, userMsg) {
         const r = h.resumo;
         const hReceitas  = Number(r.total_receitas || 0);
         const hDespesas  = Number(r.total_despesas || 0);
-        const hSaldo     = Number(r.saldo_atual || 0);
-        const hPoupanca  = hReceitas > 0 ? Math.round((hSaldo / hReceitas) * 100) : null;
-        return `  ${fmtMesLabel(h.competencia)}: Receitas ${fmtBRL(hReceitas)} | Despesas ${fmtBRL(hDespesas)} | Saldo ${fmtBRL(hSaldo)}${hPoupanca !== null ? ` | Poupança ${hPoupanca}%` : ''}`;
+        const hResultado = Math.round((hReceitas - hDespesas) * 100) / 100;
+        const hPoupanca  = hReceitas > 0 ? Math.round((hResultado / hReceitas) * 100) : null;
+        return `  ${fmtMesLabel(h.competencia)}: Receitas ${fmtBRL(hReceitas)} | Despesas ${fmtBRL(hDespesas)} | Resultado ${fmtBRL(hResultado)}${hPoupanca !== null ? ` | Poupança ${hPoupanca}%` : ''}`;
       }).join('\n')
     : '  Nenhum histórico anterior disponível.';
 
@@ -425,7 +426,7 @@ ${semDados ? '⚠️ SEM TRANSAÇÕES NESTE MÊS: oriente o usuário a registrar
 RESUMO DO MÊS ATUAL:
   Receitas:  ${fmtBRL(receitas)}
   Despesas:  ${fmtBRL(despesas)}
-  Saldo:     ${fmtBRL(saldo)} (${saldoStatus})${taxaPoupanca !== null ? `\n  Taxa de poupança: ${taxaPoupanca}%` : ''}${saldoInicial !== 0 ? `\n  Saldo inicial herdado do mês anterior: ${fmtBRL(saldoInicial)}` : ''}${totalInvest > 0 ? `\n  Total investido acumulado até este mês: ${fmtBRL(totalInvest)}` : ''}
+  Resultado: ${fmtBRL(resultado)} (${resultadoStatus})${taxaPoupanca !== null ? `\n  Taxa de poupança: ${taxaPoupanca}%` : ''}${totalInvest > 0 ? `\n  Total investido acumulado até este mês: ${fmtBRL(totalInvest)}` : ''}
 
 GASTOS POR CATEGORIA — MÊS ATUAL (apenas gasto > R$ 0,00):
 ${categorias}
@@ -451,7 +452,7 @@ LEMBRETE: comece com um dado concreto (ex: "📊 [Categoria]: R$ X,XX"). Sem sau
 
 /**
  * @param {Function} onClose  - Fecha o drawer
- * @param {Object}   context  - { mes, receitas, despesas, saldo, saldoInicial, gastos, limites, transacoes, totalInvestido, mesesDisponiveis }
+ * @param {Object}   context  - { mes, receitas, despesas, gastos, limites, transacoes, totalInvestido, mesesDisponiveis }
  */
 export default function AIAdvisor({ onClose, context }) {
   const [messages, setMessages] = useState([]);
@@ -486,7 +487,7 @@ export default function AIAdvisor({ onClose, context }) {
                 const txs = (r.data?.transacoes || []).filter(t => !t.deletadoEm);
                 const categorias = {};
                 txs.forEach(t => {
-                  if (t.tipo === 'despesa' && t.categoria) {
+                  if (ehDespesa(t) && t.categoria) {
                     const cat = normalizarCat(t.categoria);
                     categorias[cat] = (categorias[cat] || 0) + Number(t.valor || 0);
                   }

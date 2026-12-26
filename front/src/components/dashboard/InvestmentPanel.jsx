@@ -1,6 +1,6 @@
 // Componente: InvestmentPanel
-// Responsabilidade: Painel simplificado de patrimônio — total acumulado, carteira,
-//   cofrinhos, aporte do mês e botão "Registrar aporte"
+// Responsabilidade: Painel simplificado de patrimônio — capital em ativos, aporte do
+//   mês e botão "Registrar aporte"
 // Depende de: dashboardStyles (Panel), dashboardUtils (fmtCurrency), lucide-react
 
 import React from 'react';
@@ -36,9 +36,11 @@ const PatrimonioTotal = styled.div`
 `;
 
 const InvestmentStats = styled.div`
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.75rem;
+  display: grid; grid-template-columns: 2fr 1fr; gap: 0.75rem;
+  @media (max-width: 600px) { grid-template-columns: 1fr; }
 `;
 const InvestmentStat = styled.div`
+  display: flex; flex-direction: column; justify-content: center;
   padding: 0.85rem 1rem; border-radius: 0.9rem;
   background: var(--dash-surface-muted); border: 1px solid var(--dash-border);
   span   { display: flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; color: var(--dash-muted);
@@ -62,8 +64,7 @@ const InvestmentAction = styled.button`
 
 /**
  * @param {number}   totalInvestido        - Aportes acumulados via extrato (wallet transactions)
- * @param {number}   portfolioTotal        - Soma do portfólio cadastrado na aba Investimentos
- * @param {number}   cofrinhoTotal         - Soma acumulada dos cofrinhos
+ * @param {number}   portfolioTotal        - Capital: soma dos ativos da aba Investimentos, com rendimento
  * @param {number}   aporteMesSelecionado  - Soma de aportes somente do mês selecionado
  * @param {boolean}  ehMesAtual            - Se falso, desabilita o botão de registrar
  * @param {Function} onRegisterAporte      - Abre o modal de registro de aporte
@@ -71,37 +72,25 @@ const InvestmentAction = styled.button`
 export default function InvestmentPanel({
   totalInvestido,
   portfolioTotal,
-  cofrinhoTotal,
   aporteMesSelecionado,
   ehMesAtual,
   onRegisterAporte,
 }) {
-  const capital = (cofrinhoTotal || 0) + (portfolioTotal || 0);
-
   return (
     <InvestmentPanelBox>
       <InvestmentHead>
         <InvestmentIcon>📈</InvestmentIcon>
         <div>
           <strong>Patrimônio</strong>
-          <span>Visão consolidada de carteira e cofrinhos.</span>
+          <span>Visão consolidada da sua carteira.</span>
         </div>
       </InvestmentHead>
 
-      <PatrimonioTotal>
-        <span>Capital</span>
-        <strong>{fmtCurrency(capital)}</strong>
-      </PatrimonioTotal>
-
       <InvestmentStats>
-        <InvestmentStat>
-          <span><StatIcon>🐷</StatIcon>Cofrinhos</span>
-          <strong>{fmtCurrency(cofrinhoTotal)}</strong>
-        </InvestmentStat>
-        <InvestmentStat>
-          <span><StatIcon>📊</StatIcon>Investimentos</span>
-          <strong>{fmtCurrency(portfolioTotal)}</strong>
-        </InvestmentStat>
+        <PatrimonioTotal>
+          <span>Capital</span>
+          <strong>{fmtCurrency(portfolioTotal || 0)}</strong>
+        </PatrimonioTotal>
         <InvestmentStat>
           <span><StatIcon>📅</StatIcon>Aporte do mês</span>
           <strong>{fmtCurrency(aporteMesSelecionado)}</strong>

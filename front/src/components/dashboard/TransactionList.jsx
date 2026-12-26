@@ -1,13 +1,15 @@
 // Componente: TransactionList
 // Responsabilidade: Tabela paginada de transações com busca por descrição e filtro por categoria
-// Depende de: dashboardStyles (Panel, PanelHeader), dashboardUtils (fmt, parseDate, getTransactionRawDate, resolveCatDisplay, ITEMS_POR_PAGINA), lucide-react
+// Depende de: dashboardStyles (Panel, PanelHeader), dashboardUtils (fmt, parseDate, getTransactionRawDate, resolveCatDisplay, ITEMS_POR_PAGINA), utils/movimentos, utils/contas, lucide-react
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import styled from 'styled-components';
-import { Trash2, Pencil, Search, X } from 'lucide-react';
+import { ArrowLeftRight, Trash2, Pencil, Search, X } from 'lucide-react';
 import { Panel, PanelHeader } from './dashboardStyles';
-import { fmt, parseDate, getTransactionRawDate, resolveCatDisplay, ITEMS_POR_PAGINA } from './dashboardUtils';
+import { CAT_ICONS, fmt, parseDate, getTransactionRawDate, resolveCatDisplay, ICONE_TRANSFERENCIA, ITEMS_POR_PAGINA } from './dashboardUtils';
 import { GASTOS_FIXOS } from '../../constants/gastosFixos';
+import { CATEGORIA_TRANSFERENCIA, ehReceita, ehTransferencia, rotuloTipo } from '../../utils/movimentos';
+import { rotuloConta } from '../../utils/contas';
 
 // ── Skeleton ─────────────────────────────────────────────────────────────────
 const shimmer = `
@@ -56,7 +58,7 @@ const Table = styled.table`
       padding: 0.75rem 1rem; font-size: 0.7rem; font-weight: 600;
       color: var(--dash-muted); text-transform: uppercase; letter-spacing: 0.05em;
     }
-    th:nth-child(3) { @media (max-width: 600px) { display: none; } }
+    th:nth-child(2), th:nth-child(3) { @media (max-width: 600px) { display: none; } }
   }
   tbody {
     tr {
@@ -66,10 +68,42 @@ const Table = styled.table`
       &:hover { background: var(--dash-surface-muted); }
     }
     td { padding: 0.875rem 1rem; font-size: 0.875rem; color: var(--dash-heading); }
-    td:nth-child(3) { @media (max-width: 600px) { display: none; } }
+    td:nth-child(2), td:nth-child(3) { @media (max-width: 600px) { display: none; } }
+    td:first-child { overflow-wrap: anywhere; }
+  }
+  @media (max-width: 600px) {
+    thead th, tbody td { padding-inline: 0.65rem; }
+    thead th:first-child, tbody td:first-child { padding-left: 1rem; }
   }
 `;
 const TdMuted   = styled.td`color: var(--dash-muted) !important; font-size: 0.8rem !important;`;
+/* Metadados do lançamento: conta em texto corrido, exceções (parcela, pendente) em selo. */
+const Detalhes  = styled.div`
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.45rem; margin-top: 0.25rem;
+  font-size: 0.75rem; font-weight: 400; color: var(--dash-muted);
+`;
+/* No celular a coluna Categoria some e o nome dela desce para junto da descrição. */
+const CategoriaMovel = styled.span`
+  display: none;
+  @media (max-width: 600px) { display: block; margin-top: 0.25rem; font-size: 0.75rem; font-weight: 400; color: var(--dash-muted); }
+`;
+const Selo = styled.span`
+  padding: 0.05rem 0.4rem; border-radius: 0.35rem; font-size: 0.72rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: ${p => (p.$atencao ? 'var(--dash-warn-text)' : 'var(--dash-muted-strong)')};
+  background: ${p => (p.$atencao ? 'var(--dash-warn-soft)' : 'transparent')};
+  border: 1px solid ${p => (p.$atencao ? 'var(--dash-warn-border)' : 'var(--dash-border-strong)')};
+`;
+const SoLeitor = styled.span`
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+`;
+const Valor = styled.td`
+  font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+  && { color: ${p => p.$cor}; }
+  > span { display: inline-flex; align-items: center; gap: 0.35rem; }
+  svg { flex-shrink: 0; }
+`;
 const AcoesCell = styled.div`display: inline-flex; align-items: center; gap: 0.25rem;`;
 const DelBtn    = styled.button`
   padding: 0.35rem; border: none; background: none; cursor: pointer;
@@ -146,13 +180,8 @@ const CatSelect = styled.select`
 // Todas as categorias disponíveis no sistema (regulares + gastos fixos)
 const ALL_CAT_OPTIONS = [
   { value: '', label: 'Todas as categorias' },
-  { value: 'Alimentação',  label: '🍔 Alimentação' },
-  { value: 'Transporte',   label: '🚗 Transporte' },
-  { value: 'Lazer',        label: '🎉 Lazer' },
-  { value: 'Saúde',        label: '💊 Saúde' },
-  { value: 'Salário',      label: '💰 Salário' },
-  { value: 'Investimentos',label: '📈 Investimentos' },
-  { value: 'Outros',       label: '📦 Outros' },
+  ...Object.entries(CAT_ICONS).map(([nome, icone]) => ({ value: nome, label: `${icone} ${nome}` })),
+  { value: CATEGORIA_TRANSFERENCIA, label: `${ICONE_TRANSFERENCIA} ${CATEGORIA_TRANSFERENCIA}` },
   ...GASTOS_FIXOS.map(gf => ({ value: `gastos_fixos.${gf.key}`, label: `${gf.icon} ${gf.label}` })),
 ];
 
@@ -163,6 +192,7 @@ const ALL_CAT_OPTIONS = [
  * @param {boolean}  loadingMes     - Carregando dados do mês
  * @param {string}   labelMes       - Label formatado do mês (ex: "Abril 2025")
  * @param {string[]} highlightedIds - IDs das transações recém-importadas
+ * @param {Array}    contas         - Contas bancárias, para nomear a conta de cada lançamento
  * @param {Function} onEdit         - Callback ao clicar em editar (recebe a transação)
  * @param {Function} onDelete       - Callback ao clicar em excluir (recebe a transação)
  * @param {Function} onDeleteAll    - Callback ao clicar em "Excluir tudo"
@@ -173,6 +203,7 @@ export default function TransactionList({
   loadingMes,
   labelMes,
   highlightedIds,
+  contas = [],
   onEdit,
   onDelete,
   onDeleteAll,
@@ -209,6 +240,11 @@ export default function TransactionList({
     const inicio = (paginaSegura - 1) * ITEMS_POR_PAGINA;
     return filteredTransacoes.slice(inicio, inicio + ITEMS_POR_PAGINA);
   }, [filteredTransacoes, paginaSegura]);
+
+  const nomesDasContas = useMemo(
+    () => new Map(contas.map(conta => [String(conta._id), rotuloConta(conta)])),
+    [contas],
+  );
 
   const hasFilter = searchRaw || selectedCat;
 
@@ -286,7 +322,11 @@ export default function TransactionList({
             const raw  = getTransactionRawDate(tx);
             const dt   = parseDate(raw);
             const dStr = dt ? dt.toLocaleDateString('pt-BR') : '—';
-            const isIn = tx.tipo === 'receita';
+            const isIn = ehReceita(tx);
+            const neutra = ehTransferencia(tx);
+            const nomeConta = tx.contaId ? nomesDasContas.get(String(tx.contaId)) : null;
+            const pendente = tx.situacao === 'pendente';
+            const viaPdf = tx.importadoViaPdf || tx.origem === 'pdf';
             const highlighted = highlightedIds.includes(tx._id);
             const { label: catLabel, icon: catIcon } = resolveCatDisplay(tx.categoria);
             return (
@@ -299,7 +339,18 @@ export default function TransactionList({
               >
                 <td style={{ fontWeight: 500 }}>
                   {tx.descricao}
-                  {tx.importadoViaPdf && (
+                  <CategoriaMovel data-categoria-movel>{catIcon} {catLabel}</CategoriaMovel>
+                  {(nomeConta || neutra || tx.parcela || pendente) && (
+                    <Detalhes>
+                      {nomeConta && <span>{nomeConta}</span>}
+                      {neutra && <Selo>{rotuloTipo(tx)}</Selo>}
+                      {tx.parcela && (
+                        <Selo><SoLeitor>Parcela </SoLeitor><span>{tx.parcela.numero}/{tx.parcela.total}</span></Selo>
+                      )}
+                      {pendente && <Selo $atencao>Pendente</Selo>}
+                    </Detalhes>
+                  )}
+                  {viaPdf && (
                     <div style={{ fontSize: '0.72rem', color: 'var(--dash-primary)', marginTop: '0.2rem', fontWeight: 700 }}>
                       Importada via PDF
                     </div>
@@ -307,9 +358,15 @@ export default function TransactionList({
                 </td>
                 <TdMuted>{catIcon} {catLabel}</TdMuted>
                 <TdMuted>{dStr}</TdMuted>
-                <td style={{ color: isIn ? '#16a34a' : '#dc2626', fontWeight: 600 }}>
-                  {isIn ? '+' : '-'} R$ {fmt(tx.valor)}
-                </td>
+                {neutra ? (
+                  <Valor $cor="var(--dash-muted-strong)" data-movimento="neutro">
+                    <span><ArrowLeftRight size={13} aria-hidden="true" /> R$ {fmt(tx.valor)}</span>
+                  </Valor>
+                ) : (
+                  <Valor $cor={isIn ? 'var(--dash-positive)' : 'var(--dash-negative)'}>
+                    {isIn ? '+' : '-'} R$ {fmt(tx.valor)}
+                  </Valor>
+                )}
                 <td>
                   <AcoesCell>
                     <EditBtn onClick={() => onEdit(tx)} title="Editar">

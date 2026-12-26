@@ -21,4 +21,5 @@ const subscriptionSchema = new mongoose.Schema(
 
 subscriptionSchema.index({ usuario_id: 1, ativo: 1 });
 
-module.exports = mongoose.model('Subscription', subscriptionSchema);
+// Evita OverwriteModelError em reloads (testes, hot-reload)
+module.exports = mongoose.models.Subscription || mongoose.model('Subscription', subscriptionSchema);

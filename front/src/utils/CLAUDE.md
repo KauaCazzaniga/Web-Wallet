@@ -4,6 +4,35 @@ Responsabilidade: funções puras e helpers sem estado React.
 
 ## Arquivos
 
+### `movimentos.js`
+
+**Regra única de como uma transação conta no mês (RP-9).** Nenhuma tela deduz "se não é
+receita, é despesa": é assim que transferência vira gasto.
+
+| Export | Descrição |
+|--------|-----------|
+| `ehReceita` / `ehDespesa` / `ehTransferencia` | Teste do `tipo` |
+| `direcaoDe(tx)` | `'entrada'`, `'saida'` ou `null`; dado antigo sem `direcao` deriva do tipo |
+| `calcularTotais(txs)` | `{ receitas, despesas, resultado }`, sem transferências |
+| `rotuloTipo(tx)` | Receita, Despesa, Aporte, Resgate, Transferência enviada/recebida |
+| `CATEGORIA_TRANSFERENCIA` | `'Transferência'` |
+
+### `edicaoTransacao.js`
+
+Regras do modal de edição: `tiposPermitidos` (o sentido do dinheiro de lançamento do banco é
+fixo), `aplicarTipo`/`aplicarCategoria` (tipo e categoria se acompanham, RP-10) e
+`montarAlteracoes` (só os campos que mudaram, RP-7).
+
+### `contas.js`
+
+`rotuloConta` ("Nome ••1234"), `separarContas`, `formatarMomento` e `resumirSincronizacao`
+(mensagem única para o resultado de várias conexões).
+
+### `transaction.js`
+
+`normalizeTransaction` e `dataCivil`. **Data sem hora vem como meia-noite UTC**: usar
+`dataCivil`, porque `new Date()` no fuso do Brasil mostraria o dia anterior.
+
 ### `relatorioCalc.js`
 
 Cálculos e formatação usados na página Relatórios.
@@ -20,6 +49,9 @@ Cálculos e formatação usados na página Relatórios.
 
 `processarMeses` retorna objetos com:
 `{ mes, label, labelCompleto, receita, despesa, saldo, saldoAcumulado, varReceita, varDespesa, mesAnteriorLabel }`
+
+O mês de cada transação é a `competencia`; a data só serve de reserva. Parcela tem a data da
+compra e pertence ao mês da cobrança. `saldoAcumulado` é resultado acumulado, não saldo de conta.
 
 ### `geminiParser.js`
 
@@ -78,7 +110,7 @@ axios quando houve resposta HTTP: ela esconde o motivo real. Suíte em `erroImpo
 | Export | Descrição |
 |--------|-----------|
 | `CATEGORIAS_IMPORTACAO` | Array de categorias disponíveis no modal de importação |
-| `sugerirCategoria(descricao)` | Sugere categoria por termos na descrição |
+| `sugerirCategoria(descricao)` | Sugere categoria por termos no começo de palavra (termo de até 6 letras exige a palavra inteira). Mesmas regras de `back/src/utils/categorizador.js` |
 | `gerarChaveTransacao({data, valor, descricao})` | Chave de deduplicação |
 | `prepararTransacoesImportadas(transacoes)` | Normaliza + sugere categoria + `incluir: true` |
 
@@ -91,7 +123,7 @@ precise saber "quanto foi aportado" tem de passar por aqui.
 |--------|-----------|
 | `CATEGORIA_INVESTIMENTO` | `'Investimentos'` — categoria que marca a transação como aporte |
 | `MESES_EVOLUCAO` | Tamanho padrão da janela do gráfico (6) |
-| `contribuicaoAporte(tx)` | Sinal §3.1: `despesa` → `+valor`, `receita` → `−valor`; 0 para outra categoria ou soft-deletada |
+| `contribuicaoAporte(tx)` | Sinal pela direção: saída → `+valor`, entrada → `−valor` (formato antigo: `despesa`/`receita`); 0 sem direção, em outra categoria ou soft-deletada |
 | `somarAportes(transacoes)` | Aporte líquido de uma competência (depósitos − saques) |
 | `competenciasRecentes(competenciaFinal, n)` | Janela `"YYYY-MM"` em ordem cronológica |
 | `rotularCompetencia(competencia)` | `'2026-08'` → `'ago 26'` (tira ponto e ` de ` do ICU) |
@@ -112,9 +144,9 @@ o mês em curso ainda pode receber aporte (zerar no dia 1º puniria quem está e
 cliente.
 
 **Por que existe**: aporte **nunca** se deriva de metadado do ativo. `Investment.mesInicio`
-é o mês de *criação* do ativo, não do aporte — usá-lo faz aporte em ativo antigo sumir e
-ignora depósito em cofrinho (que não tem `mesInicio`). Espelha `contribuicaoTransacao` do
-backend, então as duas pontas somam com o mesmo sinal.
+é o mês de *criação* do ativo, não do aporte — usá-lo faz aporte em ativo antigo sumir.
+Lançamento antigo vinculado a cofrinho continua contando como aporte. Espelha `contribuicao`
+(`utils/lancamentos.js`) do backend, então as duas pontas somam com o mesmo sinal.
 
 `derivarEvolucaoAportes` reconstrói o patrimônio **de trás para frente** a partir do
 patrimônio atual (`patrimônio do mês anterior = patrimônio do mês − aporte do mês`), de

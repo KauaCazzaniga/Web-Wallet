@@ -399,7 +399,7 @@ export default function Login() {
             <Feature>Controle de receitas e despesas por categoria</Feature>
             <Feature>Importação automática de extratos PDF com IA</Feature>
             <Feature>Relatórios e metas mensais em tempo real</Feature>
-            <Feature>Acompanhamento de investimentos e cofrinhos</Feature>
+            <Feature>Acompanhamento de investimentos</Feature>
           </FeatureList>
         </VisualContent>
       </VisualPanel>

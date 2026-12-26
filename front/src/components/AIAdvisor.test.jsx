@@ -187,3 +187,30 @@ describe.skip('AIAdvisor — envio de mensagem', () => {
     expect(lastContent.parts[0].text).not.toContain('a'.repeat(501));
   });
 });
+
+describe('AIAdvisor — transferências fora do contexto (RP-9)', () => {
+  it('envia só receitas e despesas, com o resultado do mês e sem saldo herdado', async () => {
+    const { default: api } = await import('../services/api');
+    api.post.mockResolvedValueOnce({ data: { candidates: [{ content: { parts: [{ text: 'ok' }] } }] } });
+    const { user } = setup({
+      context: {
+        ...context,
+        saldoInicial: 777,
+        transacoes: [
+          { tipo: 'despesa', descricao: 'Mercado', categoria: 'Alimentação', valor: 800, data: '2026-05-02' },
+          { tipo: 'transferencia', direcao: 'saida', descricao: 'Pagamento da fatura', categoria: 'Transferência', valor: 900, data: '2026-05-03' },
+        ],
+      },
+    });
+
+    await user.type(screen.getByRole('textbox', { name: /mensagem para o assistente/i }), 'Resumo');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+
+    const texto = api.post.mock.lastCall[1].payload.contents.at(-1).parts[0].text;
+    expect(texto).toContain('Mercado');
+    expect(texto).not.toContain('Pagamento da fatura');
+    expect(texto).toMatch(/Resultado: R\$\s2\.000,00/);
+    expect(texto).not.toMatch(/herdado|777/);
+  });
+});

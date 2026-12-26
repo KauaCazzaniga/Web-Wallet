@@ -23,142 +23,111 @@ modelos, retorna JSON.
 > de `global.mongoose.conn` e a ponte CJS `authController.testdeps.js`.
 
 ### `walletController.js`
-Toda a lógica financeira. Funções internas (não exportadas):
+Fluxo de caixa mensal sobre a coleção `lancamentos` (um documento por movimentação). As rotas são as
+de antes; o armazenamento mudou. Spec: `docs/superpowers/specs/2026-12-26-pluggy-etapa1-design.md`.
 
-| Função | Descrição |
-|--------|-----------|
-| `atualizarResumo(wallet)` | Recalcula receitas, despesas e saldo_atual |
-| `normalizarLimites(limites)` | Converte Map/Mongoose Map para plain object |
-| `competenciaEhValida(c)` | Regex `^\d{4}-\d{2}$` |
-| `obterSnapshotResumo(wallet)` | Snapshot numérico do resumo |
-| `resumoMudou(antes, depois)` | Compara dois snapshots |
-| `serializarWallet(wallet)` | toObject + filtra soft-deleted + normaliza limites |
-| `obterCompetenciaAnterior(c)` | Retorna mês anterior em "YYYY-MM" |
-| `obterWalletAnteriorMaisRecente(uid, c)` | Query wallet mais recente antes de `c` |
-| `montarWalletInicial(uid, c)` | Herda saldo_atual do mês anterior |
-| `montarExtratoVirtual(uid, c)` | Extrato para meses sem wallet criada |
-| `sincronizarCarteirasEmCadeia(uid)` | Propaga saldo entre meses em ordem |
-| `obterOuCriarWallet(uid, c)` | findOne ou create |
-| `adicionarTransacaoNaWallet(wallet, payload)` | Push e retorna a transação criada; carrega `investimentoRef` quando informado |
-| `extrairInvestimentoRef(tx)` | `{ destinoTipo, destinoId:string }` ou `null` (subdoc Mongoose ou plain) |
-| `contribuicaoTransacao(tx)` | Sinal §3.1: `despesa → +valor` (entra), `receita → −valor` (saque) |
-| `recalcularSaldoDestino(uid, destinoTipo, destinoId)` | **Custo de mutação.** Varre todas as `Wallet.transacoes` ativas vinculadas ao destino, soma com sinal, soma `saldoBase` e persiste em `Goal.valorAtual`/`Investment.valor`. Idempotente. Retorna o novo saldo |
-| `projetarSaldoDestino(uid, tipo, id, ajustes)` | Projeta o saldo do destino com `{ excluirIds, overrides, extras }` **sem** persistir — usado para validar RW-4 (saldo ≥ 0) antes de salvar |
-| `resolverDestinoInvestimento(uid, comp, payload)` | RW-1/RW-6: se vier `novoDestino` cria Goal/Investment (mesmas validações de criação) e devolve a ref; senão valida `investimentoRef` (estrutura + existência + ownership). Lança `Error` com `.status` 400/404 |
-
-### Helpers compartilhados (`_helpers`)
-Além de `obterOuCriarWallet`, `adicionarTransacaoNaWallet`, `atualizarResumo`,
-`sincronizarCarteirasEmCadeia`, `competenciaEhValida` (usados pelo `subscriptionController`),
-o `_helpers` expõe para os controllers de Goal/Investment reutilizarem o roteamento de aportes:
-`recalcularSaldoDestino`, `resolverDestinoInvestimento`, `projetarSaldoDestino`,
-`extrairInvestimentoRef`. Importar via `require('./walletController')._helpers`.
-
-Métodos exportados (rotas):
+> **RP-0: `wallets` é somente leitura.** Nenhum caminho chama `save`/`create`/`update*` em
+> `Wallet`. Ela só é lida em `services/ledgerService`: vínculos de cofrinho (RP-11), parcelas do
+> motor de rendimento e herança de metas (RP-13). A exceção são as migrações legadas do boot.
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| `obterDashboard` | GET /dashboard | Resumo + últimas 5 transações + gastos por categoria |
-| `iniciarMes` | POST /iniciar | Cria wallet para competência |
-| `adicionarTransacao` | POST /transacao | Adiciona e sincroniza; aceita `investimentoRef`/`novoDestino` e roteia o aporte (RW-1..RW-3, RW-6) |
-| `editarTransacao` | PATCH /transacao/:id | Edita campos (PATCH parcial); move de mês se a data mudar de competência; preserva `investimentoRef` (RW-5) e bloqueia saldo negativo do destino (RW-4) |
-| `importarTransacoes` | POST /transacoes/importar | Bulk import (PDF); valida/roteia destino por item (RW-1/RW-2) e recalcula cada destino afetado |
-| `obterExtrato` | GET /extrato/:competencia | Retorna wallet ou extrato virtual |
-| `deletarTransacao` | DELETE …/transacao/:id | Soft-delete individual; recalcula o destino e bloqueia saldo negativo (RW-4) |
-| `deletarTodasTransacoes` | DELETE /:competencia/transacoes | Soft-delete em lote |
-| `listarMeses` | GET /meses | Meses com transações ativas |
-| `totalInvestido` | GET /total-investido?ate=YYYY-MM | Soma acumulada de investimentos até o mês |
-| `definirLimites` | PUT /:competencia/limites | Salva limites_gastos na wallet |
+| `obterDashboard` | GET /dashboard | Último mês **até hoje** (parcela pendente cria mês futuro), 5 últimas, gastos por categoria |
+| `iniciarMes` | POST /iniciar | Grava um `Orcamento` com os limites herdados; 400 se o mês já tem orçamento ou lançamento |
+| `adicionarTransacao` | POST /transacao | Cria lançamento `manual` e roteia o aporte |
+| `editarTransacao` | PATCH /transacao/:id | PATCH parcial; mudar de mês mantém o mesmo `_id` |
+| `importarTransacoes` | POST /transacoes/importar | Confere o lote inteiro antes de gravar; origem `pdf` |
+| `obterExtrato` | GET /extrato/:competencia | `{ competencia, resumo, transacoes, limites, limites_gastos }` |
+| `deletarTransacao` | DELETE …/transacao/:id | Marca `deletadoEm` |
+| `deletarTodasTransacoes` | DELETE /:competencia/transacoes | Idem, em lote; 409 se algum cofrinho ficar negativo |
+| `listarMeses` | GET /meses | Meses com lançamento visível, inclusive futuros |
+| `totalInvestido` | GET /total-investido?ate= | Aporte **líquido** (saída soma, entrada subtrai) |
+| `definirLimites` | PUT /:competencia/limites | Grava o `Orcamento` do mês |
 
-## Regras
+- **RP-9** `receitas` e `despesas` ignoram `transferencia`. **Não há saldo encadeado**:
+  `saldo_inicial` é sempre 0 e `saldo_atual === resultado`. O resumo é calculado na leitura.
+- **Visível** = `{ deletadoEm: null, ausenteDesde: null }` (`ledger.VISIVEL`). Toda consulta que
+  alimenta tela ou total usa esse filtro.
+- **RP-7** Em lançamento da Pluggy, cada campo editado recebe a marca `*Editado(a)`, **só se o valor
+  mudou de fato**: o frontend pode mandar o formulário inteiro.
+- **Edição de tipo** (`utils/lancamentos.resolverEdicaoDeTipo`): virar transferência mantém a direção,
+  salvo `direcao` no corpo; sair dela deriva o tipo da direção; lançamento vinculado é sempre
+  transferência.
+- **RP-13** Limites: `Orcamento` do mês, senão o anterior mais recente, senão o `limites_gastos` da
+  carteira arquivada mais recente.
 
-- **`sincronizarCarteirasEmCadeia` apenas em mutações, nunca em leituras.**
-  Chamar após qualquer operação que altere saldo (add, delete, import, iniciarMes).
-  `obterExtrato` **não chama** — os saldos já estão corretos porque toda mutação
-  sincroniza a cadeia antes de retornar. Re-adicionar o sync em `obterExtrato` causaria
-  full-scan do banco em toda troca de mês (regressão de performance intencional removida).
-  `obterDashboard` ainda chama o sync como self-healing path para falhas parciais.
-- **Falha parcial em mutação**: se `sincronizarCarteirasEmCadeia` falhar após `wallet.save()`,
-  o chain fica temporariamente inconsistente. O próximo carregamento do Dashboard cura o chain
-  via `obterDashboard`. O frontend invalida o cache após toda mutação, então o próximo fetch
-  de qualquer mês virá direto do banco (sem servir dado stale).
-- **Soft-delete obrigatório**: nunca remover transação do array — setar `deletadoEm`.
-  Isso também vale para o `editarTransacao` quando a data muda de mês: a transação é
-  soft-deletada na carteira de origem e recriada na carteira do mês destino (não é um
-  hard-move), preservando histórico e o encadeamento de saldos.
-- **Competência**: validar com `competenciaEhValida` antes de qualquer operação.
-- `totalInvestido` filtra `categoria === 'Investimentos'` **e** `tipo === 'despesa'`
-  para evitar dupla contagem caso alguém registre receita com essa categoria.
-- O parâmetro `ate` (query string) em `totalInvestido` é `$lte` na competência —
-  permite calcular patrimônio acumulado até determinado mês.
+### Roteamento de aportes (RW-1 a RW-6, RP-10, RP-11)
 
-### Roteamento de aportes (Wallet RW-1..RW-6) — a transação é a fonte da verdade
-
-O saldo de cada cofrinho/ativo é **derivado** das transações vinculadas (`investimentoRef`),
-nunca editado à mão. Convenção de sinais (§3.1): `despesa = +valor` (entra no destino),
-`receita = −valor` (saque). `Goal.valorAtual` / `Investment.valor` = `saldoBase + Σ contribuições`.
-
-- **RW-1** Transação `categoria === 'Investimentos'` **exige** destino (`investimentoRef`
-  existente **ou** `novoDestino` para criar na hora). Sem destino → `400`. `investimentoRef`/
-  `novoDestino` só são aceitos quando a categoria é `Investimentos` → senão `400`.
-- **RW-2** Coerência tipo×movimento via `movimentoCoerente(destinoTipo, tipo)`: cofrinho aceita
-  `despesa` (depósito) e `receita` (saque); ativo aceita **só** `despesa` (aporte). Incoerente → `400`.
-- **RW-3** Após `wallet.save()` + `sincronizarCarteirasEmCadeia`, chamar
-  `recalcularSaldoDestino(uid, tipo, id)` para materializar o saldo do destino.
-  É **custo de mutação** — nunca chamar em leituras.
-- **RW-4** Edição/exclusão que deixaria o saldo do destino **negativo** → `409`. Calculado
-  **antes** de persistir via `projetarSaldoDestino` (deleção: `excluirIds`; edição de valor/tipo:
-  `overrides`). Invariante: o saldo persistido nunca é negativo (RG-3).
-- **RW-5** Ao mover uma transação de mês (soft-delete na origem + recriação no destino), o
-  `investimentoRef` é **preservado** na recriação; a soma é a mesma → saldo do destino inalterado.
-- **RW-6** Criação na hora (`novoDestino`): `resolverDestinoInvestimento` cria Goal/Investment
-  (mesmas validações de criação — cofrinho `valorMeta ≥ 1`, `cor #rrggbb`; ativo `tipo` válido)
-  **antes** de gravar a transação e vincula o `_id` resultante.
-
-`editarTransacao` não edita `investimentoRef` diretamente (preserva o vínculo existente).
-Ownership continua sendo regra de negócio: `verifyTransactionOwnership` injeta `req.wallet`
-apenas para transações do próprio usuário; transação de outro → `403/404`.
+- **RP-10** Categoria `Investimentos` com `despesa|receita` é gravada como `transferencia`
+  `saida|entrada`. O mesmo vale para `Transferência`, sem destino.
+- **RW-1** `Investimentos` digitado ou de PDF **exige** `investimentoRef` ou `novoDestino`; destino fora
+  dessa categoria → 400. O que vem do banco (RP-6) não exige.
+- **RW-2** Ativo só aceita saída. Conferido **antes** de criar o destino, para não deixar órfão.
+- **RW-3** Depois de gravar, `ledger.recalcularSaldoDestino`. Custo de mutação, nunca em leitura.
+- **RW-4** Criar, editar ou excluir que deixe o destino negativo → **409**, via `projetarSaldoDestino`
+  antes de gravar.
+- **RW-5** Mover de mês preserva o vínculo. **RW-6** `novoDestino` cria o cofrinho ou ativo.
+- **RP-11** `valorAtual = saldoBase + Σ vínculos do arquivo + Σ vínculos em lancamentos`.
 
 ### `goalController.js` (Cofrinho)
 
-Saldo derivado do ledger (a transação é a fonte da verdade). `depositar` importa
-`obterOuCriarWallet`, `adicionarTransacaoNaWallet`, `atualizarResumo`,
-`sincronizarCarteirasEmCadeia`, `recalcularSaldoDestino`, `projetarSaldoDestino` de
-`require('./walletController')._helpers`.
+`depositar(valor, competencia?)`: valor positivo é depósito (saída), negativo é saque (entrada). Cria o
+lançamento vinculado e recalcula. Saque maior que o saldo → **409** com o máximo disponível (era 400).
+`criar` valida nome, `valorMeta`, cor e prazo. `remover` é soft-delete e não toca em lançamentos.
 
-| Método | Rota | Descrição |
-|--------|------|-----------|
-| `criar` | POST /investments/goals | Valida `nome`, `valorMeta ≥ 1`, `cor #rrggbb`, `prazo` (reusado na criação-na-hora pelo walletController) |
-| `listar` | GET /investments/goals | Lista cofrinhos ativos do usuário |
-| `depositar` | PATCH /investments/goals/:id/depositar | RG-1: cria tx vinculada e recalcula (não muta `valorAtual` direto) |
-| `remover` | DELETE /investments/goals/:id | RG-5: soft-delete (`ativo=false`), não toca nas transações |
+### `pluggyController.js` e `contaController.js`
 
-- **RG-1** `depositar(valor, competencia?)` cria uma transação vinculada na Wallet
-  (`categoria: 'Investimentos'`, `investimentoRef.destinoTipo: 'cofrinho'`, `destinoId`),
-  `tipo` `despesa` se `valor > 0` (depósito) ou `receita` se `valor < 0` (saque), valor sempre
-  positivo, na `competencia` informada (default = mês corrente). Depois `sync` + `recalcularSaldoDestino`.
-- **RG-2** Saque rejeitado (`400`, com o máximo disponível) se `saldoBase + Σ < 0`
-  (projetado via `projetarSaldoDestino` antes de persistir).
-- **RG-3** Invariante `valorAtual ≥ 0` (chega a 0, nunca abaixo).
-- **RG-4** `valorAtual = saldoBase + Σ contribuição(tx ativa vinculada)`, materializado a cada mutação.
-- **RG-5** Soft-delete preserva as transações vinculadas no extrato.
-- **RG-6** `criar` é reaproveitado pelo walletController na criação-na-hora (mesmas validações).
+- `GET /pluggy/status`: quem não é `PLUGGY_USER_EMAIL` recebe `disponivel: false` e
+  `configurado: false` (RP-15), sem saber se o servidor está configurado.
+- `POST /pluggy/conexoes/:id/sincronizar`: 403, 404, 409 (em andamento) e 502 (Pluggy). **Nunca 401**,
+  que derrubaria a sessão no frontend.
+- `GET /contas`: só contas ativas de conexões que ainda estão em `PLUGGY_ITEM_IDS`. Disponível e
+  cartões somados à parte. Serialização por lista branca.
+
+A regra está em `services/sincronizacaoService.js`:
+
+```
+trava (RP-16) → lê item, contas e lançamentos → grava contas → concilia em memória → 1 bulkWrite → solta
+```
+
+- **RP-1** Upsert por `(usuario_id, idExterno)` com `$setOnInsert`, mais o índice único. Releitura
+  completa de 12 meses a cada vez; sem diferença, nenhuma escrita.
+- **RP-7** Cada campo editável é uma operação à parte com a marca **no filtro**: edição feita durante a
+  sincronização também vence.
+- **RP-8** Ausência só com `status: UPDATED` sem `PARTIAL_SUCCESS` e com a conta lida até o fim.
+- **Classificação (RP-4 a RP-6 e RP-19)** roda sobre **todos** os lançamentos da Pluggy do usuário, porque o par
+  pode estar em outra conexão. Usa `bruto` (fatos do banco), nunca os campos editáveis. Na conta,
+  descrição que diz fatura e cartão vence a categoria do banco (Mercado Pago manda "Serviços"). Pagamento reembolsado por inteiro
+  na mesma conta sai de receitas e despesas (RP-19).
+- **RP-17** `providerId` vem null, então o casamento é por assinatura (dia, direção, valor, descrição
+  crua e parcela), 1:1. Contas: banco + tipo + HMAC do número, com o nome desempatando.
+- **Privacidade** Documento, titular e contas de terceiros são lidos em memória e descartados em
+  `utils/pluggyMapper`. Log de erro leva só nome e código.
+
+### `subscriptionController.js`
+CRUD com soft-delete. **RP-14**: a rota `lancar` não existe mais; `next_charge_date` vencida é avançada
+**na resposta** por `utils/assinaturas.proximaCobranca`, sem gravar.
 
 ### `investmentController.js` (Ativo + Config)
 
-`valor` do ativo é projeção derivada (`saldoBase + Σ aportes`). `aportar` reusa os mesmos
-`_helpers` do walletController. A config de investimento (User) vive **neste** controller.
+> **RP-12: ativos congelados** por `config/investimentos.INVESTIMENTOS_CONGELADOS`. Enquanto ligado,
+> `listar` não recalcula, `aportar` responde 409 e `recalcularSaldoDestino` não toca em ativo. Um
+> lançamento vinculado a ativo é aceito e fica no ledger. O que segue descreve o descongelado.
+
+`valor` do ativo é projeção derivada (`saldoBase + Σ aportes`), via `services/ledgerService`. A config de investimento (User) vive **neste** controller.
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
 | `criar` | POST /investments | RI-6: cria ativo (`tipo` válido, `valor ≥ 0`, `mesInicio` YYYY-MM) semeando `saldoBase = valor` |
-| `listar` | GET /investments | Lista ativos ativos do usuário |
-| `aportar` | PATCH /investments/:id/aportar | RI-1: cria tx `despesa` vinculada (`investimentoRef`→ativo) e deriva `valor` (RI-2) |
-| `atualizar` | PUT /investments/:id | RI-3: rejeita `valor` no body (`400`, campo derivado). Editáveis: `nome`, `taxa`, `tipo`, `rendimento`, `mesInicio` |
+| `listar` | GET /investments | Lista ativos ativos do usuário **e materializa o rendimento derivado** (RR-7, self-healing na leitura) |
+| `aportar` | PATCH /investments/:id/aportar | RI-1: cria transferência de saída vinculada (`investimentoRef`→ativo) e deriva `valor` (RI-2) |
+| `atualizar` | PUT /investments/:id | RI-3 rejeita `valor`; **RR-1 rejeita `rendimento`** quando a taxa é interpretável (`400`). Editáveis: `nome`, `taxa`, `tipo`, `mesInicio` (+ `rendimento` só em ativo manual) |
 | `remover` | DELETE /investments/:id | RI-5: soft-delete preserva as transações vinculadas |
+| `obterIndicadores` | GET /investments/indicadores | Indicadores do dia do BCB (CDI a.a., meta Selic, IPCA, poupança). Estática → **antes de `/:id`** |
 | `obterConfig` | GET /investments/config | RM-1: `{ rendaMensal, percentualSugestao, sugestaoMensal }` do próprio usuário; defaults `{0, 0.10, 0}` |
 | `atualizarConfig` | PUT /investments/config | RM-2: salva em `User.configInvestimento`; `rendaMensal ≥ 0`, `percentualSugestao ∈ (0,1]` |
 
-- **RI-1/RI-2** `aportar` cria transação `despesa` vinculada e materializa `valor` via
+- **RI-1/RI-2** `aportar` cria transferência de saída vinculada e materializa `valor` via
   `recalcularSaldoDestino`. Aporte exige `valor > 0`; resgate de ativo está fora de escopo.
 - **RI-3** PUT com `valor` no body → `400` (bloqueado antes do `findOne`). **RI-4** atualizar
   `rendimento` **não** gera transação nem recalcula. **RI-5** soft-delete não toca no ledger.
@@ -177,3 +146,117 @@ Saldo derivado do ledger (a transação é a fonte da verdade). `depositar` impo
   `user.markModified('configInvestimento')` antes de `save()`; sem isso o Mongoose pode não
   persistir a atribuição do objeto inteiro (a resposta do PUT mostra o valor calculado, mas um
   `GET /config` seguinte lê o default e a meta aparece como R$ 0 no Dashboard).
+
+### Rendimento por indexador (RR-1..RR-8) — a segunda fonte derivada
+
+Origem: `docs/superpowers/specs/2026-08-19-rendimento-investimentos-design.md`.
+
+A Abordagem A passa a ter **dois** caminhos derivados, com a mesma disciplina. A transação
+continua sendo o ledger único; o rendimento é **curva, não fluxo de caixa** — não entra em
+receitas/despesas, não toca `resumo.saldo_atual`, não entra no orçamento nem na quebra por
+categoria, e **nunca vira transação**.
+
+```
+arquivo + lancamentos ┬→ recalcularSaldoDestino ─────→ Investment.valor
+  tx { investimentoRef }
+                    └──→ coletarParcelasPorDestino ─┐
+                                                    ├─→ calcularRendimento ─→ Investment.rendimento
+RateSeries (cache do BCB) ──→ bcbService ───────────┘                        Investment.rendimentoLiquido
+```
+
+**Unidades** (todas puras exceto o serviço):
+
+| Unidade | Papel |
+|---------|-------|
+| `utils/taxaParser.js` | `"110% CDI"` → `{ indexador, percentual, spread, taxaAnual, calculavel }` |
+| `utils/rendimento.js` | parcelas + série → fator → rendimento bruto/líquido |
+| `utils/tributacao.js` | IR regressivo + IOF, por parcela |
+| `models/RateSeries.js` | cache das séries do BCB |
+| `services/bcbService.js` | **camada anticorrupção** do SGS (ver abaixo) |
+| `services/ledgerService.coletarParcelasPorDestino` | ledger → parcelas datadas por destino |
+| `investmentController.recalcularRendimentos` | orquestra e persiste |
+
+- **RR-1 Derivado manda.** Taxa interpretável ⇒ `rendimento` é projeção derivada e
+  read-only: `POST /investments` **e** `PUT /:id` com `rendimento` no body respondem `400`,
+  espelhando o RI-3. Taxa não interpretável (vazia, "Variável", Ações/FII/Cripto) ⇒ segue
+  manual e o campo é aceito. No `PUT` a taxa avaliada é a **resultante** — trocar a taxa e
+  mandar rendimento no mesmo request já bloqueia.
+- **RR-1.1 Não existe `rendimentoBase`.** O acumulado de um ativo antigo é reconstruído pela
+  própria curva (o `saldoBase` rende desde o dia 1 de `mesInicio`). Ver `models/CLAUDE.md`.
+- **RR-2 Acúmulo por parcela.** Cada aporte rende da sua própria `data_hora`; o `saldoBase`
+  rende desde o dia 1 de `mesInicio`.
+- **RR-3 Janela semiaberta** `[data da parcela, hoje)`: o dia da aplicação conta, o dia
+  corrente não. **As datas publicadas na série são o calendário de dias úteis** — feriado sai
+  de graça, sem tabela da B3. É também o que torna o número estável durante o dia.
+- **RR-4 Fator por indexador.** O percentual incide sobre a **taxa diária**
+  (`1 + (v_d/100) × p`), nunca sobre o fator (`(1 + v_d/100)^p`). Convenção de mercado para
+  "% do CDI"; com o CDI atual a distância entre as duas é pequena (≈ R$ 0,43 em R$ 100.000
+  por um ano) e cresce com o prazo — travar a convenção é acertar o contrato.
+- **RR-5 Saque é parcela negativa** (sinal §3.1). O rendimento tem piso em 0, e o líquido
+  usa `max(0, bruto − tributos)` para nunca superar o bruto.
+- **RR-6 Tributação por parcela.** **IOF primeiro, IR sobre o que sobra** — inverter a base
+  do IR é o erro silencioso que a suíte trava. LCI/LCA/Poupança isentos.
+- **RR-7 Frescor e idempotência.** Recalcula quando `rendimentoAtualizadoEm` é anterior ao
+  último ponto da série; na prática 1× por dia por ativo.
+- **RR-8 Degradação graciosa.** Todo o `recalcularRendimentos` vive num `try/catch` mudo: BCB
+  fora do ar, cache vazio ou erro de escrita ⇒ `GET /investments` responde `200` com os
+  valores persistidos. **O rendimento nunca zera por falha de infraestrutura** — velho é
+  melhor que zerado.
+
+**Ownership é regra de negócio**: as parcelas saem de consultas filtradas por `usuario_id`, então
+ativo de outro usuário nunca entra na conta — e isso é caso de teste.
+
+#### Por que o recálculo é na LEITURA (e não viola o contrato de performance)
+
+O contrato do `CLAUDE.md` raiz manda sincronizar em mutação, nunca em leitura. Ele foi
+escrito para **saldo**, que só muda quando alguém mexe. **Rendimento muda sozinho com o
+tempo**: ninguém precisa mutar nada para o CDI de ontem entrar na conta. O custo é pago na
+ordem certa:
+
+1. Ativos com taxa interpretável — nenhum ⇒ sai sem tocar em rede nem banco.
+2. Séries do `bcbService` — um `findOne` por série quando o cache está fresco.
+3. **Só se algum ativo estiver atrás do último ponto**, uma varredura do arquivo e do ledger para
+   **todos** os destinos de uma vez (e não uma por ativo, como faz `recalcularSaldoDestino`).
+4. `save()` só nos ativos recalculados.
+
+
+**Invalidação do carimbo** (senão a curva nova só valeria no próximo dia útil):
+`recalcularSaldoDestino` zera `rendimentoAtualizadoEm` do ativo — cobre aporte, edição,
+exclusão e import de uma vez, inclusive transação retroativa; e `atualizar` zera quando
+`taxa`, `tipo` ou `mesInicio` mudam.
+
+#### `services/bcbService.js` — camada anticorrupção
+
+O formato do BCB (`dd/MM/yyyy`, número como **string**, campo `dataFim` só na poupança)
+**morre nessa fronteira**: para dentro do domínio só circula `{ data: Date, valor: Number }`.
+Trocar de fonte (brapi, B3) é trocar esse arquivo, sem tocar em regra de negócio.
+
+Restrições reais da API, confirmadas por requisição:
+
+- **Janela máxima de 10 anos** em série diária — acima disso o SGS devolve **HTTP 406**.
+  `blocosDeJanela` quebra a busca em blocos de 9 anos.
+- Série diária **só publica em dia útil** — daí o calendário sair de graça (RR-3).
+- Todas as datas comparadas em **meia-noite UTC**, o mesmo espaço em que o Mongoose grava o
+  `"YYYY-MM-DD"` que o frontend manda. Misturar com fuso local deslocaria a parcela um dia.
+
+Séries: 12 (CDI), 11 (Selic), 433 (IPCA), 195 (Poupança), 432 (Meta Selic). A 4389 (CDI
+anualizado) **não** é consumida — serve de âncora ao teste de `utils/rendimento`.
+
+Busca **só o delta** a partir do último ponto conhecido, faz merge sem duplicar data (ponto
+novo vence, porque o BCB revisa valor publicado) e sincroniza **uma vez por dia por série**.
+
+> **Teste**: as dependências entram por `bcbService._deps` (`axios`, `RateSeries`, `agora`).
+> E o `investmentController` consome o serviço via `require`, então espiá-lo a partir de um
+> `import` ESM **não intercepta nada** — use a ponte CJS `investmentController.testdeps.js`.
+> Sem ela o controller chama o serviço real, bate num Mongoose sem conexão e a suíte trava
+> até o timeout (foi exatamente o que aconteceu ao escrever a suíte).
+
+## Testes sobre banco em memória
+
+`testes/bancoFalso.js` instala nos models um banco em memória com os operadores que o backend usa e
+passa os documentos pelo schema real. Preferir isso a mocks por chamada quando a regra é sobre o estado
+gravado (idempotência, trava, saldo). Operador não suportado lança, em vez de casar por engano.
+Serviços consumidos por `require` entram pela ponte `pluggy.testdeps.js`.
+
+Depósito, saque e aporte são testados sobre o controller real em `aportes.test.js`.
+`goalController.test.js` e `investmentController.test.js` ainda testam uma **cópia** do controller.

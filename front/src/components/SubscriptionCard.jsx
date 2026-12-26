@@ -1,11 +1,12 @@
 // Componente: SubscriptionCard
 // Responsabilidade: exibe dados de uma assinatura individual com logo, valor e ações
-// Depende de: assinaturas.js, relatorioCalc.js
+// Depende de: assinaturas.js, relatorioCalc.js, utils/transaction (dataCivil)
 
 import React, { useState } from 'react';
 import styled from 'styled-components';
 import { iconeUrlAssinatura, iconeFallbackAssinatura } from '../constants/assinaturas';
 import { formatCurrencyBRL } from '../utils/relatorioCalc';
+import { dataCivil } from '../utils/transaction';
 
 const Card = styled.div`
   background: var(--dash-surface);
@@ -114,26 +115,9 @@ const Actions = styled.div`
   margin-top: 2px;
 `;
 
-const BtnLancar = styled.button`
-  flex: 1;
-  padding: 6px 0;
-  background: var(--dash-primary-soft);
-  border: 1px solid rgba(59, 130, 246, 0.35);
-  border-radius: 6px;
-  color: var(--dash-primary);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: ${(p) => (p.disabled ? 'not-allowed' : 'pointer')};
-  opacity: ${(p) => (p.disabled ? 0.4 : 1)};
-  transition: background 0.15s;
-
-  &:hover:not(:disabled) {
-    background: rgba(59, 130, 246, 0.28);
-  }
-`;
-
 const BtnEdit = styled.button`
-  padding: 6px 10px;
+  flex: 1;
+  padding: 8px 10px;
   background: transparent;
   border: 1px solid var(--dash-border);
   border-radius: 6px;
@@ -148,8 +132,9 @@ const BtnEdit = styled.button`
 `;
 
 function formatNextDate(date) {
-  if (!date) return '—';
-  return new Intl.DateTimeFormat('pt-BR').format(new Date(date));
+  // A cobrança é gravada à meia-noite UTC: no fuso do Brasil ela apareceria um dia antes.
+  const dia = dataCivil(date);
+  return dia ? dia.split('-').reverse().join('/') : '—';
 }
 
 function isComingSoon(date) {
@@ -158,7 +143,7 @@ function isComingSoon(date) {
   return diff >= 0 && diff <= 7 * 24 * 60 * 60 * 1000;
 }
 
-export default function SubscriptionCard({ subscription, onLancar, onEdit }) {
+export default function SubscriptionCard({ subscription, onEdit }) {
   const { nome, categoria, valor, billing_cycle, next_charge_date, status } = subscription;
   const iconUrl = iconeUrlAssinatura(categoria);
   const fallback = iconeFallbackAssinatura(categoria);
@@ -197,10 +182,9 @@ export default function SubscriptionCard({ subscription, onLancar, onEdit }) {
       </NextCharge>
 
       <Actions>
-        <BtnLancar disabled={inactive} onClick={() => !inactive && onLancar(subscription)}>
-          ⚡ Lançar cobrança
-        </BtnLancar>
-        <BtnEdit onClick={() => onEdit(subscription)}>✏</BtnEdit>
+        <BtnEdit type="button" onClick={() => onEdit(subscription)} aria-label={`Editar ${nome}`}>
+          Editar
+        </BtnEdit>
       </Actions>
     </Card>
   );

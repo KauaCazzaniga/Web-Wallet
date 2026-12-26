@@ -1,6 +1,6 @@
 // Util: investimentosUtils
 // Responsabilidade: catálogos de UI e funções puras da aba Investimentos — formatação,
-//   metadados de tipo de ativo, prazo de cofrinho e participação de ativo na carteira.
+//   metadados de tipo de ativo e participação de ativo na carteira.
 // Depende de: services/investments (enum de tipos válidos — fonte única do domínio)
 
 import { TIPOS_INVESTIMENTO as TIPOS_VALIDOS } from '../../services/investments';
@@ -33,12 +33,6 @@ export const TIPOS_ATIVO = Object.freeze(
 
 /** Fallback quando o ativo tem tipo desconhecido (dado legado). */
 const TIPO_FALLBACK = Object.freeze({ key: 'Outro', ...APARENCIA_TIPO.Outro });
-
-export const ICONES_COFRINHO = Object.freeze(['✈️', '💻', '🛡️', '🚗', '🏖️', '🎓', '💍', '🏠', '🎮', '🐾', '🎸', '🍰']);
-export const CORES_COFRINHO = Object.freeze([
-  '#3b82f6', '#8b5cf6', '#60a5fa', '#f59e0b', '#ec4899',
-  '#f97316', '#06b6d4', '#84cc16', '#e11d48', '#14b8a6',
-]);
 
 // ─────────────────────────────────────────────────────────────
 // FORMATAÇÃO
@@ -86,33 +80,6 @@ export function participacao(valor, total) {
 }
 
 /**
- * Progresso de um cofrinho em 0..100 (nunca negativo, nunca acima de 100 na barra).
- * O saldo de cofrinho **nunca** é exibido negativo — a regra vale para a barra também.
- *
- * @param {number} atual
- * @param {number} meta
- * @returns {number}
- */
-export function progressoCofrinho(atual, meta) {
-  const alvo = Number(meta) || 0;
-  if (alvo <= 0) return 0;
-  return Math.max(0, ((Number(atual) || 0) / alvo) * 100);
-}
-
-/**
- * Meses restantes até o prazo de um cofrinho ("YYYY-MM"). Nunca negativo.
- * @param {string|null} prazo
- * @param {Date} [hoje]
- * @returns {number|null} null quando não há prazo definido
- */
-export function mesesRestantes(prazo, hoje = new Date()) {
-  if (!/^\d{4}-\d{2}$/.test(String(prazo || ''))) return null;
-  const [ano, mes] = String(prazo).split('-').map(Number);
-  const diferenca = (ano - hoje.getFullYear()) * 12 + (mes - 1 - hoje.getMonth());
-  return Math.max(0, diferenca);
-}
-
-/**
  * Caminhos SVG da silhueta do patrimônio (sparkline do hero).
  *
  * Vive aqui, e não no componente, para ser testável sem renderizar SVG — jsdom não
@@ -148,16 +115,4 @@ export function caminhoSparkline(valores, { largura = 120, altura = 36, margem =
 
   const linha = `M ${pontos.join(' L ')}`;
   return { linha, area: `${linha} L ${largura.toFixed(2)},${altura} L 0,${altura} Z` };
-}
-
-/**
- * Rótulo legível de um prazo "YYYY-MM" → "ago de 2026".
- * @param {string|null} prazo
- * @returns {string|null}
- */
-export function prazoLabel(prazo) {
-  if (!/^\d{4}-\d{2}$/.test(String(prazo || ''))) return null;
-  const [ano, mes] = String(prazo).split('-').map(Number);
-  return new Intl.DateTimeFormat('pt-BR', { month: 'short', year: 'numeric' })
-    .format(new Date(ano, mes - 1, 1));
 }

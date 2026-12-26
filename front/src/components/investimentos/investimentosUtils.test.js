@@ -1,11 +1,11 @@
 // Testes: investimentosUtils
-// Domínio: Investment (carteira) e Goal (cofrinho) — regras puras de exibição.
+// Domínio: Investment (carteira) — regras puras de exibição.
 // Rodar: vitest run (npm run test em front/)
 
 import { describe, it, expect } from 'vitest';
 import { TIPOS_INVESTIMENTO as TIPOS_VALIDOS } from '../../services/investments';
 import {
-  TIPOS_ATIVO, tipoInfo, participacao, progressoCofrinho, mesesRestantes, prazoLabel,
+  TIPOS_ATIVO, tipoInfo, participacao,
   fmt, fmtPct, caminhoSparkline,
 } from './investimentosUtils';
 
@@ -46,51 +46,6 @@ describe('participacao — fatia do ativo na carteira', () => {
   it('nunca ultrapassa 1 nem fica negativa', () => {
     expect(participacao(2000, 1000)).toBe(1);
     expect(participacao(-500, 1000)).toBe(0);
-  });
-});
-
-describe('progressoCofrinho — barra de progresso da meta', () => {
-  it('calcula o percentual atingido', () => {
-    expect(progressoCofrinho(500, 2000)).toBeCloseTo(25);
-  });
-
-  it('nunca fica negativo — saldo de cofrinho não é exibido negativo', () => {
-    expect(progressoCofrinho(-100, 2000)).toBe(0);
-  });
-
-  it('devolve zero quando a meta é zero', () => {
-    expect(progressoCofrinho(100, 0)).toBe(0);
-  });
-
-  it('reporta acima de 100 quando a meta foi superada (a UI é que satura a barra)', () => {
-    expect(progressoCofrinho(3000, 2000)).toBeCloseTo(150);
-  });
-});
-
-describe('mesesRestantes — prazo do cofrinho', () => {
-  const hoje = new Date(2026, 7, 17); // agosto/2026
-
-  it('conta os meses até o prazo', () => {
-    expect(mesesRestantes('2026-11', hoje)).toBe(3);
-  });
-
-  it('nunca devolve negativo para prazo vencido', () => {
-    expect(mesesRestantes('2026-05', hoje)).toBe(0);
-  });
-
-  it('devolve null sem prazo definido', () => {
-    expect(mesesRestantes(null, hoje)).toBeNull();
-    expect(mesesRestantes('agosto', hoje)).toBeNull();
-  });
-});
-
-describe('prazoLabel', () => {
-  it('formata o prazo em mês e ano', () => {
-    expect(prazoLabel('2026-11')).toMatch(/nov/);
-  });
-
-  it('devolve null sem prazo', () => {
-    expect(prazoLabel(null)).toBeNull();
   });
 });
 

@@ -1,5 +1,5 @@
 // Testes: página Investimentos (integração dos blocos)
-// Domínio: Investment/Goal — o fio que liga interação → API → estado → números na tela.
+// Domínio: Investment — o fio que liga interação → API → estado → números na tela.
 //
 // As suítes de `components/investimentos/*` cobrem cada bloco isolado com callbacks
 // dublados. Falta o que só existe na página: se o aporte realmente chama a API e se os
@@ -14,27 +14,29 @@ import { AuthContext } from '../contexts/AuthContext';
 import { ThemeContext } from '../contexts/ThemeContext';
 import Investimentos from './Investimentos';
 import {
-  listarInvestimentos, listarCofrinhos, obterConfigInvestimento,
-  obterAportesPorCompetencia, aportarAtivo, depositarCofrinho, salvarConfigInvestimento,
+  listarInvestimentos, obterConfigInvestimento,
+  obterAportesPorCompetencia, aportarAtivo, salvarConfigInvestimento,
   criarInvestimento, atualizarInvestimento, removerInvestimento,
-  criarCofrinho, atualizarCofrinho, removerCofrinho,
 } from '../services/investments';
 
 vi.mock('../services/investments', () => ({
   listarInvestimentos: vi.fn(),
-  listarCofrinhos: vi.fn(),
   obterConfigInvestimento: vi.fn(),
   obterAportesPorCompetencia: vi.fn(),
   aportarAtivo: vi.fn(),
-  depositarCofrinho: vi.fn(),
   salvarConfigInvestimento: vi.fn(),
   criarInvestimento: vi.fn(),
   atualizarInvestimento: vi.fn(),
   removerInvestimento: vi.fn(),
-  criarCofrinho: vi.fn(),
-  atualizarCofrinho: vi.fn(),
-  removerCofrinho: vi.fn(),
   TIPOS_INVESTIMENTO: ['CDB', 'LCI', 'LCA', 'Tesouro', 'Poupança', 'Ações', 'FII', 'Cripto', 'Outro'],
+}));
+
+// RP-12: a pausa de aportes em ativo é um interruptor. O padrão dos testes é o de produção
+// (pausado); a fiação do aporte segue coberta com ele desligado, para quando a etapa 2 chegar.
+const pausa = vi.hoisted(() => ({ ativa: true }));
+vi.mock('../constants/investimentos', () => ({
+  get APORTE_ATIVO_PAUSADO() { return pausa.ativa; },
+  MOTIVO_APORTE_PAUSADO: 'Aportes em ativos estão pausados.',
 }));
 
 // A competência corrente é do relógio do sistema — o mês do fixture acompanha, senão o
@@ -44,8 +46,13 @@ const mesCorrente = (() => {
   return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
 })();
 
-const ATIVO = { id: 'a1', nome: 'CDB Inter', tipo: 'CDB', taxa: '110% CDI', valor: 1000, rendimento: 0, mesInicio: mesCorrente };
-const COFRINHO = { id: 'c1', nome: 'Viagem Europa', icone: '✈️', cor: '#3b82f6', meta: 2000, atual: 500, prazo: null };
+// Espelha o contrato de `GET /investments` depois do motor de rendimento: com taxa
+// reconhecida o backend marca `rendimentoCalculado` e devolve o indexador (RR-1).
+const ATIVO = {
+  id: 'a1', nome: 'CDB Inter', tipo: 'CDB', taxa: '110% CDI', valor: 1000,
+  rendimento: 0, rendimentoLiquido: 0, rendimentoCalculado: true, indexador: 'CDI',
+  mesInicio: mesCorrente,
+};
 
 // O patrimônio aparece de propósito em dois lugares (hero e leitura do gráfico) — as
 // asserções escopam o bloco, senão o `getByText` acha os dois e falha por ambiguidade.
@@ -65,19 +72,22 @@ function montar() {
 }
 
 beforeEach(() => {
+  pausa.ativa = true;
   vi.clearAllMocks();
   listarInvestimentos.mockResolvedValue({ investimentos: [ATIVO] });
-  listarCofrinhos.mockResolvedValue({ cofrinhos: [COFRINHO] });
   obterConfigInvestimento.mockResolvedValue({ rendaMensal: 5000, percentualSugestao: 0.1, sugestaoMensal: 500 });
   obterAportesPorCompetencia.mockResolvedValue([{ competencia: mesCorrente, aporte: 300 }]);
 });
 
 describe('Investimentos — carga inicial', () => {
-  it('soma ativos e cofrinhos no patrimônio total', async () => {
+  it('soma só os ativos, com rendimento, no patrimônio total', async () => {
+    listarInvestimentos.mockResolvedValue({ investimentos: [
+      ATIVO, { ...ATIVO, id: 'a9', nome: 'Tesouro', valor: 400, rendimento: 50 },
+    ] });
     montar();
-    // 1000 (ativo) + 500 (cofrinho) = 1500.
+    // 1000 + (400 + 50 de rendimento) = 1450.
     await screen.findByText('CDB Inter');
-    expect(hero().getByText('R$ 1.500,00')).toBeInTheDocument();
+    expect(hero().getByText('R$ 1.450,00')).toBeInTheDocument();
   });
 
   it('lê o aporte do mês do ledger, não do metadado do ativo', async () => {
@@ -87,10 +97,9 @@ describe('Investimentos — carga inicial', () => {
     expect(indicador('Aporte do mês').getByText('R$ 300,00')).toBeInTheDocument();
   });
 
-  it('mostra a carteira e os cofrinhos vindos da API', async () => {
+  it('mostra a carteira vinda da API', async () => {
     montar();
     expect(await screen.findByText('CDB Inter')).toBeInTheDocument();
-    expect(screen.getByText('Viagem Europa')).toBeInTheDocument();
   });
 
   it('avisa quando a carga falha em vez de mostrar tela vazia sem explicação', async () => {
@@ -100,7 +109,25 @@ describe('Investimentos — carga inicial', () => {
   });
 });
 
-describe('Investimentos — aporte em ativo (RI-1) recalcula a tela', () => {
+describe('Investimentos — aportes em ativo pausados (RP-12)', () => {
+  it('não abre o aporte em ativo e explica o motivo', async () => {
+    const user = userEvent.setup();
+    montar();
+    await screen.findByText('CDB Inter');
+
+    const aportar = screen.getByRole('button', { name: 'Aportar em CDB Inter' });
+    expect(aportar).toHaveAttribute('aria-disabled', 'true');
+    expect(aportar).toHaveAccessibleDescription('Aportes em ativos estão pausados.');
+
+    await user.click(aportar);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(aportarAtivo).not.toHaveBeenCalled();
+  });
+});
+
+describe('Investimentos — aporte em ativo (RI-1), com a pausa desligada, recalcula a tela', () => {
+  beforeEach(() => { pausa.ativa = false; });
+
   it('envia o aporte para a API com o ativo e o valor informados', async () => {
     const user = userEvent.setup();
     aportarAtivo.mockResolvedValue({ ...ATIVO, valor: 1500 });
@@ -126,14 +153,14 @@ describe('Investimentos — aporte em ativo (RI-1) recalcula a tela', () => {
 
     montar();
     await screen.findByText('CDB Inter');
-    expect(hero().getByText('R$ 1.500,00')).toBeInTheDocument();
+    expect(hero().getByText('R$ 1.000,00')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Aportar em CDB Inter' }));
     await user.type(await screen.findByLabelText('Valor (R$)'), '500');
     await user.click(screen.getByRole('button', { name: 'Confirmar' }));
 
-    // Patrimônio: 1500 (ativo) + 500 (cofrinho) = 2000. Aporte do mês: 800.
-    await waitFor(() => expect(hero().getByText('R$ 2.000,00')).toBeInTheDocument());
+    // Patrimônio: 1500 (ativo). Aporte do mês: 800.
+    await waitFor(() => expect(hero().getByText('R$ 1.500,00')).toBeInTheDocument());
     expect(indicador('Aporte do mês').getByText('R$ 800,00')).toBeInTheDocument();
   });
 
@@ -179,85 +206,6 @@ describe('Investimentos — aporte em ativo (RI-1) recalcula a tela', () => {
   });
 });
 
-describe('Investimentos — movimentação de cofrinho (RG-1) recalcula a tela', () => {
-  it('envia o depósito e atualiza o saldo do cofrinho', async () => {
-    const user = userEvent.setup();
-    depositarCofrinho.mockResolvedValue({ ...COFRINHO, atual: 700 });
-
-    montar();
-    await screen.findByText('Viagem Europa');
-
-    await user.click(screen.getByRole('button', { name: 'Movimentar Viagem Europa' }));
-    await user.type(await screen.findByLabelText('Valor (R$)'), '200');
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-
-    await waitFor(() => expect(depositarCofrinho).toHaveBeenCalledWith('c1', 200));
-    const cartao = (await screen.findByText('Viagem Europa')).closest('[data-concluido]');
-    expect(within(cartao).getByText('R$ 700,00')).toBeInTheDocument();
-  });
-
-  it('relê o ledger após movimentar o cofrinho (depósito também é aporte)', async () => {
-    const user = userEvent.setup();
-    depositarCofrinho.mockResolvedValue({ ...COFRINHO, atual: 700 });
-
-    montar();
-    await screen.findByText('Viagem Europa');
-
-    await user.click(screen.getByRole('button', { name: 'Movimentar Viagem Europa' }));
-    await user.type(await screen.findByLabelText('Valor (R$)'), '200');
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-
-    await waitFor(() => expect(obterAportesPorCompetencia).toHaveBeenCalledTimes(2));
-  });
-});
-
-describe('Investimentos — saque de cofrinho (RG-1: receita subtrai)', () => {
-  it('envia valor negativo como saque e reduz o saldo exibido', async () => {
-    const user = userEvent.setup();
-    depositarCofrinho.mockResolvedValue({ ...COFRINHO, atual: 300 });
-
-    montar();
-    await screen.findByText('Viagem Europa');
-
-    await user.click(screen.getByRole('button', { name: 'Movimentar Viagem Europa' }));
-    await user.type(await screen.findByLabelText('Valor (R$)'), '-200');
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-
-    await waitFor(() => expect(depositarCofrinho).toHaveBeenCalledWith('c1', -200));
-    const cartao = (await screen.findByText('Viagem Europa')).closest('[data-concluido]');
-    expect(within(cartao).getByText('R$ 300,00')).toBeInTheDocument();
-  });
-
-  it('recusa movimentação de valor zero sem chamar a API', async () => {
-    const user = userEvent.setup();
-    montar();
-    await screen.findByText('Viagem Europa');
-
-    await user.click(screen.getByRole('button', { name: 'Movimentar Viagem Europa' }));
-    await user.type(await screen.findByLabelText('Valor (R$)'), '0');
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-
-    expect(depositarCofrinho).not.toHaveBeenCalled();
-    expect(await screen.findByText(/valor diferente de zero/)).toBeInTheDocument();
-  });
-
-  it('propaga o erro do backend quando o saque excede o saldo (RG-2)', async () => {
-    const user = userEvent.setup();
-    depositarCofrinho.mockRejectedValue({
-      response: { data: { erro: 'Saque acima do saldo. Disponível: R$ 500,00.' } },
-    });
-
-    montar();
-    await screen.findByText('Viagem Europa');
-
-    await user.click(screen.getByRole('button', { name: 'Movimentar Viagem Europa' }));
-    await user.type(await screen.findByLabelText('Valor (R$)'), '-900');
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-
-    expect(await screen.findByText(/Saque acima do saldo/)).toBeInTheDocument();
-  });
-});
-
 describe('Investimentos — carregamento e estados vazios', () => {
   it('mostra o indicador de carregamento antes dos dados chegarem', async () => {
     // O ⏳ ficava parado: a página usava `style={{ animation: 'spin …' }}` apontando para um
@@ -274,24 +222,21 @@ describe('Investimentos — carregamento e estados vazios', () => {
     expect(screen.queryByText(/Carregando seus dados/)).not.toBeInTheDocument();
   });
 
-  it('convida a começar quando não há ativo nem cofrinho', async () => {
+  it('convida a começar quando não há ativo', async () => {
     listarInvestimentos.mockResolvedValue({ investimentos: [] });
-    listarCofrinhos.mockResolvedValue({ cofrinhos: [] });
     obterAportesPorCompetencia.mockResolvedValue([{ competencia: mesCorrente, aporte: 0 }]);
 
     montar();
 
     expect(await screen.findByText('Nenhum investimento registrado ainda.')).toBeInTheDocument();
-    expect(screen.getByText('Nenhum cofrinho criado ainda.')).toBeInTheDocument();
   });
 
   it('não quebra o patrimônio com carteira vazia', async () => {
     listarInvestimentos.mockResolvedValue({ investimentos: [] });
-    listarCofrinhos.mockResolvedValue({ cofrinhos: [] });
     obterAportesPorCompetencia.mockResolvedValue([{ competencia: mesCorrente, aporte: 0 }]);
 
     montar();
-    await screen.findByText('Nenhum cofrinho criado ainda.');
+    await screen.findByText('Nenhum investimento registrado ainda.');
 
     expect(hero().getByText('R$ 0,00')).toBeInTheDocument();
     expect(hero().queryByText(/∞|NaN/)).not.toBeInTheDocument();
@@ -336,7 +281,8 @@ describe('Investimentos — meta mensal (RM-1/RM-2)', () => {
 describe('Investimentos — CRUD de ativo', () => {
   const NOVO_ATIVO = {
     id: 'a2', nome: 'Tesouro Selic', tipo: 'CDB', taxa: '',
-    valor: 300, rendimento: 0, mesInicio: mesCorrente,
+    valor: 300, rendimento: 0, rendimentoLiquido: 0, rendimentoCalculado: false,
+    indexador: null, mesInicio: mesCorrente,
   };
 
   it('cria o ativo com o saldo pré-existente informado (RI-6 semeia saldoBase)', async () => {
@@ -369,8 +315,8 @@ describe('Investimentos — CRUD de ativo', () => {
     await user.type(screen.getByLabelText('Valor já aportado (R$)'), '300');
     await user.click(screen.getByRole('button', { name: 'Registrar' }));
 
-    // 1000 + 300 (ativos) + 500 (cofrinho) = 1800.
-    await waitFor(() => expect(hero().getByText('R$ 1.800,00')).toBeInTheDocument());
+    // 1000 + 300 = 1300.
+    await waitFor(() => expect(hero().getByText('R$ 1.300,00')).toBeInTheDocument());
   });
 
   it('recusa criação sem nome, sem chamar a API', async () => {
@@ -429,8 +375,7 @@ describe('Investimentos — CRUD de ativo', () => {
 
     await waitFor(() => expect(removerInvestimento).toHaveBeenCalledWith('a1'));
     await waitFor(() => expect(screen.queryByText('CDB Inter')).not.toBeInTheDocument());
-    // Sobra só o cofrinho: 500.
-    expect(hero().getByText('R$ 500,00')).toBeInTheDocument();
+    expect(hero().getByText('R$ 0,00')).toBeInTheDocument();
   });
 
   it('não exclui o ativo se o usuário cancelar', async () => {
@@ -444,97 +389,5 @@ describe('Investimentos — CRUD de ativo', () => {
 
     expect(removerInvestimento).not.toHaveBeenCalled();
     expect(screen.getByText('CDB Inter')).toBeInTheDocument();
-  });
-});
-
-describe('Investimentos — CRUD de cofrinho', () => {
-  const NOVO_COFRINHO = {
-    id: 'c2', nome: 'Notebook', icone: '✈️', cor: '#3b82f6',
-    meta: 4000, atual: 0, prazo: null,
-  };
-
-  it('cria o cofrinho com nome e meta', async () => {
-    const user = userEvent.setup();
-    criarCofrinho.mockResolvedValue(NOVO_COFRINHO);
-
-    montar();
-    await screen.findByText('Viagem Europa');
-
-    await user.click(screen.getByRole('button', { name: 'Cofrinho' }));
-    await user.type(await screen.findByLabelText('Nome da meta'), 'Notebook');
-    await user.type(screen.getByLabelText('Meta (R$)'), '4000');
-    await user.click(screen.getByRole('button', { name: 'Criar' }));
-
-    await waitFor(() => expect(criarCofrinho).toHaveBeenCalledWith(
-      expect.objectContaining({ nome: 'Notebook', meta: 4000 }),
-    ));
-    expect(await screen.findByText('Notebook')).toBeInTheDocument();
-  });
-
-  it('recusa criação de cofrinho sem meta, sem chamar a API', async () => {
-    const user = userEvent.setup();
-    montar();
-    await screen.findByText('Viagem Europa');
-
-    await user.click(screen.getByRole('button', { name: 'Cofrinho' }));
-    await user.type(await screen.findByLabelText('Nome da meta'), 'Notebook');
-    await user.click(screen.getByRole('button', { name: 'Criar' }));
-
-    expect(criarCofrinho).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Preencha nome e meta/)).toBeInTheDocument();
-  });
-
-  it('edita metadados do cofrinho sem carregar saldo no payload (RG-1)', async () => {
-    const user = userEvent.setup();
-    atualizarCofrinho.mockResolvedValue({ ...COFRINHO, nome: 'Viagem Ásia' });
-
-    montar();
-    await screen.findByText('Viagem Europa');
-
-    await user.click(screen.getByRole('button', { name: 'Editar Viagem Europa' }));
-    const nome = await screen.findByLabelText('Nome da meta');
-    await user.clear(nome);
-    await user.type(nome, 'Viagem Ásia');
-    await user.click(screen.getByRole('button', { name: 'Salvar' }));
-
-    await waitFor(() => expect(atualizarCofrinho).toHaveBeenCalledWith('c1', expect.objectContaining({
-      nome: 'Viagem Ásia', meta: 2000,
-    })));
-    // `valorAtual` é projeção do ledger — não pode viajar no PUT de metadados.
-    expect(atualizarCofrinho.mock.calls[0][1]).not.toHaveProperty('atual');
-    expect(await screen.findByText('Viagem Ásia')).toBeInTheDocument();
-  });
-
-  it('exclui o cofrinho pelo modal de edição, após confirmação', async () => {
-    const user = userEvent.setup();
-    removerCofrinho.mockResolvedValue(undefined);
-
-    montar();
-    await screen.findByText('Viagem Europa');
-
-    await user.click(screen.getByRole('button', { name: 'Editar Viagem Europa' }));
-    await user.click(await screen.findByRole('button', { name: 'Excluir' }));
-
-    const dialogo = await screen.findByRole('dialog', { name: 'Excluir cofrinho' });
-    await user.click(within(dialogo).getByRole('button', { name: 'Excluir' }));
-
-    await waitFor(() => expect(removerCofrinho).toHaveBeenCalledWith('c1'));
-    await waitFor(() => expect(screen.queryByText('Viagem Europa')).not.toBeInTheDocument());
-  });
-
-  it('mantém o cofrinho na tela e avisa quando a exclusão falha', async () => {
-    const user = userEvent.setup();
-    removerCofrinho.mockRejectedValue(new Error('rede'));
-
-    montar();
-    await screen.findByText('Viagem Europa');
-
-    await user.click(screen.getByRole('button', { name: 'Editar Viagem Europa' }));
-    await user.click(await screen.findByRole('button', { name: 'Excluir' }));
-    const dialogo = await screen.findByRole('dialog', { name: 'Excluir cofrinho' });
-    await user.click(within(dialogo).getByRole('button', { name: 'Excluir' }));
-
-    expect(await screen.findByText(/Erro ao remover cofrinho/)).toBeInTheDocument();
-    expect(screen.getByText('Viagem Europa')).toBeInTheDocument();
   });
 });

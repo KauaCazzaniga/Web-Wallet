@@ -24,11 +24,33 @@ default 0 — limite máx. 5).
 Hook `pre('save')`: se `password` foi modificada, aplica `bcrypt.genSalt(10)` +
 `bcrypt.hash`. Não usa `next()` — a função é async e o Mongoose detecta o fim.
 
-### `Wallet.js`
-Documento principal da aplicação. Um por `(usuario_id, competencia)`.
+### `Lancamento.js`
+O ledger. Um documento por movimentação, de origem `pluggy`, `manual` ou `pdf`.
+
+- **Índice único parcial** `(usuario_id, idExterno)` quando `idExterno` é string: é ele que garante a
+  idempotência (RP-1). Manual e PDF têm null.
+- `data_hora` é o **dia civil de São Paulo gravado como meia-noite UTC**, a mesma convenção do
+  `"YYYY-MM-DD"` do frontend. Converter com `utils/lancamentos`, nunca com `getMonth()`.
+- `tipo` `receita|despesa|transferencia`; `direcao` `entrada|saida`, coerente com o tipo. `valor` > 0.
+- `categoriaEditada`, `tipoEditado` (cobre a direção), `dataEditada`, `descricaoEditada`,
+  `valorEditado`: o que a sincronização não pode tocar (RP-7).
+- `deletadoEm` é exclusão do usuário; `ausenteDesde`, pendente que sumiu do banco (RP-8).
+- `bruto`: fatos do banco para classificar e recasar. Não sai na API e não leva documento de ninguém.
+
+### `ConexaoBancaria.js`, `ContaBancaria.js`
+Item da Pluggy, único por `(usuario_id, itemId)`, com a trava `sincronizandoDesde` (expira em 5 min; o
+status `sincronizando` deriva dela). Conta, única por `(usuario_id, idExterno)`: guarda só os 4 finais e
+`chaveNumero`, HMAC do número com `JWT_SECRET`. Em cartão, `saldo` é o valor devido.
+
+### `Orcamento.js`
+Limites do mês, único por `(usuario_id, competencia)`. `limites` é lista `{ categoria, valor }` porque
+Map do Mongoose recusa chave com ponto (`gastos_fixos.aluguel`).
+
+### `Wallet.js` — arquivo, somente leitura (RP-0)
+Era o documento principal. Nenhum código novo escreve aqui. Um por `(usuario_id, competencia)`.
 
 **Índice único:** `{ usuario_id: 1, competencia: 1 }` — violação retorna
-erro `code 11000` tratado em `iniciarMes`.
+erro `code 11000`.
 
 **Export:** `mongoose.models.Wallet || mongoose.model(...)` — guarda contra
 `OverwriteModelError` em reloads/testes (mesmo padrão de User/Goal/Investment).
@@ -74,23 +96,64 @@ recalculada a cada mutação vinculada (não mais editada direto por `depositar`
 
 ### `Investment.js`
 Item da carteira. Campos: `tipo` (enum `TIPOS_VALIDOS`), `nome`, `taxa`, `valor` (min 0),
-`rendimento` (min 0, 100% manual), `mesInicio` (`YYYY-MM`), `ativo` (soft-delete).
+`rendimento` (min 0), `mesInicio` (`YYYY-MM`), `ativo` (soft-delete).
 
 `saldoBase` (Number, default 0, min 0) — total aportado congelado na migração. `valor` vira
-**projeção mantida**: `valor = saldoBase + Σ aportes vinculados`. `rendimento` continua
-manual e **não** gera transação.
+**projeção mantida**: `valor = saldoBase + Σ aportes vinculados`.
+
+**Rendimento derivado (RR-1)** — `rendimento` deixou de ser 100% manual. Quando a `taxa` é
+interpretável (`utils/taxaParser`), ele é **projeção derivada da curva do indexador** e
+read-only na API, como o `valor` (RI-3); quando não é, continua sendo o número informado à
+mão. Campos que acompanham:
+
+| Campo | Tipo | Obs |
+|-------|------|-----|
+| `rendimento` | Number, min 0 | acumulado **bruto** |
+| `rendimentoLiquido` | Number, default 0, min 0 | após IOF + IR (RR-6); 0 em ativo manual |
+| `rendimentoAtualizadoEm` | Date, default null | carimbo de frescor (RR-7); `null` = recalcular |
+
+**Não existe `rendimentoBase`** (RR-1.1). O paralelo com `saldoBase` *não* se aplica: o
+acumulado de um ativo antigo é reconstruído pela própria curva, porque o `saldoBase` rende
+desde o dia 1 de `mesInicio`. Um campo de rendimento pré-existente seria contado duas vezes.
+
+`indexador` e `rendimentoCalculado` **não são persistidos** — saem de `interpretarTaxa` na
+serialização. Persistir os dois criaria um terceiro lugar onde a mesma verdade mora, livre
+para divergir da `taxa` depois de uma edição.
+
+Rendimento **nunca vira transação**: é curva, não fluxo de caixa. Não toca
+`resumo.saldo_atual`, orçamento nem quebra por categoria.
+
+### `RateSeries.js`
+Cache persistido das séries do SGS do Banco Central, alimentado por `services/bcbService`.
+Um documento por série (`codigo` unique): 12 (CDI), 11 (Selic), 433 (IPCA), 195 (Poupança),
+432 (Meta Selic).
+
+| Campo | Tipo | Obs |
+|-------|------|-----|
+| `codigo` | Number | unique + index; código da série no SGS |
+| `nome` | String | só para inspeção no banco |
+| `periodicidade` | String | enum `diaria`/`mensal` — decide como o motor acumula |
+| `pontos` | `[{ data: Date, valor: Number }]` | ordem cronológica, sem data repetida |
+| `sincronizadoEm` | Date | última conversa com o BCB (guarda de frescor) |
+
+**Documento único (e não um doc por data) é escolha deliberada**: o serviço roda em Vercel
+serverless, onde cache em memória morre a cada cold start, e a série inteira cabe num
+`findOne`. O CDI desde 2000 dá ~6.500 pontos — folgado dentro do limite de 16 MB por
+documento. O sub-schema do ponto usa `_id: false`: ponto é **valor**, identificado pela
+data, e sem isso o documento carregaria milhares de ObjectIds inúteis.
+
+Uma leitura e, no máximo, uma escrita por dia por série.
 
 ### `Transaction.js`
 Schema legado separado — **não usado diretamente** nas rotas atuais.
-Transações são embedded em `Wallet.transacoes`. Não remover sem verificar
+As movimentações ficam em `Lancamento`. Não remover sem verificar
 se há referências externas.
 
 ## Regras
 
 - **Não alterar `transacaoSchema` sem migração** — documentos existentes no
   MongoDB não têm os campos novos e podem quebrar serialização.
-- `limites_gastos` é um `Map` Mongoose — chamar sempre `normalizarLimites()`
-  no controller antes de devolver ao cliente (converte para plain object).
+- `Wallet.limites_gastos` é um `Map`: ler com `.lean()`, que devolve objeto simples.
 - `password` tem `select: false` — para lê-la usar `.select('+password')` na
   query explicitamente.
 - `deletadoEm: null` indica transação ativa. Filtrar sempre com
@@ -135,3 +198,17 @@ recálculo zerar o valor inicial. O reparo reconstrói o saldo pré-existente:
   `saldoBase` deixa de ser 0 e o documento sai do filtro.
 - Valor já perdido por um recálculo anterior **não é recuperável** (a diferença já é 0) — o
   reparo protege quem ainda não sofreu o recálculo.
+
+## Rendimento derivado: **sem migração de dados**
+
+A feature de rendimento por indexador (RR-1..RR-8) **não acrescenta nada a
+`runMigrations()`**, de propósito:
+
+- Quem tem taxa reconhecível: a **primeira leitura** de `GET /investments` já recalcula e
+  sobrescreve o `rendimento` legado digitado à mão (`rendimentoAtualizadoEm` nasce `null`,
+  então todo ativo entra desatualizado e é recalculado uma vez).
+- Quem não tem: continua manual, e o valor gravado é preservado.
+- `rendimentoLiquido` e `rendimentoAtualizadoEm` têm default no schema, então documentos
+  antigos seguem serializando sem escrita nenhuma.
+
+Uma migração aqui seria trabalho puro: escreveria o que a primeira leitura escreve de graça.

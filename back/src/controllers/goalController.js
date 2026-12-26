@@ -1,7 +1,7 @@
 // Controller: goalController
 // Responsabilidade: CRUD de cofrinhos (metas financeiras) do usuário.
 //   Um cofrinho acumula depósitos/saques em direção a um valorMeta (viagem, compra, reserva etc.).
-// Depende de: Goal model, validators, connectDB
+// Depende de: Goal e Lancamento models, services/ledgerService, validators, connectDB
 
 'use strict';
 
@@ -13,34 +13,19 @@ const {
     valorNaoNegativo,
     corHexEhValida,
     prazoEhValido,
+    competenciaEhValida,
     sanitizarValor,
 } = require('../utils/validators');
 
-// Roteamento de aportes (§3.3 / §6.1): o cofrinho não muta valorAtual diretamente.
-// Cada depósito/saque vira uma transação vinculada no fluxo de caixa (Wallet), e o saldo
-// do cofrinho é derivado dessas transações via recalcularSaldoDestino (RG-1/RG-4).
-const {
-    obterOuCriarWallet,
-    adicionarTransacaoNaWallet,
-    atualizarResumo,
-    sincronizarCarteirasEmCadeia,
-    recalcularSaldoDestino,
-    projetarSaldoDestino,
-} = require('./walletController')._helpers;
+// O cofrinho não muta valorAtual diretamente: cada depósito ou saque vira um lançamento
+// vinculado, e o saldo é derivado (RP-11).
+const Lancamento = require('../models/Lancamento');
+const { montarLancamento, recalcularSaldoDestino, projetarSaldoDestino } = require('../services/ledgerService');
+const { competenciaDe } = require('../utils/lancamentos');
 
 // ─────────────────────────────────────────────────────────────
 // HELPERS PRIVADOS
 // ─────────────────────────────────────────────────────────────
-
-/**
- * Competência "YYYY-MM" do mês corrente (padrão usado em todo o backend para
- * derivar a competência a partir de uma data — ver subscriptionController).
- * @returns {string}
- */
-const competenciaHoje = () => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
 
 /**
  * Garante que o cofrinho existe, está ativo e pertence ao usuário autenticado.
@@ -230,13 +215,10 @@ module.exports = {
      *   - Valor positivo = depósito
      *   - Valor negativo = saque (não permite ficar abaixo de 0)
      *
-     * RG-1: NÃO muta `valorAtual` diretamente. Cria uma transação vinculada no fluxo de
-     *   caixa (Wallet) com `investimentoRef = { destinoTipo: 'cofrinho', destinoId: <id> }`,
-     *   `categoria: 'Investimentos'` e tipo `despesa` (depósito, valor > 0) ou `receita`
-     *   (saque, valor < 0) — convenção de sinais §3.1. Depois sincroniza a cadeia e chama
-     *   `recalcularSaldoDestino`, que reprojeta `valorAtual = saldoBase + Σ contribuições`.
-     * RG-2: saque não pode exceder o saldo (`saldoBase + Σ ≥ 0`) → 400 com o máximo disponível.
-     * RG-3/RG-4: invariante `valorAtual ≥ 0`, garantido pela validação prévia + recalcular.
+     * RG-1/RP-10: não muta `valorAtual`. Cria um lançamento `transferencia` na categoria
+     *   `Investimentos`, `saida` no depósito e `entrada` no saque, vinculado ao cofrinho.
+     * RP-11: `valorAtual = saldoBase + Σ arquivo + Σ ledger`; saque maior que o saldo → 409,
+     *   com o máximo disponível.
      *
      * Body: { valor: number, competencia?: "YYYY-MM" }  — valor pode ser negativo para saque
      */
@@ -246,50 +228,41 @@ module.exports = {
             const usuario_id = req.usuarioId;
             const { id } = req.params;
             const { valor } = req.body;
-            const competencia = req.body.competencia || competenciaHoje();
+            const competencia = req.body.competencia || competenciaDe(new Date());
 
             // Valor pode ser negativo (saque), mas não pode ser zero nem não-numérico
             const n = sanitizarValor(valor);
             if (!Number.isFinite(Number(valor)) || n === 0)
                 return res.status(400).json({ erro: 'Informe um valor diferente de zero.' });
 
+            if (!competenciaEhValida(competencia))
+                return res.status(400).json({ erro: 'Competência inválida. Use o formato YYYY-MM.' });
+
             const goal = await obterCofrinhoDoUsuario(id, usuario_id);
 
             // RG-2/RG-3: saque não pode deixar o saldo derivado negativo.
-            // Projeta o saldo do destino somando esta nova contribuição (sem persistir).
-            // Convenção §3.1: despesa = +valor (entra), receita = −valor (saque).
-            const contribuicao = n > 0 ? n : -Math.abs(n); // depósito (+) | saque (−)
-            const saldoProjetado = await projetarSaldoDestino(usuario_id, 'cofrinho', id, {
-                extras: contribuicao,
-            });
+            // n já tem o sinal da contribuição: depósito soma, saque subtrai.
+            const saldoProjetado = await projetarSaldoDestino(usuario_id, 'cofrinho', id, { extras: n });
 
             if (saldoProjetado < 0) {
                 // Saldo atual derivado (sem a nova contribuição) = máximo retirável.
                 const saldoAtual = await projetarSaldoDestino(usuario_id, 'cofrinho', id);
-                return res.status(400).json({
+                return res.status(409).json({
                     erro: `Saldo insuficiente. Máximo para retirada: R$ ${saldoAtual.toFixed(2)}.`,
                 });
             }
 
-            // RG-1: cria a transação vinculada no fluxo de caixa.
-            const tipo = n > 0 ? 'despesa' : 'receita';
-            const valorTransacao = Math.abs(n);
             const operacao = n > 0 ? 'Depósito' : 'Retirada';
-
-            const wallet = await obterOuCriarWallet(usuario_id, competencia);
-            adicionarTransacaoNaWallet(wallet, {
-                tipo,
+            await Lancamento.create(montarLancamento(usuario_id, {
+                competencia,
+                tipo: n > 0 ? 'despesa' : 'receita', // vira transferência saida | entrada (RP-10)
                 categoria: 'Investimentos',
-                valor: valorTransacao,
+                valor: Math.abs(n),
                 descricao: `${operacao} no cofrinho ${goal.nome}`,
                 investimentoRef: { destinoTipo: 'cofrinho', destinoId: String(goal._id) },
-            });
+            }));
 
-            atualizarResumo(wallet);
-            await wallet.save();
-            await sincronizarCarteirasEmCadeia(usuario_id);
-
-            // RG-4: materializa valorAtual = saldoBase + Σ contribuições do ledger.
+            // RG-4: materializa valorAtual a partir dos vínculos.
             await recalcularSaldoDestino(usuario_id, 'cofrinho', String(goal._id));
 
             // Recarrega o cofrinho para serializar o valorAtual já recalculado.

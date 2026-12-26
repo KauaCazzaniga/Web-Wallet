@@ -2,7 +2,9 @@
 // Responsabilidade: derivar aportes de investimento a partir do ledger — as transações
 //   com categoria 'Investimentos' são a única fonte da verdade (Abordagem A). Nenhum
 //   consumidor deve inferir aporte de metadados do ativo (`mesInicio`, `valor`).
-// Depende de: nada (funções puras)
+// Depende de: utils/movimentos (direcaoDe)
+
+import { direcaoDe } from './movimentos';
 
 /** Categoria de primeira classe que marca uma transação como aporte de investimento. */
 export const CATEGORIA_INVESTIMENTO = 'Investimentos';
@@ -16,18 +18,21 @@ const COMPETENCIA_REGEX = /^\d{4}-\d{2}$/;
 const roundTo = (valor) => Math.round((Number(valor) || 0) * 100) / 100;
 
 /**
- * Contribuição de uma transação para o saldo investido, com o sinal da convenção §3.1
- * (espelha `contribuicaoTransacao` do backend): `despesa` = dinheiro entra no destino (+),
- * `receita` = saque (−). Transações de outra categoria ou soft-deletadas contribuem 0.
+ * Contribuição de uma transação para o saldo investido, com o sinal da convenção §3.1:
+ * dinheiro que sai da conta entra no destino (+) e dinheiro que volta é saque (−). Hoje o
+ * aporte é uma transferência com `direcao`; o formato antigo (`despesa`/`receita`) dá o
+ * mesmo sinal. Sem direção conhecida contribui 0, em vez de virar saque. Transações de outra categoria ou soft-deletadas contribuem 0.
  *
- * @param {{ categoria?: string, tipo?: string, valor?: number, deletadoEm?: * }} transacao
+ * @param {{ categoria?: string, tipo?: string, direcao?: string, valor?: number, deletadoEm?: * }} transacao
  * @returns {number}
  */
 export function contribuicaoAporte(transacao) {
   if (!transacao || transacao.categoria !== CATEGORIA_INVESTIMENTO) return 0;
   if (transacao.deletadoEm) return 0;
   const valor = Number(transacao.valor) || 0;
-  return transacao.tipo === 'despesa' ? valor : -valor;
+  const direcao = direcaoDe(transacao);
+  if (direcao === 'saida') return valor;
+  return direcao === 'entrada' ? -valor : 0;
 }
 
 /**
@@ -155,7 +160,7 @@ export function sequenciaDeAportes(serie) {
  * negativo (histórico anterior à janela pode não estar no ledger).
  *
  * @param {Array<{ competencia: string, aporte: number }>} serie - ordem cronológica
- * @param {number} patrimonioAtual - patrimônio total hoje (ativos + cofrinhos + rendimento)
+ * @param {number} patrimonioAtual - patrimônio total hoje (ativos + rendimento)
  * @returns {Array<{ competencia: string, mes: string, aporte: number, patrimonio: number }>}
  */
 export function derivarEvolucaoAportes(serie, patrimonioAtual) {

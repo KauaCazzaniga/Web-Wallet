@@ -87,8 +87,8 @@ export function useTransactions(mesSelecionado, { notify, onMesesChanged, onLimi
   useEffect(() => { return () => { abortControllerRef.current?.abort(); }; }, []);
 
   // ── Invalidação de cache ───────────────────────────────────────────────────
-  // clear() e não delete(mes): sincronizarCarteirasEmCadeia propaga saldo para
-  // todos os meses downstream, então qualquer mutação invalida o cache inteiro.
+  // clear() e não delete(mes): editar a data ou sincronizar com o banco mexe em outros
+  // meses além do selecionado, então qualquer mutação invalida o cache inteiro.
 
   const clearCache = useCallback(() => { cacheRef.current.clear(); }, []);
 
@@ -120,8 +120,8 @@ export function useTransactions(mesSelecionado, { notify, onMesesChanged, onLimi
       onMesesChanged();
       notify('Transação registrada!');
       return true;
-    } catch {
-      notify('Erro ao salvar transação', 'error');
+    } catch (err) {
+      notify(err?.response?.data?.erro || 'Erro ao salvar transação', 'error');
       return false;
     } finally {
       setSaving(false);
@@ -132,8 +132,7 @@ export function useTransactions(mesSelecionado, { notify, onMesesChanged, onLimi
 
   /**
    * Atualiza uma transação existente (PATCH parcial). Retorna true em caso de sucesso.
-   * Invalida todo o cache porque a edição pode alterar saldo/competência (e meses
-   * downstream). Os derivados do Dashboard (KPIs, gastos por categoria, orçamento)
+   * Invalida todo o cache porque a edição pode levar a transação para outro mês. Os derivados do Dashboard (KPIs, gastos por categoria, orçamento)
    * recalculam a partir do re-fetch.
    * @param {string} id - _id da transação
    * @param {{ categoria?, valor?, data_hora?, descricao?, tipo? }} changes
@@ -147,8 +146,8 @@ export function useTransactions(mesSelecionado, { notify, onMesesChanged, onLimi
       onMesesChanged();
       notify('Transação atualizada!');
       return true;
-    } catch {
-      notify('Erro ao atualizar transação', 'error');
+    } catch (err) {
+      notify(err?.response?.data?.erro || 'Erro ao atualizar transação', 'error');
       return false;
     } finally {
       setSaving(false);

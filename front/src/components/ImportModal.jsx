@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import styled from 'styled-components';
-import { FileText, X } from 'lucide-react';
+import { AlertTriangle, FileText, X } from 'lucide-react';
 import TransacaoCategorizavel from './TransacaoCategorizavel';
 import SeletorDestinoInvestimento from './SeletorDestinoInvestimento';
 
@@ -19,7 +19,7 @@ const Card = styled.div`
   max-height: calc(100vh - 3rem);
   overflow: hidden;
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto auto auto 1fr auto;
   border-radius: 1.25rem;
   border: 1px solid var(--dash-border);
   background: var(--dash-surface);
@@ -54,6 +54,14 @@ const CloseButton = styled.button`
   color: var(--dash-muted);
   cursor: pointer;
   padding: 0.25rem;
+`;
+
+const AvisoDuplicidade = styled.p`
+  display: flex; gap: 0.6rem; margin: 0; padding: 0.8rem 1.5rem;
+  border-bottom: 1px solid var(--dash-warn-border);
+  background: var(--dash-warn-soft); color: var(--dash-warn-text);
+  font-size: 0.84rem; line-height: 1.5;
+  svg { flex-shrink: 0; margin-top: 0.2rem; }
 `;
 
 const Summary = styled.div`
@@ -185,6 +193,7 @@ export default function ImportModal({
   onChangeCategory,
   onChangeType,
   onToggleInclude,
+  temConexaoBancaria = false,
   destinos = {},
   onChangeDestino,
 }) {
@@ -218,10 +227,21 @@ export default function ImportModal({
               devem entrar no dashboard.
             </p>
           </div>
-          <CloseButton type="button" onClick={onClose}>
+          <CloseButton type="button" onClick={onClose} aria-label="Fechar">
             <X size={18} />
           </CloseButton>
         </Header>
+
+        {/* Sempre presente para não deslocar as faixas do grid */}
+        <div>
+          {temConexaoBancaria && (
+            <AvisoDuplicidade role="note">
+              <AlertTriangle size={16} aria-hidden="true" />
+              Você tem um banco conectado. Se este extrato for dele, as transações podem entrar
+              duas vezes. Desmarque as que já aparecem na sua lista.
+            </AvisoDuplicidade>
+          )}
+        </div>
 
         <Summary>
           <SummaryItem>
@@ -261,7 +281,6 @@ export default function ImportModal({
                 <DestinoBox>
                   <p>Destino do investimento</p>
                   <SeletorDestinoInvestimento
-                    value={destinos[transaction.idLocal] || null}
                     onChange={(destino) => onChangeDestino?.(transaction.idLocal, destino)}
                   />
                 </DestinoBox>

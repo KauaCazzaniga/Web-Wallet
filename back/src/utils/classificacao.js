@@ -1,0 +1,206 @@
+// Util: classificacao
+// Responsabilidade: decidir tipo e categoria dos lançamentos da Pluggy (RP-4, RP-5, RP-6 e RP-19).
+//   Função pura sobre os fatos do banco (`bruto`), então rodar de novo dá o mesmo resultado, em
+//   qualquer ordem de sincronização das conexões.
+// Depende de: utils/lancamentos, utils/categoriasPluggy, utils/categorizador
+
+'use strict';
+
+const { tipoDaDirecao, CATEGORIA_INVESTIMENTOS, CATEGORIA_TRANSFERENCIA } = require('./lancamentos');
+const { normalizarDescricao, sugerirCategoria } = require('./categorizador');
+const cat = require('./categoriasPluggy');
+
+const DIAS_FATURA = 5;
+const DIAS_ENTRE_CONTAS = 2;
+const DIAS_REEMBOLSO = 90;
+/** Menos que isso não identifica ninguém. */
+const MIN_CONTRAPARTE = 5;
+
+const RE_PAGAMENTO = /\b(pagamentos?|pagto|pgto)\b|\bpag\.? (de |da )?(fatura|cartao)|\bfatura\b/;
+const RE_ESTORNO = /\b(estorno|reembolso|devolucao|cancelamento|cashback|credito de compra)\b/;
+const RE_FATURA = /\bfatura\b|\b(pagamento|pagto|pgto|pag|deb(ito)?\.? aut(omatico)?)\b.*\bcartao\b/;
+/** Diz fatura e cartão: vale mais que a categoria, que o Mercado Pago manda como "Serviços". */
+const RE_FATURA_DE_CARTAO = /\bfatura\b.*\bcartao\b|\bcartao\b.*\bfatura\b/;
+const RE_REEMBOLSO = /\b(estorno|reembolso|devolucao|devolvid[oa])\b/;
+const RE_PALAVRAS_DE_OPERACAO = /\b(estorno|reembolso|devolucao|devolvid[oa]|enviad[oa]|recebid[oa]|pagamento|transferencia|lancamento|pix|ted|doc|de|do|da|com|para|visa|electron)\b/g;
+const RE_COMPRA_DEBITO = /\bcartao de debito\b|\bcompra\b/;
+const RE_TRANSFERENCIA = /\b(pix|ted|doc|tef|transferencia|transf)\b/;
+const RE_APLICACAO = /\b(aplicacao|aplic|resgate|cdb|rdb|lci|lca|tesouro direto|caixinha|cofrinho)\b/;
+const RE_NAO_APLICACAO = /\b(rendimentos?|juros|pontos|milhas|cashback)\b/;
+const RE_PAGAMENTO_GENERICO = /\b(pix|boleto|pagamento|pagto|pgto|ted)\b/;
+
+const centavos = (l) => Math.round(l.bruto.valor * 100);
+const distanciaEmDias = (a, b) => Math.abs(Date.parse(a.bruto.dia) - Date.parse(b.bruto.dia)) / 86400000;
+
+const agruparPorValor = (lista) => {
+    const mapa = new Map();
+    for (const item of lista) {
+        const chave = centavos(item);
+        if (!mapa.has(chave)) mapa.set(chave, []);
+        mapa.get(chave).push(item);
+    }
+    return mapa;
+};
+
+/** RP-4, lado do cartão: crédito com categoria de compra é estorno, não pagamento. */
+const ehPagamentoNoCartao = ({ bruto, texto }) => {
+    if (bruto.direcao !== 'entrada') return false;
+    if (cat.ehPagamentoDeCartao(bruto.categoriaId)) return true;
+    if (/^(ESTORNO|CASHBACK)$/.test(bruto.operacao || '')) return false;
+    if (/^PAGAMENTO(_FATURA)?$/.test(bruto.operacao || '')) return true;
+    return cat.ehGenerica(bruto.categoriaId) && RE_PAGAMENTO.test(texto) && !RE_ESTORNO.test(texto);
+};
+
+/** RP-4, lado da conta: o débito se apresenta como pagamento de fatura de cartão. */
+const pareceFatura = ({ bruto, texto }) => {
+    if (cat.ehPagamentoDeCartao(bruto.categoriaId) || bruto.operacao === 'PAGAMENTO_FATURA') return true;
+    if (RE_FATURA_DE_CARTAO.test(texto) && !RE_COMPRA_DEBITO.test(texto)) return true;
+    if (!cat.ehGenerica(bruto.categoriaId) || !RE_FATURA.test(texto) || RE_COMPRA_DEBITO.test(texto)) return false;
+    // "Pagamento fatura Claro" é conta de consumo, a menos que diga cartão.
+    return /\bcartao\b/.test(texto) || !/^(gastos_fixos|Assinaturas)/.test(sugerirCategoria(texto));
+};
+
+/** Reembolso devolve um pagamento a terceiro: nunca é a outra perna de uma transferência própria. */
+const pareceTransferencia = ({ bruto, texto }) => !RE_REEMBOLSO.test(texto)
+    && (RE_TRANSFERENCIA.test(texto) || /^(PIX|TED|DOC|TRANSFERENCIA_MESMA_INSTITUICAO)$/.test(bruto.operacao || ''));
+
+const ehAplicacaoOuResgate = ({ bruto, texto }) => {
+    if (cat.ehInvestimento(bruto.categoriaId)) return true;
+    if (cat.ehProvento(bruto.categoriaId)) return false;
+    if (/^(APLIC|RESGATE)/.test(bruto.operacao || '')) return true;
+    return cat.ehGenerica(bruto.categoriaId) && RE_APLICACAO.test(texto) && !RE_NAO_APLICACAO.test(texto);
+};
+
+/**
+ * RP-4: casa cada pagamento recebido no cartão com um débito em conta, 1:1, pelo mais próximo.
+ * Primeiro entre os que se apresentam como fatura; depois, só se houver um único débito genérico
+ * de mesmo valor (fatura paga por Pix ou boleto).
+ */
+const casarFaturas = (pagamentos, debitos, marcar) => {
+    const porValor = agruparPorValor(debitos);
+    const usados = new Set();
+    const pendentes = [];
+    const candidatosDe = (p) => (porValor.get(centavos(p)) || [])
+        .filter((d) => !usados.has(d) && distanciaEmDias(p, d) <= DIAS_FATURA);
+
+    for (const pagamento of pagamentos) {
+        const [melhor] = candidatosDe(pagamento).filter(pareceFatura)
+            .sort((a, b) => distanciaEmDias(pagamento, a) - distanciaEmDias(pagamento, b));
+        if (melhor) { usados.add(melhor); marcar(melhor); } else pendentes.push(pagamento);
+    }
+    for (const pagamento of pendentes) {
+        const genericos = candidatosDe(pagamento)
+            .filter((d) => cat.ehGenerica(d.bruto.categoriaId) && RE_PAGAMENTO_GENERICO.test(d.texto));
+        if (genericos.length === 1) { usados.add(genericos[0]); marcar(genericos[0]); }
+    }
+};
+
+/** Nome de quem está do outro lado, só letras: "Pix enviado Loja S.A" → "lojasa". */
+const contraparte = ({ texto }) => texto.replace(RE_PALAVRAS_DE_OPERACAO, ' ').replace(/[^a-z]/g, '');
+
+/** O banco corta o nome em tamanhos diferentes, então um pode ser o começo do outro. */
+const mesmaContraparte = (a, b) => {
+    const [curto, longo] = [contraparte(a), contraparte(b)].sort((x, y) => x.length - y.length);
+    return curto.length >= MIN_CONTRAPARTE && longo.startsWith(curto);
+};
+
+/**
+ * RP-19: reembolso integral anula o pagamento, 1:1, pelo pagamento anterior mais próximo. Exige
+ * mesma conta, valor e contraparte; reembolso parcial ou sem nome continua receita.
+ */
+const casarReembolsos = (candidatos, marcar) => {
+    const porValor = agruparPorValor(candidatos.filter((l) => l.bruto.direcao === 'saida'));
+    const usados = new Set();
+    const reembolsos = candidatos
+        .filter((l) => l.bruto.direcao === 'entrada' && RE_REEMBOLSO.test(l.texto))
+        .sort((a, b) => a.bruto.dia.localeCompare(b.bruto.dia));
+    for (const reembolso of reembolsos) {
+        const [pagamento] = (porValor.get(centavos(reembolso)) || [])
+            .filter((p) => !usados.has(p)
+                && String(p.contaId) === String(reembolso.contaId)
+                && p.bruto.dia <= reembolso.bruto.dia
+                && distanciaEmDias(p, reembolso) <= DIAS_REEMBOLSO
+                && mesmaContraparte(p, reembolso))
+            .sort((a, b) => b.bruto.dia.localeCompare(a.bruto.dia));
+        if (pagamento) { usados.add(pagamento); marcar(pagamento); marcar(reembolso); }
+    }
+};
+
+/** RP-5: par único de mesmo valor entre contas próprias. Ambiguidade não classifica. */
+const casarEntreContas = (candidatos, marcar) => {
+    for (const grupo of agruparPorValor(candidatos).values()) {
+        const paresDe = (l) => grupo.filter((o) =>
+            o.bruto.direcao !== l.bruto.direcao
+            && String(o.contaId) !== String(l.contaId)
+            && distanciaEmDias(o, l) <= DIAS_ENTRE_CONTAS);
+        for (const saida of grupo.filter((l) => l.bruto.direcao === 'saida')) {
+            const pares = paresDe(saida);
+            if (pares.length === 1 && paresDe(pares[0]).length === 1) {
+                marcar(saida);
+                marcar(pares[0]);
+            }
+        }
+    }
+};
+
+/**
+ * Classifica o conjunto inteiro de lançamentos da Pluggy de um usuário.
+ *
+ * Recebe todos, e não só os da conexão sincronizada, porque o par de uma fatura ou de uma
+ * transferência pode estar em outro banco. O que o usuário excluiu continua participando: o
+ * fato existe no banco, e apagar uma perna não transforma a outra em receita.
+ *
+ * @param {Array<{ idExterno, contaId, bruto }>} lancamentos
+ * @param {Map<string, { tipo: string, conexaoId: * }>} contas - por contaId
+ * @param {Set<string>} [ignorarPares] - idExterno dos que o usuário já classificou à mão
+ * @returns {Map<string, { tipo: string, direcao: string, categoria: string }>} por idExterno
+ */
+const classificar = (lancamentos, contas, ignorarPares = new Set()) => {
+    const itens = lancamentos.map((l) => ({
+        idExterno: l.idExterno,
+        contaId: l.contaId,
+        bruto: l.bruto,
+        texto: normalizarDescricao(l.bruto.descricao),
+        conta: contas.get(String(l.contaId)),
+    }));
+    const transferencias = new Map();
+    const marcar = (item, categoria = CATEGORIA_TRANSFERENCIA) => transferencias.set(item.idExterno, categoria);
+    const livre = (item) => !transferencias.has(item.idExterno) && !ignorarPares.has(item.idExterno);
+
+    const doCartao = itens.filter((i) => i.conta?.tipo === 'cartao');
+    const daConta = itens.filter((i) => i.conta && i.conta.tipo !== 'cartao');
+
+    // RP-6 e titularidade: o próprio lançamento já diz o que é.
+    for (const item of daConta) {
+        if (ehAplicacaoOuResgate(item)) marcar(item, CATEGORIA_INVESTIMENTOS);
+        else if (cat.ehMesmaTitularidade(item.bruto.categoriaId) || item.bruto.mesmoTitular) marcar(item);
+    }
+
+    // RP-4
+    const pagamentos = doCartao.filter(ehPagamentoNoCartao);
+    pagamentos.forEach((p) => marcar(p));
+    const conexoesComCartao = new Set([...contas.values()]
+        .filter((c) => c.tipo === 'cartao' && c.ativo !== false).map((c) => String(c.conexaoId)));
+    const debitos = daConta.filter((i) => i.bruto.direcao === 'saida' && livre(i));
+    casarFaturas(pagamentos, debitos, marcar);
+    for (const debito of debitos) {
+        if (livre(debito) && conexoesComCartao.has(String(debito.conta.conexaoId)) && pareceFatura(debito)) marcar(debito);
+    }
+
+    // RP-19, antes da RP-5: o que foi reembolsado não pode sobrar como par de outra conta.
+    casarReembolsos(daConta.filter(livre), marcar);
+
+    // RP-5
+    casarEntreContas(daConta.filter((i) => livre(i) && pareceTransferencia(i)), marcar);
+
+    return new Map(itens.map((item) => {
+        const categoriaTransferencia = transferencias.get(item.idExterno);
+        return [item.idExterno, {
+            tipo: categoriaTransferencia ? 'transferencia' : tipoDaDirecao(item.bruto.direcao),
+            direcao: item.bruto.direcao,
+            categoria: categoriaTransferencia || cat.categoriaDoApp(item.bruto.categoriaId, item.texto),
+        }];
+    }));
+};
+
+module.exports = { classificar };

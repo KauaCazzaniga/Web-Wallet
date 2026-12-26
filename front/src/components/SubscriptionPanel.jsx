@@ -1,6 +1,6 @@
 // Componente: SubscriptionPanel
 // Responsabilidade: painel acordeão de assinaturas no Dashboard — lista, resumo e ações
-// Depende de: subscriptionService.js, assinaturas.js, SubscriptionCard, SubscriptionFormModal, LancarCobrancaModal
+// Depende de: subscriptionService.js, assinaturas.js, SubscriptionCard, SubscriptionFormModal
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import styled, { keyframes } from 'styled-components';
@@ -8,7 +8,6 @@ import { getSubscriptions, deleteSubscription } from '../services/subscriptionSe
 import { formatCurrencyBRL } from '../utils/relatorioCalc';
 import SubscriptionCard from './SubscriptionCard';
 import SubscriptionFormModal from './SubscriptionFormModal';
-import LancarCobrancaModal from './LancarCobrancaModal';
 
 // ── Styled components ─────────────────────────────────────────────────────────
 
@@ -259,7 +258,6 @@ export default function SubscriptionPanel({ notify }) {
   const [error, setError] = useState(null);
 
   const [formModal, setFormModal] = useState(null); // null | 'new' | subscription object
-  const [lancarModal, setLancarModal] = useState(null); // null | subscription object
 
   const toggleAberto = useCallback(() => {
     setAberto((prev) => {
@@ -300,11 +298,6 @@ export default function SubscriptionPanel({ notify }) {
       return [...prev, savedSub];
     });
     setFormModal(null);
-  }
-
-  function handleLancado({ subscription }) {
-    setSubs((prev) => prev.map((s) => (s._id === subscription._id ? subscription : s)));
-    setLancarModal(null);
   }
 
   async function handleDelete(sub) {
@@ -387,7 +380,6 @@ export default function SubscriptionPanel({ notify }) {
                     <SubscriptionCard
                       key={sub._id}
                       subscription={sub}
-                      onLancar={setLancarModal}
                       onEdit={setFormModal}
                     />
                   ))}
@@ -409,14 +401,6 @@ export default function SubscriptionPanel({ notify }) {
         />
       )}
 
-      {lancarModal && (
-        <LancarCobrancaModal
-          subscription={lancarModal}
-          onClose={() => setLancarModal(null)}
-          onLancado={handleLancado}
-          notify={notify}
-        />
-      )}
     </>
   );
 }

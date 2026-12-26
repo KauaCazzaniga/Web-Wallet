@@ -23,15 +23,18 @@ These rules are **mandatory** and override any default behavior.
 Personal finance web app, full-stack. **Frontend**: React 19 + Vite 8 + styled-components + Motion (animação).
 **Backend**: Node.js / Express 5 + MongoDB/Mongoose. Users record income/expenses by category,
 set monthly spending goals, import bank-statement PDFs via AI (Gemini/Groq/Mistral with fallback
-+ local parser), manage recurring subscriptions, keep an investment portfolio and savings goals
-("cofrinhos"), and track net-worth reports. Pages **Dashboard**, **Relatórios**, **Investimentos**
++ local parser), manage recurring subscriptions, keep an investment portfolio, and track net-worth reports. Pages **Dashboard**, **Relatórios**, **Investimentos**
 and **Configurações** are functional.
 
 ### DDD — main aggregates
 
-- **Wallet** — monthly cash flow by competence `"YYYY-MM"`, embedded transactions.
-- **Investment** — asset portfolio.
-- **Goal/Cofrinho** — savings goal with progress.
+- **Lancamento** — o ledger: um documento por movimentação (origem `pluggy`, `manual` ou `pdf`).
+- **ConexaoBancaria / ContaBancaria** — conexões e contas vindas da Pluggy.
+- **Orcamento** — limites de gasto por competência `"YYYY-MM"`.
+- **Wallet** — arquivo **somente leitura** dos dados anteriores à Pluggy (RP-0).
+- **Investment** — asset portfolio (saldo derivado do ledger, rendimento derivado da curva).
+- **Goal/Cofrinho** — **descontinuado na interface** (2026-12): backend e dados permanecem, nenhuma
+  tela usa essas rotas.
 - **Subscription** — recurring subscriptions.
 - **Auth/User** — registration, login, email verification, password reset.
 
@@ -78,8 +81,13 @@ Web-Wallet/
     ├── routes/                  # authRoutes, walletRoutes, aiRoutes, investmentRoutes, subscriptionRoutes
     ├── controllers/             # auth, wallet, ai (proxy), investment, goal, subscription
     ├── middlewares/             # auth (JWT → req.usuarioId), validate (Joi), resourceOwnership
-    ├── utils/                   # validators.js (pure domain), emailService, emailTemplates
-    └── models/                  # User, Wallet, Investment, Goal, Subscription, Transaction
+    ├── utils/                   # validators.js (pure domain), taxaParser/rendimento/tributacao
+    │                            #   (motor de rendimento), emailService, emailTemplates
+    ├── services/                # bcbService (Banco Central), pluggyService (API), sincronizacaoService,
+    │                            #   ledgerService (operações do ledger, usadas pelos controllers)
+    ├── testes/                  # bancoFalso.js: banco em memória para testar regra sobre estado gravado
+    └── models/                  # User, Lancamento, ContaBancaria, ConexaoBancaria, Orcamento, Wallet
+                                 #   (arquivo), Investment, Goal, Subscription, RateSeries
 ```
 
 ---
@@ -89,18 +97,24 @@ Web-Wallet/
 All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset require JWT via
 `authMiddleware` (injects `req.usuarioId`). Input validated with Joi in `middlewares/validate.js`.
 
-- **Wallet** (`/api/wallet/*`) — monthly cash flow by competence `"YYYY-MM"`. Mutations
-  (`adicionarTransacao`, `deletarTransacao`, `importarTransacoes`, `iniciarMes`, `editarTransacao`)
-  call `sincronizarCarteirasEmCadeia` after `wallet.save()`; **reads do not** (saldos already
-  correct). `editarTransacao` is a partial PATCH; if `data_hora` lands in another month, the
-  transaction is soft-deleted at origin and recreated in the destination wallet. `categoria` is a
-  free string (preserves custom/`assinaturas.*`). `_helpers` are reused by `subscriptionController`.
-  **Investimentos ↔ Dashboard (Abordagem A — a transação é o ledger único):** uma transação
-  `categoria === 'Investimentos'` **exige** destino (`investimentoRef:{destinoTipo,destinoId}` ou
-  `novoDestino` para criar na hora) — RW-1; `movimentoCoerente` valida tipo×movimento (RW-2);
-  após salvar, `recalcularSaldoDestino` (custo de mutação) materializa o saldo do destino (RW-3);
-  edição/exclusão que negativaria o destino → `409` (RW-4); mover de mês preserva o vínculo (RW-5).
-  Ver `controllers/CLAUDE.md`.
+- **Lançamentos** (`/api/wallet/*`, mesmas rotas de antes) — coleção `lancamentos`. O resumo do mês é
+  calculado na leitura e **não há saldo encadeado**: `saldo_inicial` = 0 e `saldo_atual` =
+  `resultado` = receitas − despesas. `tipo ∈ {receita, despesa, transferencia}`; transferência tem
+  `direcao` e fica fora de receitas e despesas. **Nenhum código novo escreve em `wallets`** (RP-0):
+  é isso que permite desfazer a mudança voltando só o código. Edição do usuário em lançamento do
+  banco vence a sincronização (RP-7). Exclusão marca `deletadoEm`.
+  Aporte (`categoria === 'Investimentos'`) é transferência e exige destino
+  (`investimentoRef`/`novoDestino`, RW-1) quando manual ou de PDF; destino negativo → 409 (RW-4).
+- **Pluggy** (`GET /api/pluggy/status`, `POST /api/pluggy/conexoes/:id/sincronizar`,
+  `GET /api/contas`) — só para `PLUGGY_USER_EMAIL`. Idempotente por `(usuario_id, idExterno)`, com
+  trava de 5 min por conexão. Falha da Pluggy vira 502, **nunca 401** (derrubaria a sessão).
+  Documentos e contas de terceiros nunca são gravados em campo próprio, logados nem devolvidos; a
+  descrição do banco é gravada como veio. Compra parcelada conta no mês da compra + (n − 1).
+  O `balance` do cartão é o **limite usado**, não a fatura: a fatura atual vem de
+  `utils/faturas.js` (RP-18).
+  Variáveis: `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_IDS`, `PLUGGY_USER_EMAIL`.
+  Pagamento reembolsado por inteiro na mesma conta se anula com o reembolso (RP-19).
+  Regras RP-0 a RP-19: `docs/superpowers/specs/2026-12-26-pluggy-etapa1-design.md`.
 - **Investment** (`/api/investments`) — `tipo ∈ TIPOS_VALIDOS`. Invariants: `rendimento ≥ 0`,
   `mesInicio` in `YYYY-MM`. `valor` é **projeção derivada** (`saldoBase + Σ aportes vinculados`):
   `PATCH /:id/aportar` cria tx `despesa` vinculada e recalcula (RI-1/RI-2); `PUT /:id` **rejeita
@@ -109,14 +123,25 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   Soft-delete (`ativo = false`). Config de investimento por usuário em `GET|PUT /config` (estática, antes de
   `/:id`): `{ rendaMensal, percentualSugestao, sugestaoMensal }`, `sugestaoMensal` derivado
   (`renda × percentual`), `percentual ∈ (0,1]` (RM-1/RM-2).
-- **Goal/Cofrinho** (`/api/investments/goals`) — invariants: `valorMeta ≥ 1`, `valorAtual ≥ 0`
-  (**never negative**), `cor` `#rrggbb`, `prazo` null or `YYYY-MM`. `valorAtual` é **projeção
-  derivada** (`saldoBase + Σ tx vinculadas`): `PATCH /:id/depositar` não muta `valorAtual` direto —
-  cria tx vinculada (`despesa` = depósito, `receita` = saque) e recalcula (RG-1); saque não excede
-  o saldo (RG-2). Soft-delete preserva as tx. `/goals` declared **before** `/:id`.
+  **`rendimento` também é projeção derivada** quando a `taxa` é interpretável (RR-1): acumula a
+  curva do indexador (CDI/Selic/IPCA+spread/pré/poupança) sobre as parcelas datadas do ledger,
+  e `POST`/`PUT` com `rendimento` no body respondem **400**, espelhando o RI-3. Taxa não
+  interpretável segue manual. Recálculo é **na leitura** com guarda de frescor (RR-7) e degrada
+  sem derrubar nada (RR-8). `GET /investments/indicadores` (estática, antes de `/:id`) devolve os
+  indicadores do dia do BCB. Ver `controllers/CLAUDE.md`.
+  **Ativos congelados até a etapa 2 da Pluggy (RP-12):** com `INVESTIMENTOS_CONGELADOS`
+  (`config/investimentos.js`) ligado, `aportar` responde 409 e a leitura não recalcula rendimento.
+  O descrito acima volta a valer quando ele for desligado, junto de `APORTE_ATIVO_PAUSADO` no front.
+- **Goal/Cofrinho** (`/api/investments/goals`) — descontinuado na interface, mantido no backend.
+  Invariants: `valorMeta ≥ 1`, `valorAtual ≥ 0`
+  (**never negative**), `cor` `#rrggbb`, `prazo` null or `YYYY-MM`. `valorAtual` é **projeção derivada**
+  (`saldoBase + Σ vínculos do arquivo + Σ vínculos em lancamentos`, RP-11): `PATCH /:id/depositar`
+  cria transferência vinculada (saída = depósito, entrada = saque) e recalcula (RG-1); saque acima
+  do saldo → 409 (RG-2). Soft-delete preserva os lançamentos. `/goals` declared **before** `/:id`.
 - **Subscription** (`/api/subscriptions`) — `billing_cycle ∈ {mensal, anual}`, `valor ≥ 0.01`,
-  `status ∈ {ativo, pausado, cancelado}`. `POST /:id/lancar` creates a Wallet expense and advances
-  `next_charge_date` with end-of-month overflow correction. Soft-delete.
+  `status ∈ {ativo, pausado, cancelado}`. Só acompanhamento: a
+  cobrança chega pelo banco, então não existe mais `lancar`. `next_charge_date` vencida é avançada
+  só na resposta (RP-14). Soft-delete.
 - **Auth** (`/api/auth`) — `register`, `login` (rate-limit 10/15min/IP), `me`. Email verification
   and password reset both use a 6-digit numeric code, stored as sha256 hash, with expiry, max 5
   attempts (`429`) and constant-time compare (`crypto.timingSafeEqual`). Email via Resend
@@ -131,17 +156,25 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 `movimentoCoerente`, `refInvestimentoEhValida`, `percentualSugestaoValido`, `sugestaoMensal`,
 `saldoBaseReparado`.
 
+**Motor de rendimento (puro, sem I/O — alvo primário de teste):** `utils/taxaParser.js`
+(`interpretarTaxa`), `utils/rendimento.js` (`fatorAcumulado`, `parcelasDoAtivo`,
+`calcularRendimento`) e `utils/tributacao.js` (`aliquotaIR`, `aliquotaIOF`,
+`tributosDoAporte`). O único componente com I/O é `services/bcbService.js`.
+
 ---
 
 ## Performance & cache
 
-- **Read vs mutation contract**: `sincronizarCarteirasEmCadeia(usuario_id)` propagates
-  `saldo_inicial` across months. Call it after **mutations** only. `obterExtrato`/`listarMeses`/
-  `totalInvestido` must **not** call it (full-scan regression). `obterDashboard` keeps it as a
-  self-healing path.
+- **Totais são calculados na leitura** a partir de `lancamentos` (índice por usuário e competência).
+  Saldo de destino é custo de **mutação** (`recalcularSaldoDestino`), nunca de leitura.
+- **Exceção deliberada: rendimento recalcula na LEITURA** (`GET /investments`, RR-7), quando
+  os ativos não estão congelados. O contrato acima vale para **saldo**, que só muda quando alguém mexe; **rendimento muda sozinho com o
+  tempo**. A guarda de frescor faz disso 1× por dia por ativo, e a varredura de carteiras só
+  acontece se algum ativo estiver desatualizado — uma vez para todos os destinos
+  (`coletarParcelasPorDestino`), não uma por ativo. Ver `controllers/CLAUDE.md`.
 - **Frontend cache** (`useTransactions`): in-memory `Map` (useRef, 5-min TTL) keyed by competence.
   **Every mutation must call `cacheRef.current.clear()`** (exported as `clearCache()`) — not
-  `delete(mes)`, because sync updates `saldo_inicial` in all downstream months. After a mutation:
+  `delete(mes)`, because editing the date moves the transaction to another month and a bank sync writes to several months. After a mutation:
   `clearCache(); await fetchMesSelecionado({ silent: true, skipCache: true });`. Cache is per hook
   instance (intra-page only).
 
@@ -173,26 +206,38 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **Constants**: don't hardcode gastos-fixos or assinaturas lists — import `GASTOS_FIXOS` /
   `ASSINATURAS`. A category is a fixed expense when it `startsWith("gastos_fixos.")`; subscriptions
   `startsWith("assinaturas.")`.
+- **Categoria nova** entra em cinco lugares: `CAT_ICONS` (`dashboardUtils.js`), `CATEGORIAS_IMPORTACAO` e
+  `REGRAS` (`utils/categorizador.js` do front **e** do back, com a mesma saída), `CATEGORIAS_VALIDAS`
+  (`middlewares/validate.js`) e `MAPA` (`utils/categoriasPluggy.js`). Termo do categorizador casa só no
+  começo de palavra, e até 6 letras só como palavra inteira ("game" não pode achar "pagamento").
 - **Soft-delete only** for Investment/Goal/Subscription (`ativo = false`) — never hard-delete.
 - **Don't expose AI keys** in the frontend — always go through `/api/ai/*`.
 - **`recentTransactions` from `/dashboard` is only the last 5** — use `/extrato/:competencia` for
   full counts/history.
 - **Roteamento de aportes (frontend)**: o destino de um aporte é escolhido pelo
-  `SeletorDestinoInvestimento` e anexado como `investimentoRef`/`novoDestino`. É **obrigatório** em:
+  `SeletorDestinoInvestimento` e anexado como `novoDestino` (só tipo de ativo; cada aporte cria um ativo). É **obrigatório** em:
   modal Nova Transação (categoria `Investimentos`), modal Registrar Aporte e cada linha do
   `ImportModal`. Bloqueio via `notify()`/botão desabilitado. **`Investimentos` é categoria de
   primeira classe**: precisa estar em `CAT_ICONS`/`CATS` (`dashboard/dashboardUtils.js`, ícone 📈)
   para aparecer no select de Nova Transação/Editar — sem isso a categoria nunca é selecionável e o
   `SeletorDestinoInvestimento` não renderiza. No import já vem de `CATEGORIAS_IMPORTACAO`. A meta mensal usa cores **invertidas**
   (`MetaInvestimentoCard`): abaixo do alvo = vermelho, no/acima = verde, renda não configurada =
-  neutro com CTA. Saldo de cofrinho/ativo **nunca** é exibido negativo.
+  neutro com CTA. Saldo de ativo **nunca** é exibido negativo.
+- **Rendimento é derivado da curva, nunca digitado** (quando a taxa é interpretável). A UI não
+  reinterpreta a taxa: quem decide é o backend, via `rendimentoCalculado`/`indexador` no payload
+  de `GET /investments`. O **bruto** é o número principal (KPI, patrimônio, resumo) porque é o que
+  o extrato do banco mostra e o que mantém isento e tributado comparáveis; o líquido de IR/IOF é
+  leitura secundária na linha do ativo. **Rendimento nunca vira transação** — é curva, não fluxo
+  de caixa: fica fora de receitas/despesas, do `saldo_atual`, do orçamento e da quebra por
+  categoria. Ativo marcado a mercado (Ações/FII/Cripto) nunca é calculável por indexador.
 - **Aporte é sempre derivado do ledger, nunca do ativo.** "Aporte do Mês" e o histórico de
   evolução patrimonial saem das transações `categoria === 'Investimentos'` da competência, via
   `front/src/utils/aportes.js` (`somarAportes`, `derivarEvolucaoAportes`) — fonte única usada
   pelo Dashboard **e** pela aba Investimentos, para as duas não divergirem. **Nunca** derivar de
   `Investment.mesInicio`/`valor`: `mesInicio` é o mês de criação do ativo, então aporte em ativo
-  antigo não conta e depósito em cofrinho (sem `mesInicio`) nunca conta. Aporte é **líquido** —
-  saque (`receita` em `Investimentos`) subtrai, mesmo sinal do backend. Na aba Investimentos o
+  antigo não conta; lançamento antigo vinculado a cofrinho
+  continua contando como aporte. Aporte é **líquido**:
+  saída soma, entrada subtrai; `despesa`/`receita` só valem para dado antigo sem `direcao`. Na aba Investimentos o
   `valor` do ativo é read-only na edição (RI-3); mudar saldo só via **Aportar**.
 - **`Investimentos` não é categoria orçável.** Aporte é transferência de patrimônio, não
   consumo: fica fora do orçamento mensal e da quebra por categoria de gasto — contá-lo faria o
@@ -200,10 +245,21 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `ehCategoriaDeGasto` (`dashboard/dashboardUtils.js`), aplicada por
   `agregarGastosPorCategoria` e `somarDespesasOrcaveis` e no select de metas do
   `GerenciarMetas`. O acompanhamento do aporte é o `MetaInvestimentoCard`, não um limite.
-  **O KPI "Despesas" e o saldo continuam incluindo o aporte** — são saída de caixa, e
-  `saldo_inicial + receitas − despesas` precisa fechar com o resumo do backend; o card exibe
-  uma nota do quanto foi aporte. A categoria **permanece** em `CATS`/`CAT_ICONS`, senão deixa
+  **Aporte é `transferencia`**: não entra em receitas, despesas nem no resultado do mês. A categoria **permanece** em `CATS`/`CAT_ICONS`, senão deixa
   de ser selecionável na Nova Transação e o `SeletorDestinoInvestimento` some.
+- **Patrimônio = soma dos ativos (valor + rendimento)**, no Dashboard e na aba Investimentos.
+  `pages/patrimonio.integracao.test.jsx` trava a regra e a ausência de chamadas a `/investments/goals`.
+- **Resultado do mês, não saldo.** KPIs saem de `calcularTotais` (`front/src/utils/movimentos.js`).
+  Saldo real só no cartão Contas (`ContasPanel`), onde o disponível e o devido nos cartões nunca são
+  somados. Não usar `saldo_inicial`/`saldo_atual` em tela nova.
+- **Transferência não é receita nem despesa.** Usar `ehReceita`/`ehDespesa`/`ehTransferencia`; nunca
+  deduzir "se não é receita, é despesa". `Transferência` fica fora de `CATS`/`CAT_ICONS`.
+- **O mês é a `competencia`, não a data.** Data sem hora vem como meia-noite UTC: ler com `dataCivil`.
+- **Sincronização bancária**: `services/pluggy.js` → `hooks/useSincronizacaoBancaria.js`. Uma conexão
+  por vez, em segundo plano, no máximo uma tentativa automática a cada 15 min. Falha nunca bloqueia
+  a tela; `disponivel: false` não mostra nada.
+- **Edição envia só o que mudou** (`montarAlteracoes`): campo enviado deixa de ser atualizado pela
+  sincronização. A edição não tem seletor de destino, porque o PATCH não aceita `investimentoRef`.
 
 ---
 
@@ -231,7 +287,7 @@ reage a teclado em jsdom: usar `fireEvent.change`.
 
 **Domain-oriented rules**:
 - **Name tests by the rule**: `it('rejeita aporte com valor negativo')`, not `it('retorna 400')`.
-- **Test aggregate invariants**: Wallet (competence `YYYY-MM`, positive value, chained balance),
+- **Test aggregate invariants**: Wallet (competence `YYYY-MM`, positive value, transfers outside totals),
   Investment (valid `tipo`, `valor ≥ 0`, soft-delete hides from listing), Goal (`valorAtual` never
   negative, withdrawal bounded by balance, `cor` `#rrggbb`), Subscription (valid `billing_cycle`,
   no end-of-month overflow), Auth (password hash, code expiry/attempts).
@@ -247,18 +303,45 @@ reage a teclado em jsdom: usar `fireEvent.change`.
 - **CJS util objects** (e.g. `emailService`): `import` and `require` return *different* objects in
   vitest — spy through a CJS bridge (`module.exports = require('../utils/x')`) so you get the same
   instance the controller uses (see `controllers/authController.testdeps.js`).
+  O mesmo vale para `services/bcbService` (ponte `controllers/investmentController.testdeps.js`):
+  sem ela o controller chama o serviço real, bate num Mongoose sem conexão e a suíte **trava até
+  o timeout** em vez de falhar com mensagem. O próprio `bcbService` ainda expõe `_deps`
+  (`axios`, `RateSeries`, `agora`) para o teste do serviço nunca tocar a rede.
 
-**Known gaps**: `subscriptionController` has no dedicated suite. Any change to that domain must
-create/expand the tests. (`walletController` now covers `editarTransacao` **and** o roteamento de
+**Known gaps**: `goalController.test.js` e `investmentController.test.js` testam cópias dos
+controllers; a cobertura dos reais está em `aportes.test.js` e nas suítes `rendimento`/`saldoBase`.
+Testes do hook de sincronização chamam `limparTentativas()`: a memória de tentativas é do módulo. (`walletController` now covers `editarTransacao` **and** o roteamento de
 aportes RW-1..RW-6.) A aba Investimentos, que não tinha nenhum teste, agora tem uma suíte por
 bloco em `components/investimentos/` (ver o CLAUDE.md de lá) e a fundação de movimento tem
 suíte própria em `motion/`.
+
+O motor de rendimento (RR-1..RR-8) tem suíte por unidade: `utils/taxaParser.test.js`,
+`utils/rendimento.test.js`, `utils/tributacao.test.js`, `services/bcbService.test.js` e
+`controllers/investmentController.rendimento.test.js`. Quase tudo roda sem rede e sem banco,
+porque quase tudo é função pura. Dois testes merecem atenção ao mexer no motor: o **âncora com
+dado real** (0,051660% a.d. × 252 ≈ 13,90% a.a., que é o que a série 4389 do BCB publica — se a
+convenção de 252 quebrar, ele acusa) e o que trava a **base do IR ser o pós-IOF**.
+`investmentController.rendimento.test.js` segue o padrão de `investmentController.saldoBase`
+(método REAL exportado), **não** a reimplementação de `investmentController.test.js`.
 
 ---
 
 ## Backlog
 
-- [ ] Domain tests for `subscriptionController`; expand `walletController` coverage.
+- [ ] **Migração `saldoBase` do boot falha no Mongoose 9** (`server.js`: `updateMany` com pipeline exige
+      `updatePipeline: true`). O erro cai no catch e o reparo seguinte também não roda.
+- [ ] Pluggy etapa 2: posições reais dos investimentos e fim do congelamento.
+- [ ] Pluggy etapa 3: faturas, assinaturas detectadas e remoção do que perder sentido.
+- [ ] Aprender a categoria por destinatário: Pix para pessoas ainda cai em `Outros`.
+- [ ] Conversão de moeda: conta em moeda estrangeira é somada como BRL.
+- [ ] **`GET /investments/indicadores` ainda não tem consumidor no frontend** — a rota existe e
+      está testada, mas nenhum componente mostra o CDI/IPCA do dia. Dívida assumida ao entregar
+      o motor de rendimento (2026-08-19).
+- [ ] Série mensal de rendimento no `EvolucaoPatrimonialChart` (patrimônio = aporte + juros).
+- [ ] Rentabilidade em % sobre o aportado, por ativo e consolidada.
+- [ ] Marcação a mercado para Ações/FII/Cripto via cotação (brapi.dev responde sem token).
+- [ ] IGP-M (série 189 do SGS) — hoje cai em manual.
+- [ ] IPCA com pro-rata intramês, se a divergência do mês corrente incomodar.
 - [ ] Financial health score (planned).
 - [ ] **AIAdvisor: conversation history** — each API call must include prior messages in
       `contents[]` to keep context between turns (see `AIAdvisor.jsx`).

@@ -1,0 +1,182 @@
+// Testes: classificação dos lançamentos da Pluggy (RP-4, RP-5, RP-6, RP-19)
+
+import { describe, it, expect } from 'vitest';
+import { classificar } from './classificacao';
+
+const CONTAS = new Map([
+  ['cc', { tipo: 'corrente', conexaoId: 'A' }],
+  ['cc2', { tipo: 'corrente', conexaoId: 'B' }],
+  ['cc3', { tipo: 'corrente', conexaoId: 'B' }],
+  ['cartao', { tipo: 'cartao', conexaoId: 'A' }],
+]);
+
+let seq = 0;
+const l = (contaId, direcao, valor, descricao, o = {}) => ({
+  idExterno: `l${seq += 1}`,
+  contaId,
+  bruto: { dia: '2026-05-10', valor, direcao, descricao, categoriaId: null, operacao: null, mesmoTitular: false, ...o },
+});
+const tipos = (lancamentos, contas = CONTAS, ignorar) => {
+  const r = classificar(lancamentos, contas, ignorar);
+  return lancamentos.map((x) => r.get(x.idExterno).tipo);
+};
+const um = (...args) => { const x = l(...args); return classificar([x], CONTAS).get(x.idExterno); };
+
+describe('RP-4 — pagamento de fatura, lado do cartão', () => {
+  it('crédito com categoria de pagamento de cartão é transferência', () => {
+    expect(um('cartao', 'entrada', 900, 'CREDITO', { categoriaId: '05100000' })).toMatchObject({ tipo: 'transferencia', categoria: 'Transferência' });
+  });
+
+  it('sem categoria, a descrição de pagamento decide', () => {
+    expect(um('cartao', 'entrada', 900, 'Pagamento recebido').tipo).toBe('transferencia');
+  });
+
+  it('crédito com categoria de compra é estorno, portanto receita', () => {
+    expect(um('cartao', 'entrada', 80, 'Pagamento Loja X', { categoriaId: '08000000' })).toMatchObject({ tipo: 'receita', categoria: 'Compras' });
+    expect(um('cartao', 'entrada', 80, 'Estorno de pagamento').tipo).toBe('receita');
+  });
+
+  it('compra no cartão é despesa', () => {
+    expect(um('cartao', 'saida', 80, 'Pagamento online').tipo).toBe('despesa');
+  });
+});
+
+describe('RP-4 — pagamento de fatura, lado da conta', () => {
+  it('fatura com cartão conectado na mesma conexão é transferência', () => {
+    expect(um('cc', 'saida', 900, 'Pagamento de fatura').tipo).toBe('transferencia');
+    expect(um('cc', 'saida', 900, 'DEB AUT', { categoriaId: '05100000' }).tipo).toBe('transferencia');
+  });
+
+  it('fatura de cartão dita com todas as letras vence a categoria errada do banco', () => {
+    const servicos = { categoriaId: '07000000', operacao: 'OPERACAO_CREDITO' };
+    expect(um('cc', 'saida', 164.79, 'Pagamento de fatura Cartão de crédito', servicos))
+      .toMatchObject({ tipo: 'transferencia', categoria: 'Transferência' });
+    expect(um('cc2', 'saida', 164.79, 'Pagamento de fatura Cartão de crédito', servicos).tipo).toBe('despesa');
+    expect(um('cc', 'saida', 90, 'Pagamento de fatura Claro', servicos).tipo).toBe('despesa');
+  });
+
+  it('fatura de cartão não conectado continua despesa', () => {
+    expect(um('cc2', 'saida', 900, 'Pagamento cartao', { categoriaId: '05100000' }).tipo).toBe('despesa');
+  });
+
+  it('fatura paga por outro banco casa com o cartão por valor em até 5 dias', () => {
+    const pagamento = l('cartao', 'entrada', 900, 'Pagamento recebido', { dia: '2026-05-15' });
+    expect(tipos([l('cc2', 'saida', 900, 'Fatura cartao'), pagamento])).toEqual(['transferencia', 'transferencia']);
+    expect(tipos([l('cc2', 'saida', 900, 'Fatura cartao', { dia: '2026-05-09' }), pagamento])[0]).toBe('despesa');
+  });
+
+  it('um pagamento recebido explica um só débito', () => {
+    const debitos = [l('cc2', 'saida', 900, 'Fatura cartao'), l('cc2', 'saida', 900, 'Fatura cartao')];
+    expect(tipos([...debitos, l('cartao', 'entrada', 900, 'Pagamento recebido')]).filter((t) => t === 'despesa')).toHaveLength(1);
+  });
+
+  it('boleto genérico só casa se for o único candidato', () => {
+    const pagamento = l('cartao', 'entrada', 900, 'Pagamento recebido');
+    expect(tipos([l('cc2', 'saida', 900, 'Boleto NU'), pagamento])[0]).toBe('transferencia');
+    expect(tipos([l('cc2', 'saida', 900, 'Boleto NU'), l('cc3', 'saida', 900, 'Boleto XP'), pagamento]).slice(0, 2)).toEqual(['despesa', 'despesa']);
+  });
+
+  it('conta de consumo e compra no débito não são fatura de cartão', () => {
+    expect(um('cc', 'saida', 90, 'Pagamento fatura Claro').tipo).toBe('despesa');
+    expect(um('cc', 'saida', 90, 'Compra cartao de debito Padaria').tipo).toBe('despesa');
+  });
+});
+
+describe('RP-5 — entre contas próprias', () => {
+  it('categoria de mesma titularidade é transferência mesmo sem par conectado', () => {
+    expect(um('cc', 'entrada', 100, 'Joao', { categoriaId: '04000000' }).tipo).toBe('transferencia');
+    expect(um('cc', 'saida', 100, 'Joao', { mesmoTitular: true }).tipo).toBe('transferencia');
+  });
+
+  it('Pix para terceiro continua despesa e de terceiro continua receita', () => {
+    expect(um('cc', 'saida', 100, 'Pix enviado', { categoriaId: '05070000' }).tipo).toBe('despesa');
+    expect(um('cc', 'entrada', 100, 'Pix recebido', { categoriaId: '05090002' }).tipo).toBe('receita');
+  });
+
+  it('par único de mesmo valor em contas diferentes vira transferência', () => {
+    expect(tipos([l('cc', 'saida', 500, 'Pix enviado'), l('cc2', 'entrada', 500, 'TED recebida', { dia: '2026-05-12' })]))
+      .toEqual(['transferencia', 'transferencia']);
+  });
+
+  it('mais de um candidato não classifica nenhum', () => {
+    expect(tipos([l('cc', 'saida', 500, 'Pix enviado'), l('cc2', 'entrada', 500, 'Pix'), l('cc3', 'entrada', 500, 'Pix')]))
+      .toEqual(['despesa', 'receita', 'receita']);
+  });
+
+  it.each([
+    ['3 dias de distância', l('cc2', 'entrada', 500, 'Pix', { dia: '2026-05-13' })],
+    ['mesma conta', l('cc', 'entrada', 500, 'Pix')],
+    ['descrição que não indica transferência', l('cc2', 'entrada', 500, 'Venda')],
+    ['valor diferente', l('cc2', 'entrada', 500.01, 'Pix')],
+  ])('não casa com %s', (_, entrada) => {
+    expect(tipos([l('cc', 'saida', 500, 'Pix enviado'), entrada])).toEqual(['despesa', 'receita']);
+  });
+
+  it('o que o usuário já classificou à mão não serve de par', () => {
+    const [s, e] = [l('cc', 'saida', 500, 'Pix'), l('cc2', 'entrada', 500, 'Pix')];
+    expect(tipos([s, e], CONTAS, new Set([e.idExterno]))[0]).toBe('despesa');
+  });
+});
+
+describe('RP-6 — aplicação e resgate', () => {
+  it('renda fixa na conta é transferência em Investimentos, nos dois sentidos', () => {
+    expect(um('cc', 'saida', 1000, 'CDB', { categoriaId: '03020000' })).toEqual({ tipo: 'transferencia', direcao: 'saida', categoria: 'Investimentos' });
+    expect(um('cc', 'entrada', 1000, 'x', { categoriaId: '03020000' })).toEqual({ tipo: 'transferencia', direcao: 'entrada', categoria: 'Investimentos' });
+  });
+
+  it('proventos e rendimentos são receita', () => {
+    expect(um('cc', 'entrada', 12, 'Dividendos resgate', { categoriaId: '03060000' }).tipo).toBe('receita');
+    expect(um('cc', 'entrada', 12, 'Rendimento aplicacao').tipo).toBe('receita');
+  });
+
+  it('sem categoria, a descrição decide; compra categorizada não é aplicação', () => {
+    expect(um('cc', 'saida', 1000, 'Aplicação RDB').categoria).toBe('Investimentos');
+    expect(um('cc', 'saida', 30, 'Bar Cofrinho', { categoriaId: '11000000' }).tipo).toBe('despesa');
+  });
+});
+
+it('a ordem dos lançamentos não muda a classificação', () => {
+  const lote = [
+    l('cc2', 'saida', 900, 'Fatura cartao'), l('cartao', 'entrada', 900, 'Pagamento recebido'),
+    l('cc', 'saida', 500, 'Pix'), l('cc3', 'entrada', 500, 'Pix'), l('cc', 'saida', 10, 'Padaria'),
+  ];
+  const direto = classificar(lote, CONTAS);
+  const inverso = classificar([...lote].reverse(), CONTAS);
+  for (const { idExterno } of lote) expect(inverso.get(idExterno)).toEqual(direto.get(idExterno));
+});
+
+describe('RP-19 — pagamento reembolsado por inteiro', () => {
+  const pago = (o) => l('cc', 'saida', 1709.1, 'Pagamento com Pix LOJA EXEMPLO E SERVICOS S.A', { categoriaId: '17030000', ...o });
+  const volta = (o) => l('cc', 'entrada', 1709.1, 'Reembolso de pagamento com Pix LOJA EXEMPLO E SERVICO', { categoriaId: '07000000', ...o });
+
+  it('pagamento e reembolso se anulam: nenhum conta como despesa ou receita', () => {
+    expect(tipos([pago(), volta()])).toEqual(['transferencia', 'transferencia']);
+    expect(tipos([pago(), pago(), volta(), volta()])).toEqual(Array(4).fill('transferencia'));
+  });
+
+  it('um reembolso anula um só pagamento', () => {
+    expect(tipos([pago(), pago(), volta()]).filter((t) => t === 'despesa')).toHaveLength(1);
+  });
+
+  it('reembolso não vira par do pagamento feito por outro banco, que continua despesa', () => {
+    const outroBanco = l('cc2', 'saida', 1709.1, 'PIX ENVIADO LOJA EXEMPLO E SER', { operacao: 'PIX' });
+    expect(tipos([outroBanco, pago(), volta()])).toEqual(['despesa', 'transferencia', 'transferencia']);
+    expect(tipos([outroBanco, volta()])).toEqual(['despesa', 'receita']);
+  });
+
+  it.each([
+    ['valor parcial', { valor: 1000 }],
+    ['data anterior ao pagamento', { dia: '2026-05-09' }],
+    ['mais de 90 dias depois', { dia: '2026-08-09' }],
+    ['outra contraparte', { descricao: 'Reembolso de pagamento com Pix PADARIA CENTRAL' }],
+    ['descrição sem nome', { descricao: 'Estorno lancamento Visa Electron 04/10' }],
+    ['Pix recebido sem ser reembolso', { descricao: 'Pix recebido LOJA EXEMPLO E SERVICOS' }],
+  ])('não anula com %s', (_, o) => {
+    expect(tipos([pago(), volta(o)])).toEqual(['despesa', 'receita']);
+  });
+
+  it('não mexe no que o usuário já classificou à mão', () => {
+    const [p, v] = [pago(), volta()];
+    expect(tipos([p, v], CONTAS, new Set([p.idExterno]))[1]).toBe('receita');
+  });
+});

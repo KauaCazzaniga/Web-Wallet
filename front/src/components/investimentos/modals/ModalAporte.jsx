@@ -1,6 +1,6 @@
 // Componente: ModalAporte
-// Responsabilidade: registrar um aporte num ativo (RI-1) — o aporte entra como despesa
-//   no fluxo de caixa do mês corrente e o saldo do ativo é reprojetado a partir do ledger.
+// Responsabilidade: registrar um aporte num ativo (RI-1) — o aporte entra como
+//   transferência no extrato do mês corrente e o saldo do ativo é reprojetado a partir do ledger.
 // Depende de: ModalShell, investimentosStyles
 
 import React from 'react';
@@ -34,7 +34,7 @@ export default function ModalAporte({
   return (
     <ModalShell aberto={aberto} titulo="Registrar aporte" onFechar={onFechar} sm>
       <Explicacao>
-        <strong>{alvo?.nome}</strong> — o aporte entra como despesa no fluxo de caixa do mês corrente.
+        <strong>{alvo?.nome}</strong> — o aporte entra no extrato deste mês como transferência e não conta como despesa.
       </Explicacao>
 
       <FormGroup>

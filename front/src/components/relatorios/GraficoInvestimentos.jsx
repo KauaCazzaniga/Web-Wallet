@@ -1,6 +1,6 @@
 // Componente: GraficoInvestimentos
 // Responsabilidade: Gráfico de área do patrimônio acumulado em investimentos + tabela de transações
-// Depende de: recharts, relatorioCalc (formatCurrencyBRL, formatCompactCurrency)
+// Depende de: recharts, relatorioCalc (formatCurrencyBRL, formatCompactCurrency), utils/aportes
 
 import React, { useMemo } from 'react';
 import styled from 'styled-components';
@@ -15,6 +15,7 @@ import {
   YAxis,
 } from 'recharts';
 import { formatCurrencyBRL, formatCompactCurrency } from '../../utils/relatorioCalc';
+import { contribuicaoAporte, somarAportes } from '../../utils/aportes';
 
 // ── Styled ────────────────────────────────────────────────────────────────────
 const Card = styled.div`
@@ -81,15 +82,16 @@ const CustomTooltip = ({ active, payload }) => {
 export default function GraficoInvestimentos({ transacoes = [], meses = [] }) {
   /**
    * Monta série temporal com investimento mensal e acumulado.
-   * Usa data?.slice(0,7) como chave de mês para cada transação.
+   * A competência é a chave do mês; `data` só cobre registro antigo sem ela.
    */
   const chartData = useMemo(() => {
     if (!Array.isArray(meses) || !Array.isArray(transacoes)) return [];
     const aportePorMes = meses.map((mes) => ({
       mes,
-      aporte: transacoes
-        .filter((tx) => String(tx.data || tx.competencia || '').slice(0, 7) === mes)
-        .reduce((sum, tx) => sum + Number(tx.valor || 0), 0),
+      // Líquido: resgate subtrai, com o mesmo sinal do Dashboard e da aba Investimentos.
+      aporte: somarAportes(
+        transacoes.filter((tx) => String(tx.competencia || tx.data || '').slice(0, 7) === mes),
+      ),
     }));
     return aportePorMes.reduce((acc, { mes, aporte }) => {
       const prev = acc.length > 0 ? acc[acc.length - 1].acumulado : 0;
@@ -108,9 +110,9 @@ export default function GraficoInvestimentos({ transacoes = [], meses = [] }) {
     return [...transacoes].sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')));
   }, [transacoes]);
 
-  const totalPeriodo = transacoesPeriodo.reduce((s, tx) => s + Number(tx.valor || 0), 0);
+  const totalPeriodo = somarAportes(transacoesPeriodo);
 
-  if (chartData.every((d) => d.acumulado === 0)) {
+  if (chartData.every((d) => d.acumulado === 0 && d.aporte === 0)) {
     return (
       <Card>
         <Head>
@@ -155,8 +157,8 @@ export default function GraficoInvestimentos({ transacoes = [], meses = [] }) {
       {transacoesPeriodo.length > 0 && (
         <>
           <Head style={{ marginTop: '1.5rem', marginBottom: '0' }}>
-            <h3>Aportes no período</h3>
-            <p>{transacoesPeriodo.length} aporte{transacoesPeriodo.length > 1 ? 's' : ''} · total {formatCurrencyBRL(totalPeriodo)}</p>
+            <h3>Aportes e resgates no período</h3>
+            <p>{transacoesPeriodo.length} {transacoesPeriodo.length > 1 ? 'movimentações' : 'movimentação'} · aporte líquido {formatCurrencyBRL(totalPeriodo)}</p>
           </Head>
           <Table>
             <thead>
@@ -176,7 +178,7 @@ export default function GraficoInvestimentos({ transacoes = [], meses = [] }) {
                     <td style={{ color: 'var(--rel-muted)', fontSize: '0.8rem' }}>{dataFormatada}</td>
                     <td>{tx.descricao || '—'}</td>
                     <td style={{ textAlign: 'right', color: '#7F77DD', fontWeight: 600 }}>
-                      {formatCurrencyBRL(tx.valor)}
+                      {formatCurrencyBRL(contribuicaoAporte(tx))}
                     </td>
                   </tr>
                 );

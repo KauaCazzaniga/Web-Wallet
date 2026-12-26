@@ -21,9 +21,8 @@ O hook mantém um `Map` via `useRef` com o seguinte contrato:
 | Toda mutação (add/delete/import) | Chama `cacheRef.current.clear()` — limpa **todos** os meses |
 
 **Por que `clear()` e não `delete(mesSelecionado)`:**
-`sincronizarCarteirasEmCadeia` propaga `saldo_inicial` para os meses N+1, N+2...
-após cada mutação. Se apenas o mês atual fosse removido do cache, outros meses
-ainda exibiriam `saldo_inicial` antigo (stale) dentro do TTL.
+editar a data move a transação de mês, e uma sincronização bancária grava em vários meses
+de uma vez. Se apenas o mês atual fosse removido, os outros ficariam defasados dentro do TTL.
 
 **`clearCache()`:**
 Função exportada pelo hook para que handlers externos (Dashboard.jsx)
@@ -42,7 +41,7 @@ sem sair da página.
 |---|---|---|
 | `transactions` | `Array` | Transações do mês (raw, sem filtro de soft-delete — já filtrado no fetch) |
 | `transacoesMes` | `Array` | `transactions` ordenado por data desc (memoizado) |
-| `resumoMes` | `Object` | `{ saldo_inicial, total_receitas, total_despesas, saldo_atual }` |
+| `resumoMes` | `Object` | `{ total_receitas, total_despesas, resultado }` + `saldo_inicial`/`saldo_atual` de compatibilidade: não usar os dois últimos |
 | `initialLoading` | `boolean` | true até o primeiro fetch completar (exibe skeleton) |
 | `loadingMes` | `boolean` | true durante troca de mês (não exibido como skeleton) |
 | `saving` | `boolean` | true durante `addTransaction` |
@@ -56,6 +55,20 @@ sem sair da página.
 | `confirmDelete` | `Function` | DELETE otimista + invalida cache + re-fetch |
 | `requestDeleteAll` | `Function` | Abre modal de confirmação em massa |
 | `confirmDeleteAll` | `Function` | DELETE em massa + invalida cache + re-fetch |
+
+### `useSincronizacaoBancaria.js`
+
+Lê `/pluggy/status`, sincroniza e mantém os saldos das contas. Consumido pelo Dashboard, que
+passa `onSincronizado` (`clearCache()` + recarga silenciosa).
+
+- Ao abrir, sincroniza só se `precisaSincronizar`, em segundo plano e **uma conexão por vez**.
+- `sincronizarAgora()` envia `forcarColeta: true`.
+- No máximo uma tentativa automática por conexão a cada 15 min, **mesmo com erro**. A memória
+  fica no módulo, porque sair e voltar ao Dashboard remonta o hook. Testes chamam `limparTentativas()`.
+- `iniciadoRef` impede o disparo duplo do StrictMode.
+- 409 e tempo esgotado significam "ainda rodando", não falha. 403 esconde a integração.
+- Falha no status não quebra a tela: a integração só não aparece.
+- Contas, status e mês são relidos uma única vez no fim, mesmo com falha parcial.
 
 ### `useToast.js`
 
@@ -98,7 +111,7 @@ Coberta por teste em `useCountUp.test.js` — não remover o clamp.
   `/wallet/extrato/:competencia` passa por esse hook para se beneficiar do cache.
 - **`clearCache()` obrigatório antes de qualquer `fetchMesSelecionado({ skipCache: true })`
   em handlers externos** (fora do próprio hook) que seguem uma mutação. Sem isso,
-  meses downstream ficam com `saldo_inicial` desatualizado no cache.
+  outros meses afetados pela mutação ficam desatualizados no cache.
 - **Não passar `onLimitesLoaded` como arrow function inline** no call site —
   isso recria a referência a cada render, recria `fetchMesSelecionado` via `useCallback`,
   e dispara o `useEffect` de fetch desnecessariamente. Usar `useCallback` no pai.

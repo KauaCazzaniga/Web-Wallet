@@ -34,6 +34,12 @@ labelCategoria('gastos_fixos.energia')  // "Energia elétrica"
 iconeCategoria('gastos_fixos.streaming', CAT_ICONS)  // "📺"
 ```
 
+### `investimentos.js`
+
+`APORTE_ATIVO_PAUSADO` e `MOTIVO_APORTE_PAUSADO`. Espelha `INVESTIMENTOS_CONGELADOS` de
+`back/src/config/investimentos.js` (RP-12). **A etapa 2 precisa desligar os dois**: só o do
+backend deixaria o botão "Aportar" desabilitado.
+
 ## Regras
 
 - Ao adicionar nova subcategoria de gasto fixo, adicionar **apenas** no array

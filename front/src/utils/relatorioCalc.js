@@ -130,13 +130,14 @@ export const processarMeses = (transacoes = [], dataInicio, dataFim) => {
   });
 
   transacoes.forEach((transacao) => {
-    const rawDate = String(transacao?.data || '').slice(0, 10);
-    const monthKey = rawDate.slice(0, 7);
+    // A competência manda: uma parcela conta no mês dela, não no da compra (RP-3).
+    const monthKey = String(transacao?.competencia || transacao?.data || '').slice(0, 7);
     const valor = roundTo(transacao?.valor || 0);
 
     if (!agregados.has(monthKey) || !transacao?.tipo) return;
 
     const item = agregados.get(monthKey);
+    // Transferência não entra em nenhum dos dois (RP-9).
     if (transacao.tipo === 'receita') item.receita = roundTo(item.receita + valor);
     if (transacao.tipo === 'despesa') item.despesa = roundTo(item.despesa + valor);
   });

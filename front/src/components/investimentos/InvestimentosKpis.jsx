@@ -1,13 +1,13 @@
 // Componente: InvestimentosKpis
 // Responsabilidade: hero patrimonial (número grande com contagem na entrada, variação
 //   contra o mês anterior, sequência de aportes e silhueta) + faixa secundária de
-//   indicadores (aporte do mês, rendimento acumulado, cofrinhos).
+//   indicadores (aporte do mês, rendimento acumulado).
 // Depende de: motion/Reveal, motion/tokens, motion/useReducedMotion, motion/useEntradaNoViewport,
 //   hooks/useCountUp, utils/aportes (variação e sequência — regras puras compartilhadas)
 
 import React from 'react';
 import styled from 'styled-components';
-import { TrendingUp, TrendingDown, Minus, ArrowUpCircle, Target, Flame } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, ArrowUpCircle, Flame } from 'lucide-react';
 import Reveal from '../../motion/Reveal';
 import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
 import { useReducedMotion } from '../../motion/useReducedMotion';
@@ -87,8 +87,8 @@ const HeroGrafico = styled.div`
 
 const Faixa = styled.div`
   display: grid; gap: 1rem;
-  grid-template-columns: repeat(3, 1fr);
-  @media (max-width: 700px) { grid-template-columns: 1fr; }
+  grid-template-columns: repeat(2, 1fr);
+  @media (max-width: 520px) { grid-template-columns: 1fr; }
 `;
 
 const Indicador = styled.div`
@@ -133,11 +133,9 @@ const IndicadorSub = styled.span`
 /**
  * Hero patrimonial + faixa de indicadores da aba Investimentos.
  *
- * @param {number} patrimonioTotal - investimentos (com rendimento) + cofrinhos
+ * @param {number} patrimonioTotal - soma dos ativos, com rendimento
  * @param {number} aporteMes       - aporte líquido da competência corrente (ledger)
  * @param {number} rendimentoTotal - rendimento acumulado dos ativos
- * @param {number} totalCofrinhos  - soma dos saldos de cofrinho
- * @param {number} qtdCofrinhos    - quantidade de cofrinhos ativos
  * @param {Array}  evolucao        - série de `derivarEvolucaoAportes` (variação + silhueta)
  * @param {Array}  aportesPorMes   - série do ledger `[{ competencia, aporte }]` (sequência)
  */
@@ -145,8 +143,6 @@ export default function InvestimentosKpis({
   patrimonioTotal = 0,
   aporteMes = 0,
   rendimentoTotal = 0,
-  totalCofrinhos = 0,
-  qtdCofrinhos = 0,
   evolucao = [],
   aportesPorMes = [],
 }) {
@@ -228,17 +224,6 @@ export default function InvestimentosKpis({
               {rendimentoTotal > 0 ? fmt(rendimentoTotal) : '—'}
             </IndicadorValor>
             <IndicadorSub>em investimentos</IndicadorSub>
-          </Indicador>
-        </Reveal>
-
-        <Reveal index={3}>
-          <Indicador>
-            <IndicadorLabel>
-              Total em cofrinhos
-              <IndicadorIcone><Target size={15} aria-hidden="true" /></IndicadorIcone>
-            </IndicadorLabel>
-            <IndicadorValor>{fmt(totalCofrinhos)}</IndicadorValor>
-            <IndicadorSub>{qtdCofrinhos} cofrinho{qtdCofrinhos === 1 ? '' : 's'} ativo{qtdCofrinhos === 1 ? '' : 's'}</IndicadorSub>
           </Indicador>
         </Reveal>
       </Faixa>

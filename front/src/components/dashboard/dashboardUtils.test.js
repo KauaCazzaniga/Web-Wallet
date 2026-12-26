@@ -1,12 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import {
-  resolveCatDisplay, CAT_ICONS, CATS,
+  resolveCatDisplay, CAT_ICONS, CATS, parseDate,
   ehCategoriaDeGasto, agregarGastosPorCategoria, somarDespesasOrcaveis,
 } from './dashboardUtils';
+import { CATEGORIAS_IMPORTACAO } from '../../utils/categorizador';
 
 // ── CAT_ICONS ─────────────────────────────────────────────────────────────────
 
 describe('CAT_ICONS', () => {
+  it('toda categoria comum da importação é selecionável e tem ícone', () => {
+    const comuns = CATEGORIAS_IMPORTACAO.filter((c) => !c.startsWith('gastos_fixos.'));
+    expect([...CATS].sort()).toEqual([...comuns].sort());
+  });
+
   it('inclui "Assinaturas Online" com ícone 📱', () => {
     expect(CAT_ICONS['Assinaturas Online']).toBe('📱');
   });
@@ -31,6 +37,15 @@ describe('CAT_ICONS', () => {
 describe('ehCategoriaDeGasto — o que entra no orçamento mensal', () => {
   it('exclui "Investimentos": aporte é patrimônio, não consumo', () => {
     expect(ehCategoriaDeGasto('Investimentos')).toBe(false);
+  });
+
+  it('exclui "Transferência": o dinheiro só trocou de conta', () => {
+    expect(ehCategoriaDeGasto('Transferência')).toBe(false);
+  });
+
+  it('não oferece "Transferência" como categoria de uma despesa nova', () => {
+    expect(CATS).not.toContain('Transferência');
+    expect(resolveCatDisplay('Transferência')).toEqual({ label: 'Transferência', icon: '🔁' });
   });
 
   it('aceita categorias de consumo comuns', () => {
@@ -101,6 +116,12 @@ describe('somarDespesasOrcaveis — total que o orçamento compara', () => {
     { tipo: 'receita', categoria: 'Salário', valor: 5000 },
   ];
 
+  it('transferência nunca entra no orçamento, seja qual for a categoria', () => {
+    const fatura = [{ tipo: 'transferencia', direcao: 'saida', categoria: 'gastos_fixos.cartaoCredito', valor: 900 }];
+    expect(somarDespesasOrcaveis(fatura)).toBe(0);
+    expect(agregarGastosPorCategoria(fatura)).toEqual({});
+  });
+
   it('exclui o aporte do total comparado ao orçamento', () => {
     // 500 + 1500 = 2000; o aporte de 1000 não estoura o orçamento de quem investe mais.
     expect(somarDespesasOrcaveis(transacoes)).toBe(2000);
@@ -116,6 +137,15 @@ describe('somarDespesasOrcaveis — total que o orçamento compara', () => {
 
   it('devolve zero para entrada inválida', () => {
     expect(somarDespesasOrcaveis(undefined)).toBe(0);
+  });
+});
+
+// ── parseDate ─────────────────────────────────────────────────────────────────
+
+describe('parseDate', () => {
+  it('data sem hora gravada como meia-noite UTC não volta um dia no fuso do Brasil', () => {
+    const data = parseDate('2026-05-01T00:00:00.000Z');
+    expect([data.getFullYear(), data.getMonth(), data.getDate()]).toEqual([2026, 4, 1]);
   });
 });
 

@@ -127,6 +127,21 @@ describe('sugerirCategoria — serviços de streaming', () => {
   });
 });
 
+describe('sugerirCategoria — termo precisa começar a palavra', () => {
+  it.each([
+    ['Pagamento com Pix', 'Outros'], ['Último boleto', 'Outros'], ['Pix Hamilton Souza', 'Outros'],
+    ['Claudemir da Silva', 'Outros'], ['Loja 1999', 'Outros'],
+    ['PAG*Uber', 'Transporte'], ['99app', 'Transporte'], ['Games', 'Lazer'], ['Supermercados X', 'Alimentação'],
+  ])('"%s" → %s', (descricao, esperada) => expect(sugerirCategoria(descricao)).toBe(esperada));
+});
+
+describe('sugerirCategoria — categorias de consumo', () => {
+  it.each([
+    ['MERCADO LIVRE', 'Compras'], ['VANS*1089', 'Vestuário'], ['LEROY MERLIN', 'Casa'], ['CRUZEIRO DO SUL', 'Educação'],
+    ['COBASI', 'Pet'], ['YOUSE AUTO', 'Seguros'], ['Seguro auto Porto', 'gastos_fixos.seguroCarro'], ['DARF', 'Impostos e Taxas'],
+  ])('"%s" → %s', (descricao, esperada) => expect(sugerirCategoria(descricao)).toBe(esperada));
+});
+
 // ── lógica de agrupamento gastosAtuais (replica Dashboard.jsx) ────────────────
 
 describe('lógica de agrupamento gastosAtuais', () => {

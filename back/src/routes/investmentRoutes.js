@@ -23,6 +23,10 @@ router.use(authMiddleware);
 router.get('/config', investmentController.obterConfig);
 router.put('/config', validate(schemas.investmentConfig), investmentController.atualizarConfig);
 
+// ── Indicadores do dia (estática → ANTES de /:id) ─────────────────────────────
+// GET /api/investments/indicadores → { cdiAnual, selicMeta, ipcaMensal, poupancaMensal, atualizadoEm }
+router.get('/indicadores', investmentController.obterIndicadores);
+
 // ── Investimentos (Carteira) ──────────────────────────────────────────────────
 // GET    /api/investments              → lista todos os ativos ativos + resumo
 // POST   /api/investments              → cria novo investimento

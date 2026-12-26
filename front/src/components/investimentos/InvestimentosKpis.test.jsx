@@ -103,14 +103,4 @@ describe('InvestimentosKpis — faixa de indicadores', () => {
     render(<InvestimentosKpis patrimonioTotal={1500} aporteMes={0} evolucao={evolucao} aportesPorMes={aportes} />);
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   });
-
-  it('concorda o texto de cofrinhos no singular', () => {
-    render(<InvestimentosKpis patrimonioTotal={500} totalCofrinhos={500} qtdCofrinhos={1} evolucao={evolucao} aportesPorMes={aportes} />);
-    expect(screen.getByText('1 cofrinho ativo')).toBeInTheDocument();
-  });
-
-  it('concorda o texto de cofrinhos no plural', () => {
-    render(<InvestimentosKpis patrimonioTotal={500} totalCofrinhos={500} qtdCofrinhos={3} evolucao={evolucao} aportesPorMes={aportes} />);
-    expect(screen.getByText('3 cofrinhos ativos')).toBeInTheDocument();
-  });
 });

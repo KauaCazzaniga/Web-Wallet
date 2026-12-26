@@ -65,6 +65,16 @@ const Tipo = styled.span`
 
 const Taxa = styled.span`font-size: 0.75rem; color: var(--dash-muted);`;
 
+/* Badge do indexador reconhecido ("CDI 110%"). Só existe quando o rendimento é derivado
+   da curva — ativo de rendimento manual não ganha selo, senão o usuário leria como se o
+   número estivesse sendo acompanhado quando não está. */
+const Indexador = styled.span`
+  display: inline-block; margin-left: 0.4rem; padding: 0.12rem 0.4rem;
+  border-radius: 0.3rem; font-size: 0.66rem; font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--dash-primary); background: var(--dash-primary-soft);
+`;
+
 const Stats = styled.div`
   grid-area: stats; display: flex; gap: 1.5rem; flex-shrink: 0;
   @media (max-width: 640px) { gap: 1.25rem; }
@@ -80,6 +90,14 @@ const Stat = styled.div`
   @media (max-width: 640px) { text-align: left; }
 `;
 
+/* Leitura secundária: o líquido de IR/IOF. O bruto continua sendo o número principal —
+   é o que o extrato do banco mostra e o que mantém isento e tributado comparáveis. */
+const StatNota = styled.small`
+  display: block; margin-top: 0.1rem;
+  font-size: 0.66rem; color: var(--dash-muted);
+  font-variant-numeric: tabular-nums;
+`;
+
 const Acoes = styled.div`
   grid-area: acoes; display: flex; gap: 0.3rem; flex-shrink: 0;
   /* As ações existem sempre no DOM (teclado alcança), mas só ficam visíveis quando a
@@ -90,6 +108,11 @@ const Acoes = styled.div`
   @media (prefers-reduced-motion: reduce) { transition: none; transform: none; }
   /* Em tela de toque não existe hover: as ações ficam sempre visíveis. */
   @media (hover: none) { opacity: 1; transform: none; }
+`;
+
+/* Pausado, e não removido: continua focável para o leitor de tela ler o motivo. */
+const BotaoAportar = styled(IconBtn)`
+  &[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; background: none; color: var(--dash-muted); }
 `;
 
 const Barra = styled.div`
@@ -116,16 +139,30 @@ const BarraTexto = styled.span`
 /**
  * Linha de um ativo da carteira.
  *
- * @param {object}   investimento - `{ id, nome, tipo, taxa, valor, rendimento }`
+ * O rendimento exibido é o **bruto** (decisão de produto: é o número do extrato do banco);
+ * o líquido de IR/IOF entra como leitura secundária, e só quando o valor é derivado da
+ * curva — para ativo de rendimento manual não existe líquido calculado.
+ *
+ * @param {object}   investimento - `{ id, nome, tipo, taxa, valor, rendimento,
+ *                                     rendimentoLiquido, rendimentoCalculado, indexador }`
  * @param {number}   fatia        - participação no total da carteira, em 0..1
  * @param {Function} onAportar
+ * @param {string}   [idMotivoAportePausado] - id do texto que explica a pausa de aportes em
+ *   ativo (RP-12). Presente = botão desabilitado e descrito por esse texto.
  * @param {Function} onEditar
  * @param {Function} onExcluir
  */
-export default function AtivoRow({ investimento, fatia = 0, onAportar, onEditar, onExcluir }) {
+export default function AtivoRow({ investimento, fatia = 0, onAportar, onEditar, onExcluir, idMotivoAportePausado }) {
   const reduzido = useReducedMotion();
   const [revelado, setRevelado] = useState(false);
   const tipo = tipoInfo(investimento.tipo);
+  const pausado = Boolean(idMotivoAportePausado);
+
+  const derivado = Boolean(investimento.rendimentoCalculado);
+  const liquido = Number(investimento.rendimentoLiquido) || 0;
+  // O líquido só vira leitura quando difere do bruto: em LCI/LCA/poupança (isentos) os
+  // dois são iguais e repetir o mesmo número só faria ruído.
+  const mostrarLiquido = derivado && liquido > 0 && liquido !== Number(investimento.rendimento);
 
   return (
     <Linha
@@ -144,6 +181,11 @@ export default function AtivoRow({ investimento, fatia = 0, onAportar, onEditar,
         <div>
           <Tipo $cor={tipo.cor}>{tipo.label}</Tipo>
           <Taxa>{investimento.taxa}</Taxa>
+          {derivado && investimento.indexador && (
+            <Indexador data-indexador={investimento.indexador}>
+              {investimento.indexador}
+            </Indexador>
+          )}
         </div>
       </Meta>
 
@@ -152,16 +194,24 @@ export default function AtivoRow({ investimento, fatia = 0, onAportar, onEditar,
           <span>Aportado</span>
           <strong>{fmt(investimento.valor)}</strong>
         </Stat>
-        <Stat $cor="var(--dash-primary)">
+        <Stat $cor="var(--dash-primary)" data-rendimento={derivado ? 'derivado' : 'manual'}>
           <span>Rendimento</span>
           <strong>+{fmt(investimento.rendimento)}</strong>
+          {mostrarLiquido && <StatNota>{fmt(liquido)} líquido</StatNota>}
         </Stat>
       </Stats>
 
       <Acoes $revelado={revelado}>
-        <IconBtn type="button" onClick={() => onAportar?.(investimento)} title="Aportar" aria-label={`Aportar em ${investimento.nome}`}>
+        <BotaoAportar
+          type="button"
+          aria-disabled={pausado || undefined}
+          aria-describedby={idMotivoAportePausado}
+          onClick={() => { if (!pausado) onAportar?.(investimento); }}
+          title={pausado ? 'Aportes em ativos estão pausados' : 'Aportar'}
+          aria-label={`Aportar em ${investimento.nome}`}
+        >
           <ArrowUpCircle size={15} aria-hidden="true" />
-        </IconBtn>
+        </BotaoAportar>
         <IconBtn type="button" onClick={() => onEditar?.(investimento)} title="Editar" aria-label={`Editar ${investimento.nome}`}>
           <Edit2 size={15} aria-hidden="true" />
         </IconBtn>

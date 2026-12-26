@@ -32,6 +32,18 @@ describe('contribuicaoAporte — sinal do movimento (§3.1)', () => {
     expect(contribuicaoAporte(tx({ tipo: 'receita', valor: 200 }))).toBe(-200);
   });
 
+  it('transferência de saída soma como aporte', () => {
+    expect(contribuicaoAporte(tx({ tipo: 'transferencia', direcao: 'saida', valor: 500 }))).toBe(500);
+  });
+
+  it('transferência de entrada subtrai como resgate', () => {
+    expect(contribuicaoAporte(tx({ tipo: 'transferencia', direcao: 'entrada', valor: 200 }))).toBe(-200);
+  });
+
+  it('transferência sem direção não é presumida como saque', () => {
+    expect(contribuicaoAporte(tx({ tipo: 'transferencia', valor: 200 }))).toBe(0);
+  });
+
   it('ignora transação de outra categoria', () => {
     expect(contribuicaoAporte(tx({ categoria: 'Alimentação', valor: 500 }))).toBe(0);
   });
@@ -43,7 +55,7 @@ describe('contribuicaoAporte — sinal do movimento (§3.1)', () => {
 
 describe('somarAportes — aporte líquido de uma competência', () => {
   it('soma depósitos e desconta saques', () => {
-    // 500 (aporte em ativo) + 300 (depósito em cofrinho) − 200 (saque) = 600.
+    // 500 + 300 − 200 (resgate) = 600.
     expect(somarAportes([
       tx({ valor: 500 }),
       tx({ valor: 300 }),
@@ -57,8 +69,10 @@ describe('somarAportes — aporte líquido de uma competência', () => {
     expect(somarAportes([tx({ valor: 750, descricao: 'Aporte em CDB de 2024' })])).toBe(750);
   });
 
-  it('conta depósito em cofrinho, que não tem mesInicio', () => {
-    expect(somarAportes([tx({ valor: 400, descricao: 'Depósito em Viagem' })])).toBe(400);
+  // Cofrinhos saíram da interface, mas lançamentos antigos vinculados continuam no banco.
+  it('continua contando lançamento antigo vinculado a cofrinho', () => {
+    const antigo = tx({ valor: 400, investimentoRef: { destinoTipo: 'cofrinho', destinoId: 'c1' } });
+    expect(somarAportes([antigo])).toBe(400);
   });
 
   it('devolve zero quando o mês não tem transação de investimento', () => {

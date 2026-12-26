@@ -89,7 +89,7 @@ const NeutralHint = styled.p`
 /**
  * Cartão da meta de investimento mensal (semântica de cores invertida — RM-4).
  *
- * @param {number}   aportadoNoMes      - Soma dos aportes (despesas de Investimentos) do mês.
+ * @param {number}   aportadoNoMes      - Aporte líquido do mês (utils/aportes.somarAportes).
  * @param {number}   sugestaoMensal     - Alvo de aporte do mês (renda × percentual). 0 = renda não configurada.
  * @param {Function} [onConfigurarRenda] - Callback do CTA exibido no estado neutro (renda não configurada).
  */

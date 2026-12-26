@@ -4,6 +4,8 @@
 import { resolverGastoFixo } from '../../constants/gastosFixos';
 import { resolverCategoria } from '../../utils/categorizador';
 import { CATEGORIA_INVESTIMENTO } from '../../utils/aportes';
+import { CATEGORIA_TRANSFERENCIA } from '../../utils/movimentos';
+import { dataCivil } from '../../utils/transaction';
 
 // ── Constantes ────────────────────────────────────────────────
 export const ITEMS_POR_PAGINA = 15;
@@ -12,6 +14,7 @@ export const EMPTY_RESUMO_MES = {
   saldo_inicial: 0,
   total_receitas: 0,
   total_despesas: 0,
+  resultado: 0,
   saldo_atual: 0,
 };
 
@@ -28,12 +31,27 @@ export const CAT_ICONS = {
   'Transporte': '🚗',
   'Lazer': '🎉',
   'Saúde': '💊',
+  'Compras': '🛍️',
+  'Vestuário': '👕',
+  'Casa': '🏠',
+  'Educação': '🎓',
+  'Pet': '🐾',
+  'Serviços': '🛠️',
+  'Seguros': '🛡️',
+  'Impostos e Taxas': '🧾',
   'Salário': '💰',
   'Investimentos': '📈',
   'Outros': '📦',
   'Assinaturas Online': '📱',
 };
 export const CATS = Object.keys(CAT_ICONS);
+
+/**
+ * Ícone da categoria `Transferência`. Fica fora de `CATS`/`CAT_ICONS` de propósito: ela só
+ * vale junto do tipo transferência, então não pode aparecer na Nova Transação (viraria
+ * despesa) nem entre as categorias editáveis das Configurações.
+ */
+export const ICONE_TRANSFERENCIA = '🔁';
 
 /**
  * Uma categoria entra no orçamento mensal e na quebra por categoria de gasto?
@@ -43,14 +61,16 @@ export const CATS = Object.keys(CAT_ICONS);
  * quanto mais a pessoa investe. O acompanhamento do aporte é a meta de investimento
  * (`MetaInvestimentoCard`), não um limite de gasto.
  *
- * Continua em `CATS`/`CAT_ICONS` de propósito — precisa ser selecionável ao lançar a
+ * `Transferência` também não: o dinheiro só trocou de conta.
+ *
+ * `Investimentos` continua em `CATS`/`CAT_ICONS` de propósito — precisa ser selecionável ao lançar a
  * transação, senão o `SeletorDestinoInvestimento` nunca aparece.
  *
  * @param {*} categoria
  * @returns {boolean}
  */
 export const ehCategoriaDeGasto = (categoria) =>
-  String(categoria ?? '') !== CATEGORIA_INVESTIMENTO;
+  ![CATEGORIA_INVESTIMENTO, CATEGORIA_TRANSFERENCIA].includes(String(categoria ?? ''));
 
 /**
  * Gasto do mês por categoria, já com as regras de agrupamento do orçamento:
@@ -73,9 +93,8 @@ export const agregarGastosPorCategoria = (transacoes) => {
 };
 
 /**
- * Total de despesa que o orçamento mensal cobre (exclui aportes).
- * Não confundir com o KPI de Despesas, que é a saída de caixa total e precisa
- * continuar fechando com `saldo_inicial + receitas − despesas` do backend.
+ * Total de despesa que o orçamento mensal cobre. Transferências já ficam de fora pelo tipo;
+ * o filtro de categoria cobre aportes no formato antigo, gravados como despesa.
  *
  * @param {Array<{tipo?: string, categoria?: string, valor?: number}>} transacoes
  * @returns {number}
@@ -109,6 +128,8 @@ export const competenciaHoje = () => {
 // ── Datas ─────────────────────────────────────────────────────
 export const parseDate = (raw) => {
   if (!raw) return null;
+  // Meia-noite UTC é data sem hora: lida no fuso local cairia no dia anterior.
+  if (/T00:00:00(\.0+)?Z$/.test(String(raw))) return parseDate(dataCivil(raw));
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(raw))) {
     const [y, m, d] = String(raw).split('-').map(Number);
     return new Date(y, m - 1, d);
@@ -143,6 +164,7 @@ export const sortTransactionsByDateDesc = (a, b) => {
 export const resolveCatDisplay = (cat) => {
   const fixo = resolverGastoFixo(cat);
   if (fixo) return { label: fixo.label, icon: fixo.icon };
+  if (cat === CATEGORIA_TRANSFERENCIA) return { label: cat, icon: ICONE_TRANSFERENCIA };
   const resolved = resolverCategoria(cat);
   return { label: resolved, icon: CAT_ICONS[resolved] || '📦' };
 };

@@ -17,6 +17,10 @@ const Lista = styled.div`
   display: flex; flex-direction: column; gap: 0.65rem;
 `;
 
+const AvisoPausa = styled.p`
+  margin-bottom: 0.9rem; font-size: 0.82rem; line-height: 1.5; color: var(--dash-muted);
+`;
+
 const Total = styled.div`
   margin-top: 1rem; padding: 0.85rem 1.1rem;
   background: var(--dash-table-head); border: 1px solid var(--dash-border);
@@ -26,11 +30,14 @@ const Total = styled.div`
   strong { font-size: 1rem; color: var(--dash-heading); font-variant-numeric: tabular-nums; }
 `;
 
+const ID_AVISO_PAUSA = 'carteira-aporte-pausado';
+
 /**
  * Painel da carteira de ativos.
  *
  * @param {Array}    investimentos - ativos ativos do usuário
  * @param {number}   total         - patrimônio em ativos (aporte + rendimento)
+ * @param {string}   [motivoAportePausado] - explicação da pausa; presente = Aportar desabilitado
  * @param {Function} onNovo
  * @param {Function} onAportar
  * @param {Function} onEditar
@@ -39,6 +46,7 @@ const Total = styled.div`
 export default function CarteiraPanel({
   investimentos = [],
   total = 0,
+  motivoAportePausado,
   onNovo,
   onAportar,
   onEditar,
@@ -68,6 +76,7 @@ export default function CarteiraPanel({
           </EmptyState>
         ) : (
           <>
+            {motivoAportePausado && <AvisoPausa id={ID_AVISO_PAUSA}>{motivoAportePausado}</AvisoPausa>}
             <Lista>
               {investimentos.map((investimento, indice) => (
                 <Reveal key={investimento.id} index={indice} amount={0.3}>
@@ -75,6 +84,7 @@ export default function CarteiraPanel({
                     investimento={investimento}
                     fatia={participacao((investimento.valor || 0) + (investimento.rendimento || 0), base)}
                     onAportar={onAportar}
+                    idMotivoAportePausado={motivoAportePausado ? ID_AVISO_PAUSA : undefined}
                     onEditar={onEditar}
                     onExcluir={onExcluir}
                   />

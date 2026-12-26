@@ -10,12 +10,14 @@ simultaneamente no mount — um flash e nunca mais nada.
 ## Ordem da tela (hierarquia decidida, não arbitrária)
 
 1. **Hero patrimonial** (`InvestimentosKpis`) — número grande, variação, sequência, silhueta
-2. **Faixa de indicadores** (mesmo arquivo) — aporte, rendimento, cofrinhos
+2. **Faixa de indicadores** (mesmo arquivo) — aporte e rendimento, duas colunas (uma até 520 px)
 3. **Evolução Patrimonial** (`EvolucaoPatrimonialChart`) — subiu; é a peça que conta a
    história de crescimento e estava no fim da página
 4. **Meta do mês** (`MetaInvestimentoPanel`) — a config desceu do topo para trás de um botão
 5. **Carteira** (`CarteiraPanel` + `AtivoRow`)
-6. **Cofrinhos** (`CofrinhosPanel` + `CofrinhoCard`)
+
+Patrimônio = soma dos ativos com rendimento. **Os cofrinhos foram descontinuados na interface**
+(2026-12); os dados seguem no banco.
 
 ## Arquivos
 
@@ -25,12 +27,8 @@ simultaneamente no mount — um flash e nunca mais nada.
 |--------|-----------|
 | `TIPOS_ATIVO` | Catálogo de UI. As **chaves** vêm de `services/investments.TIPOS_INVESTIMENTO` (espelho do enum do model); este mapa só acrescenta rótulo/ícone/cor |
 | `tipoInfo(key)` | Metadados do tipo; cai em `Outro` para tipo desconhecido (dado legado não quebra a lista) |
-| `ICONES_COFRINHO` / `CORES_COFRINHO` | Catálogos do cadastro de cofrinho |
 | `fmt` / `fmtPct` / `fmtMesAno` | Formatação (moeda sempre arredondada antes) |
 | `participacao(valor, total)` | Fatia do ativo na carteira, 0..1, sem divisão por zero |
-| `progressoCofrinho(atual, meta)` | Progresso %, **nunca negativo** |
-| `mesesRestantes(prazo, hoje?)` | Meses até o prazo, nunca negativo; `null` sem prazo |
-| `prazoLabel(prazo)` | `"2026-11"` → `"nov. de 2026"` |
 | `caminhoSparkline(valores, opcoes)` | Caminhos SVG da silhueta do hero; `null` com < 2 pontos |
 
 Um teste garante que `TIPOS_ATIVO` **cobre todos os tipos válidos do backend** — tipo novo
@@ -41,8 +39,8 @@ zero: `Number(null)` é 0 e desenharia um mergulho até a base que nunca existiu
 
 ### `investimentosStyles.js`
 Styled-components compartilhados: `Panel`, `PanelHeader`, `PanelTitle`, `AddButton`,
-`IconBtn`, `EmptyState`, `ProgressTrack`/`ProgressFill`, `FormGroup`, `FormRow`,
-`FormActions`, `IconPicker`/`IconChoice`, `ColorPicker`/`ColorChoice`, `Spinner`, `LoadingBox`.
+`IconBtn`, `EmptyState`, `ProgressTrack`, `FormGroup`, `FormRow`,
+`FormActions`, `Spinner`, `LoadingBox`.
 
 Todo tempo/curva vem de `motion/tokens` (`DUR_CSS`, `EASE_CSS`) — nenhum número solto.
 
@@ -51,8 +49,8 @@ Todo tempo/curva vem de `motion/tokens` (`DUR_CSS`, `EASE_CSS`) — nenhum núme
 styled-components, cujo nome real é hasheado: o ⏳ nunca girava.
 
 ### `InvestimentosKpis.jsx`
-Hero + faixa. Props `{ patrimonioTotal, aporteMes, rendimentoTotal, totalCofrinhos,
-qtdCofrinhos, evolucao, aportesPorMes }`.
+Hero + faixa. Props `{ patrimonioTotal, aporteMes, rendimentoTotal, evolucao,
+aportesPorMes }`.
 
 - Contagem de entrada com `useCountUp`. O alvo é **derivado** de `visivel`
   (`visivel ? patrimonioTotal : 0`), sem efeito — sem `IntersectionObserver` o número entra
@@ -105,45 +103,59 @@ sempre visíveis: em tela de toque não existe hover.
 
 `onBlur` só esconde quando o foco sai da linha inteira (`currentTarget.contains(relatedTarget)`).
 
-### `CofrinhosPanel.jsx` + `CofrinhoCard.jsx`
-Grade de metas. Progresso enche com mola (`SPRING.soft`, `scaleX`), profundidade no hover,
-**conclusão distinta** (borda/halo azuis + badge, `data-concluido`).
+**Rendimento derivado (RR-1/RR-6).** O stat "Rendimento" mostra o **bruto** — é o número do
+extrato do banco e o que mantém isento e tributado comparáveis. O líquido de IR/IOF entra
+como leitura secundária, e **só quando difere do bruto**: em LCI/LCA/poupança (isentos) os
+dois são iguais e repetir o valor só faria ruído. O selo do indexador (`CDI`) aparece
+apenas em ativo derivado — num ativo manual ele diria "este número é acompanhado", que seria
+mentira. `data-rendimento="derivado|manual"` e `data-indexador` expõem o estado ao teste.
 
-**Saldo de cofrinho nunca é exibido negativo** — `Math.max(0, atual)` no número e
-`progressoCofrinho` na barra. É invariante de domínio, não detalhe visual.
+**Quem decide se é derivado é o backend**, via `rendimentoCalculado`/`indexador` no
+payload de `GET /investments` — a UI não reinterpreta a taxa. Uma segunda interpretação
+aqui poderia divergir da que de fato vale.
+
+**Aportes em ativo pausados (RP-12).** Com `APORTE_ATIVO_PAUSADO` (`constants/investimentos`)
+a página passa `motivoAportePausado` ao `CarteiraPanel`, que o mostra em texto visível, e cada
+"Aportar" fica com `aria-disabled` + `aria-describedby` apontando para ele. Não usar
+`disabled`: tiraria o botão do teclado e a explicação junto.
 
 ### `modals/`
-`ModalShell` (casca) + `ModalInvestimento`, `ModalCofrinho`, `ModalAporte`,
-`ModalMovimentarCofrinho`, `ModalConfirmacao`.
+`ModalShell` (casca) + `ModalInvestimento`, `ModalAporte`, `ModalConfirmacao`.
 
 - `ModalShell` faz `AnimatePresence` (entrada **e saída** — antes os modais sumiam no corte),
   `role="dialog"` + `aria-modal` + `aria-labelledby`, fechar por **X, Esc e clique fora**.
-- **Contrato de alvo:** modais com payload (`ModalAporte`, `ModalMovimentarCofrinho`) exigem
+- **Contrato de alvo:** o `ModalAporte` recebe o ativo como payload e exige
   que a página mantenha o objeto e alterne **só** `aberto`. Zerar o alvo no fechamento faz o
-  nome sumir no meio do fade de saída. Por isso a página usa `{ aberto, alvo }` nesses dois
-  estados. (Guardar o último alvo num `useRef` **não** serve: ler `ref.current` durante o
+  nome sumir no meio do fade de saída. Por isso a página usa `{ aberto, alvo }` nesse
+  estado. (Guardar o último alvo num `useRef` **não** serve: ler `ref.current` durante o
   render é reprovado pelo lint `react-hooks/refs`.)
 - `ModalInvestimento` mantém RI-3: em edição o campo `valor` é `readOnly`/`disabled` e o
-  payload leva só metadados.
+  payload leva só metadados. **RR-1**: o campo `rendimento` só existe na edição (na criação
+  não há curva nem histórico) e é `readOnly`/`disabled` quando derivado, com o líquido na
+  copy e uma dica sob a taxa confirmando o indexador reconhecido. Em ativo manual ele é
+  editável e **só então** entra no payload — a prop `derivado` carrega a leitura do ativo.
+  Com `congelado`, a copy não promete que o rendimento se atualiza sozinho.
+- `ModalAporte` descreve o aporte como transferência, não como despesa.
 - `ModalConfirmacao` existe porque `window.confirm` é proibido no projeto.
 
 ## Testes
 
 Uma suíte por bloco (a página inteira não tinha nenhuma antes):
 `investimentosUtils.test.js`, `InvestimentosKpis.test.jsx`, `MetaInvestimentoPanel.test.jsx`,
-`CarteiraPanel.test.jsx`, `CofrinhosPanel.test.jsx`, `modals/modals.test.jsx`,
-`EvolucaoPatrimonialChart.test.jsx`.
+`CarteiraPanel.test.jsx`, `AtivoRow.test.jsx`,
+`modals/modals.test.jsx`, `EvolucaoPatrimonialChart.test.jsx`.
 
-Mais `pages/Investimentos.test.jsx` (31 testes), que cobre o que **só existe na página**:
+`AtivoRow.test.jsx` nasceu com o rendimento derivado: cobre bruto × líquido, o selo do
+indexador, o ativo isento que não repete o número e as ações por teclado.
+
+Mais `pages/Investimentos.test.jsx`, que cobre o que **só existe na página**:
 interação → API → estado → números recalculados.
 
 | Bloco | Cobre |
 |---|---|
 | Carga inicial | soma de patrimônio, aporte lido do ledger, falha de rede |
 | Aporte (RI-1) | payload, recálculo de hero e do mês, `recarregarAportes()`, validação, erro do backend |
-| Cofrinho (RG-1) | depósito, saque com valor negativo, valor zero, erro de saque acima do saldo (RG-2) |
 | CRUD de ativo | criação (RI-6), validações, edição **sem `valor`** (RI-3), exclusão com confirmação e cancelamento |
-| CRUD de cofrinho | criação, validação, edição sem saldo no payload, exclusão pelo modal de edição, falha na exclusão |
 | Meta (RM-1/RM-2) | percentual enviado como fração, editor segue aberto em erro |
 | Carregamento | indicador presente antes dos dados, estados vazios, patrimônio zero sem `∞`/`NaN` |
 
@@ -153,6 +165,10 @@ exercitavam a **troca** de valor, que é onde o interpolador quebrava.
 **Asserção de patrimônio precisa ser escopada.** O total aparece de propósito em dois
 lugares (hero e leitura do gráfico); `getByText` solto falha por ambiguidade. Escopar pelo
 hero via `[data-variacao]`.
+
+`Investimentos.test.jsx` substitui `constants/investimentos` por um mock mutável: o padrão é
+pausado (RP-12) e as regras de aporte RI-1 rodam com a pausa desligada, para continuarem
+cobertas até a etapa 2.
 
 - **Não há teste de quadros de animação** — é frágil e não pega regressão real. Cobrimos
   regra de negócio, interação e acessibilidade.

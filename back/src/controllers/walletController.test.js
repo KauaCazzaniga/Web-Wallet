@@ -1,507 +1,414 @@
-// Testes: walletController — editarTransacao + roteamento de aportes (investimentoRef)
-// Abordagem: testa os métodos REAIS exportados (não reimplementações).
-//   - connectDB é curto-circuitado via global.mongoose.conn (ver nota no CLAUDE.md raiz).
-//   - Os models Wallet/Goal/Investment são espionados (deduplicados por mongoose.models →
-//     mesmo objeto do require que o controller usa).
-//   - req.wallet é injetado (como faz verifyTransactionOwnership em produção).
-// Cobre as regras de negócio: PATCH parcial, recálculo do resumo, 404 em transação
-// inexistente/deletada, move entre competências, e o roteamento de aportes RW-1..RW-6.
-// Rodar: vitest run (npm run test em back/src)
+// Testes: walletController sobre a coleção `lancamentos`
+// Abordagem: métodos e middleware REAIS sobre um banco em memória (testes/bancoFalso).
+// Cobre RP-0, RP-7, RP-9 a RP-13, o roteamento de aportes RW-1 a RW-6 e o acesso de outro usuário.
 
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Wallet from '../models/Wallet';
 import Goal from '../models/Goal';
 import Investment from '../models/Investment';
-import { editarTransacao, adicionarTransacao, deletarTransacao } from './walletController.js';
+import Lancamento from '../models/Lancamento';
+import Orcamento from '../models/Orcamento';
+import ctrl from './walletController.js';
+import ledger from '../services/ledgerService';
+import { verifyTransactionOwnership } from '../middlewares/resourceOwnership';
 import { schemas } from '../middlewares/validate';
+import { instalarBanco, semConexao, makeRes, ESCRITAS } from '../testes/bancoFalso';
 
-// Curto-circuita connectDB: database.js retorna cedo se já houver conexão em cache.
-if (!global.mongoose) global.mongoose = { conn: null, promise: null };
-global.mongoose.conn = global.mongoose.conn || {};
+semConexao();
 
-// Um ObjectId-ish de 24 hex para passar em mongoose.Types.ObjectId.isValid.
-const OID_COFRINHO = 'a1a1a1a1a1a1a1a1a1a1a1a1';
-const OID_ATIVO = 'b2b2b2b2b2b2b2b2b2b2b2b2';
+const EU = 'a1a1a1a1a1a1a1a1a1a1a1a1';
+const OUTRO = 'b2b2b2b2b2b2b2b2b2b2b2b2';
+const COFRINHO = 'c1c1c1c1c1c1c1c1c1c1c1c1';
+const ATIVO = 'd1d1d1d1d1d1d1d1d1d1d1d1';
+const REF = { destinoTipo: 'cofrinho', destinoId: COFRINHO };
 
-// Wallet.find é usado de duas formas:
-//   - sincronizarCarteirasEmCadeia: Wallet.find(...).sort(...) → Promise<array>
-//   - recalcular/projetarSaldoDestino: for (const w of await Wallet.find(...))
-// Por isso o retorno precisa ser iterável E ter .sort() que devolve uma Promise.
-const makeFindResult = (arr = []) => {
-  const result = arr.slice();
-  result.sort = () => Promise.resolve(arr.slice());
-  result.then = undefined; // garante que não é tratado como thenable inesperado
-  return result;
-};
-
-let walletsNoBanco = [];
-
-beforeAll(() => {
-  vi.spyOn(Wallet, 'find');
-  vi.spyOn(Wallet, 'findOne');
-  vi.spyOn(Wallet, 'create');
-  vi.spyOn(Goal, 'findOne');
-  vi.spyOn(Goal, 'create');
-  vi.spyOn(Investment, 'findOne');
-  vi.spyOn(Investment, 'create');
-});
-
+let banco;
 beforeEach(() => {
-  vi.clearAllMocks();
-  walletsNoBanco = [];
-  // Por padrão, o "banco" de carteiras para os helpers de scan reflete walletsNoBanco.
-  Wallet.find.mockImplementation(() => makeFindResult(walletsNoBanco));
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-05-20T15:00:00.000Z'));
+  banco = instalarBanco([
+    { Model: Wallet }, { Model: Goal }, { Model: Investment }, { Model: Lancamento },
+    { Model: Orcamento, unico: ['usuario_id', 'competencia'] },
+  ]);
+  banco.semear(Goal, { _id: COFRINHO, usuario_id: EU, nome: 'Reserva', valorMeta: 1000 });
+  banco.semear(Investment, { _id: ATIVO, usuario_id: EU, tipo: 'CDB', nome: 'CDB', valor: 700, saldoBase: 700, mesInicio: '2026-01' });
+});
+afterEach(() => {
+  // RP-0 vale para todo teste deste arquivo: nenhum caminho escreve no arquivo antigo.
+  for (const metodo of ESCRITAS) expect(Wallet[metodo]).not.toHaveBeenCalled();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
-// ── Helpers ────────────────────────────────────────────────────────────────
-
-const makeTransacao = (o = {}) => ({
-  _id: 't1',
-  tipo: 'despesa',
-  categoria: 'Alimentação',
-  valor: 100,
-  descricao: 'Mercado',
-  data_hora: new Date('2026-05-10T00:00:00.000Z'),
-  tags: [],
-  importadoViaPdf: false,
-  deletadoEm: null,
-  investimentoRef: undefined,
-  toObject() { const { toObject, ...rest } = this; return { ...rest }; },
-  ...o,
+const lanc = (o = {}) => banco.semear(Lancamento, {
+  usuario_id: EU, origem: 'manual', data_hora: '2026-05-10', competencia: '2026-05',
+  tipo: 'despesa', direcao: 'saida', valor: 100, categoria: 'Alimentação', descricao: 'Mercado', ...o,
 });
+const aporte = (o = {}) => lanc({ tipo: 'transferencia', categoria: 'Investimentos', investimentoRef: REF, ...o });
+const arquivar = (transacoes, o = {}) => banco.semear(Wallet, {
+  usuario_id: EU, competencia: '2026-01', transacoes: transacoes.map((t) => ({ descricao: 'x', categoria: 'Investimentos', ...t })), ...o,
+});
+const cofrinho = () => banco.docs(Goal)[0];
+const lancamentos = () => banco.docs(Lancamento);
 
-// Simula um documento Wallet do Mongoose o suficiente para o controller:
-// transacoes.id(), transacoes.push() (cria subdoc com toObject) e save().
-const makeWallet = (o = {}) => {
-  const transacoes = o.transacoes || [makeTransacao()];
-  transacoes.id = (id) => transacoes.find((t) => String(t._id) === String(id)) || null;
-  const nativePush = Array.prototype.push;
-  transacoes.push = function push(obj) {
-    return nativePush.call(this, {
-      ...obj,
-      _id: `gen-${this.length}`,
-      deletadoEm: obj.deletadoEm ?? null,
-      toObject() { const { toObject, ...rest } = this; return { ...rest }; },
-    });
-  };
-  return {
-    usuario_id: 'user-1',
-    competencia: '2026-05',
-    resumo: { saldo_inicial: 0, total_receitas: 0, total_despesas: 0, saldo_atual: 0 },
-    transacoes,
-    saveCount: 0,
-    async save() { this.saveCount++; return this; },
-    ...o,
-  };
-};
-
-const makeRes = () => {
-  const res = { _status: 200, _body: null };
-  res.status = (c) => { res._status = c; return res; };
-  res.json = (b) => { res._body = b; return res; };
+const chamar = async (metodo, { body = {}, params = {}, query = {}, usuarioId = EU } = {}) => {
+  const res = makeRes();
+  await ctrl[metodo]({ usuarioId, body, params, query }, res);
   return res;
 };
-
-const makeReq = (wallet, body = {}, params = {}) => ({
-  usuarioId: 'user-1',
-  wallet,
-  params: { transacaoId: 't1', ...params },
-  body,
-});
-
-// Cofrinho mockado com save() que captura o valorAtual persistido.
-const makeCofrinho = (o = {}) => ({
-  _id: OID_COFRINHO,
-  usuario_id: 'user-1',
-  nome: 'Reserva',
-  valorMeta: 1000,
-  valorAtual: 0,
-  saldoBase: 0,
-  cor: '#3b82f6',
-  ativo: true,
-  saveCount: 0,
-  async save() { this.saveCount++; return this; },
-  ...o,
-});
-
-const makeAtivo = (o = {}) => ({
-  _id: OID_ATIVO,
-  usuario_id: 'user-1',
-  tipo: 'CDB',
-  nome: 'CDB Teste',
-  valor: 0,
-  saldoBase: 0,
-  rendimento: 0,
-  ativo: true,
-  saveCount: 0,
-  async save() { this.saveCount++; return this; },
-  ...o,
-});
-
-// Goal.findOne é chamado de 2 formas: direta (recalcular/resolver) e .select().lean()
-// (projetarSaldoDestino). Este builder atende ambas.
-const goalQuery = (doc) => {
-  const q = Promise.resolve(doc);
-  q.select = () => ({ lean: () => Promise.resolve(doc ? { saldoBase: doc.saldoBase } : null) });
-  return q;
+/** Passa pelo middleware de propriedade, como na rota. */
+const noLancamento = async (metodo, id, { body = {}, usuarioId = EU } = {}) => {
+  const res = makeRes();
+  const req = { usuarioId, body, params: { transacaoId: String(id) } };
+  let passou = false;
+  await verifyTransactionOwnership(req, res, () => { passou = true; });
+  if (passou) await ctrl[metodo](req, res);
+  return res;
 };
-const investQuery = (doc) => {
-  const q = Promise.resolve(doc);
-  q.select = () => ({ lean: () => Promise.resolve(doc ? { saldoBase: doc.saldoBase } : null) });
-  return q;
-};
+const editar = (id, body, usuarioId) => noLancamento('editarTransacao', id, { body, usuarioId });
+const excluir = (id, usuarioId) => noLancamento('deletarTransacao', id, { usuarioId });
+const nova = (o = {}) => chamar('adicionarTransacao', {
+  body: { competencia: '2026-05', tipo: 'despesa', categoria: 'Lazer', valor: 80, descricao: 'Cinema', ...o },
+});
+const extrato = async (competencia = '2026-05', usuarioId = EU) => (await chamar('obterExtrato', { params: { competencia }, usuarioId }))._body;
 
-// ── editarTransacao — edição in-place (mesmo mês) ───────────────────────────
-
-describe('walletController.editarTransacao — mesmo mês', () => {
-  it('atualiza categoria e valor da transação e recalcula o resumo', async () => {
-    const wallet = makeWallet();
-    const res = makeRes();
-
-    await editarTransacao(makeReq(wallet, { categoria: 'Transporte', valor: 250 }), res);
-
-    expect(res._status).toBe(200);
-    const tx = wallet.transacoes.id('t1');
-    expect(tx.categoria).toBe('Transporte');
-    expect(tx.valor).toBe(250);
-    expect(wallet.resumo.total_despesas).toBe(250);
-    expect(wallet.resumo.saldo_atual).toBe(-250);
-    expect(wallet.saveCount).toBe(1);
+describe('extrato do mês', () => {
+  it('RP-9: transferências ficam fora dos totais e não há saldo encadeado', async () => {
+    lanc({ competencia: '2026-04', tipo: 'receita', direcao: 'entrada', valor: 9999 });
+    lanc({ tipo: 'receita', direcao: 'entrada', valor: 1000 });
+    lanc({ valor: 300 });
+    lanc({ tipo: 'transferencia', valor: 5000 });
+    expect((await extrato()).resumo).toEqual({
+      saldo_inicial: 0, total_receitas: 1000, total_despesas: 300, resultado: 700, saldo_atual: 700,
+    });
   });
 
-  it('mantém descrição e tipo quando não enviados (PATCH parcial)', async () => {
-    const wallet = makeWallet();
-    const res = makeRes();
-
-    await editarTransacao(makeReq(wallet, { valor: 80 }), res);
-
-    const tx = wallet.transacoes.id('t1');
-    expect(tx.descricao).toBe('Mercado');
-    expect(tx.tipo).toBe('despesa');
-    expect(tx.valor).toBe(80);
+  it('cada transação leva os campos do contrato e nenhum dado interno', async () => {
+    lanc({ origem: 'pluggy', contaId: OUTRO, idExterno: 'segredo', bruto: { descricao: 'cru' }, situacao: 'pendente', parcela: { numero: 2, total: 3, dataCompra: null } });
+    const corpo = await extrato();
+    expect(corpo.transacoes[0]).toMatchObject({
+      direcao: 'saida', contaId: OUTRO, origem: 'pluggy', situacao: 'pendente', categoriaEditada: false,
+      parcela: { numero: 2, total: 3 }, importadoViaPdf: false, investimentoRef: null,
+    });
+    expect(JSON.stringify(corpo)).not.toMatch(/segredo|cru/);
   });
 
-  it('atualiza só a data (mesmo mês) sem mover de carteira', async () => {
-    const wallet = makeWallet();
-    const res = makeRes();
+  it('excluído e pendente ausente somem do extrato e da lista de meses', async () => {
+    lanc({ deletadoEm: new Date() });
+    lanc({ ausenteDesde: new Date() });
+    lanc({ competencia: '2026-03' });
+    expect((await extrato()).transacoes).toEqual([]);
+    expect((await chamar('listarMeses'))._body).toEqual({ meses: ['2026-03'] });
+  });
 
-    await editarTransacao(makeReq(wallet, { data_hora: '2026-05-25' }), res);
+  it('o arquivo antigo não reaparece no extrato', async () => {
+    arquivar([{ tipo: 'despesa', valor: 10 }], { competencia: '2026-05' });
+    expect((await extrato()).transacoes).toEqual([]);
+  });
 
-    expect(res._status).toBe(200);
+  it('outro usuário não vê os lançamentos', async () => {
+    lanc();
+    expect((await extrato('2026-05', OUTRO)).transacoes).toEqual([]);
+  });
+
+  it('dashboard mostra o último mês até hoje, não o da parcela futura', async () => {
+    lanc();
+    lanc({ competencia: '2026-09', situacao: 'pendente' });
+    lanc({ tipo: 'transferencia', categoria: 'Transferência' });
+    const { _body } = await chamar('obterDashboard');
+    expect(_body.competencia).toBe('2026-05');
+    expect(_body.gastosPorCategoria).toEqual({ Alimentação: 100 });
+  });
+});
+
+describe('nova transação', () => {
+  it('grava o lançamento com a direção do tipo e a data dentro da competência', async () => {
+    expect((await nova({ competencia: '2026-02' }))._status).toBe(200);
+    expect(lancamentos()[0]).toMatchObject({ origem: 'manual', tipo: 'despesa', direcao: 'saida', competencia: '2026-02' });
+    expect(lancamentos()[0].data_hora.toISOString()).toBe('2026-02-20T00:00:00.000Z');
+  });
+
+  it('categoria Transferência é aceita e fica fora dos totais', async () => {
+    expect(schemas.transacao.validate({ competencia: '2026-05', tipo: 'despesa', categoria: 'Transferência', valor: 1, descricao: 'x' }).error).toBeUndefined();
+    expect((await nova({ categoria: 'Transferência' }))._body).toMatchObject({ transacao: { tipo: 'transferencia', direcao: 'saida' }, resumo: { total_despesas: 0 } });
+  });
+});
+
+describe('roteamento de aportes (RW-1 a RW-6, RP-10, RP-11)', () => {
+  it('RP-10: aporte em cofrinho é transferência de saída e soma no saldo', async () => {
+    const res = await nova({ categoria: 'Investimentos', valor: 200, investimentoRef: REF });
+    expect(res._body.transacao).toMatchObject({ tipo: 'transferencia', direcao: 'saida', investimentoRef: REF });
+    expect(res._body.resumo.total_despesas).toBe(0);
+    expect(cofrinho().valorAtual).toBe(200);
+  });
+
+  it('RP-10: receita em Investimentos é saque, transferência de entrada', async () => {
+    aporte({ valor: 200 });
+    const res = await nova({ tipo: 'receita', categoria: 'Investimentos', valor: 50, investimentoRef: REF });
+    expect(res._body.transacao).toMatchObject({ tipo: 'transferencia', direcao: 'entrada' });
+    expect(cofrinho().valorAtual).toBe(150);
+  });
+
+  it('RW-1: rejeita investimento sem destino, e destino fora de Investimentos', async () => {
+    expect(await nova({ categoria: 'Investimentos' })).toMatchObject({ _status: 400, _body: { erro: expect.stringMatching(/destino/) } });
+    expect((await nova({ investimentoRef: REF }))._status).toBe(400);
+    expect(lancamentos()).toHaveLength(0);
+  });
+
+  it('RW-2: ativo não aceita saque, e nenhum destino órfão é criado', async () => {
+    const res = await nova({ tipo: 'receita', categoria: 'Investimentos', novoDestino: { destinoTipo: 'ativo', tipo: 'CDB', nome: 'Novo' } });
+    expect(res).toMatchObject({ _status: 400, _body: { erro: expect.stringMatching(/incoerente/i) } });
+    expect(Investment.create).not.toHaveBeenCalled();
+  });
+
+  it('RW-1: cofrinho de outro usuário não serve de destino', async () => {
+    cofrinho().usuario_id = OUTRO;
+    expect((await nova({ categoria: 'Investimentos', investimentoRef: REF }))._status).toBe(404);
+  });
+
+  it('RW-6: cria o cofrinho na hora e vincula o lançamento', async () => {
+    const res = await nova({ categoria: 'Investimentos', valor: 150, novoDestino: { destinoTipo: 'cofrinho', nome: 'Viagem', valorMeta: 5000, cor: '#ff0000' } });
+    const criado = banco.docs(Goal)[1];
+    expect(res._body.transacao.investimentoRef.destinoId).toBe(String(criado._id));
+    expect(criado.valorAtual).toBe(150);
+  });
+
+  it('RP-11: saldo soma a base, os vínculos do arquivo e os novos', async () => {
+    Object.assign(cofrinho(), { saldoBase: 1000 });
+    const ref = { investimentoRef: REF };
+    arquivar([
+      { tipo: 'despesa', valor: 300, ...ref }, { tipo: 'receita', valor: 100, ...ref },
+      { tipo: 'despesa', valor: 999, deletadoEm: new Date(), ...ref },
+    ]);
+    await nova({ categoria: 'Investimentos', valor: 50, investimentoRef: REF });
+    expect(cofrinho().valorAtual).toBe(1250);
+  });
+
+  it('RP-11: saque maior que o saldo responde 409 e não grava', async () => {
+    aporte({ valor: 100 });
+    expect((await nova({ tipo: 'receita', categoria: 'Investimentos', valor: 100.01, investimentoRef: REF }))._status).toBe(409);
+    expect(lancamentos()).toHaveLength(1);
+  });
+
+  it('RP-12: aporte em ativo congelado fica no ledger sem mudar o valor do ativo', async () => {
+    expect((await nova({ categoria: 'Investimentos', investimentoRef: { destinoTipo: 'ativo', destinoId: ATIVO } }))._status).toBe(200);
+    expect(banco.docs(Investment)[0].valor).toBe(700);
+  });
+
+  it('RW-3/RW-4: excluir estorna o saldo, mas não pode deixá-lo negativo', async () => {
+    const deposito = aporte({ valor: 100 });
+    const saque = aporte({ valor: 50, direcao: 'entrada' });
+    expect((await excluir(deposito._id))._status).toBe(409);
+    expect(lancamentos()[0].deletadoEm).toBeNull();
+    expect((await excluir(saque._id))._status).toBe(200);
+    expect(cofrinho().valorAtual).toBe(100);
+  });
+
+  it('RW-4: excluir o mês inteiro também respeita o saldo do cofrinho', async () => {
+    aporte({ valor: 100 });
+    lanc();
+    const saque = aporte({ valor: 50, direcao: 'entrada', competencia: '2026-06' });
+    const apagar = () => chamar('deletarTodasTransacoes', { params: { competencia: '2026-05' } });
+    expect((await apagar())._status).toBe(409);
+    expect((await extrato()).transacoes).toHaveLength(2);
+    saque.deletadoEm = new Date();
+    expect((await apagar())._body).toMatchObject({ removidas: 2, resumo: { resultado: 0 } });
+    expect(cofrinho().valorAtual).toBe(0);
+    expect(lancamentos().every((l) => l.deletadoEm)).toBe(true);
+  });
+
+  it('RW-3/RW-4: editar o valor ajusta o saldo e respeita o piso zero', async () => {
+    const deposito = aporte({ valor: 100 });
+    aporte({ valor: 50, direcao: 'entrada' });
+    expect((await editar(deposito._id, { valor: 40 }))._status).toBe(409);
+    expect((await editar(deposito._id, { valor: 300 }))._status).toBe(200);
+    expect(cofrinho().valorAtual).toBe(250);
+  });
+
+  it('RW-5: mover de mês preserva o vínculo, o saldo e o próprio lançamento', async () => {
+    const deposito = aporte({ valor: 100 });
+    const res = await editar(deposito._id, { data_hora: '2026-06-15' });
+    expect(res._body).toMatchObject({ competencia: '2026-06', transacao: { _id: deposito._id, investimentoRef: REF } });
+    expect(cofrinho().valorAtual).toBe(100);
+    expect(lancamentos()).toHaveLength(1);
+  });
+
+  it('total investido é líquido e respeita o mês limite', async () => {
+    aporte({ valor: 100 });
+    aporte({ valor: 30, direcao: 'entrada' });
+    aporte({ valor: 500, competencia: '2026-07' });
+    expect((await chamar('totalInvestido', { query: { ate: '2026-05' } }))._body).toEqual({ total: 70 });
+    expect((await chamar('totalInvestido'))._body).toEqual({ total: 570 });
+  });
+});
+
+describe('edição', () => {
+  it('altera só o que foi enviado e devolve o resumo novo', async () => {
+    const { _id } = lanc();
+    const res = await editar(_id, { categoria: 'Transporte', valor: 250 });
+    expect(res._body.resumo.total_despesas).toBe(250);
     expect(res._body.competencia).toBeUndefined();
-    expect(Wallet.findOne).not.toHaveBeenCalled();
+    expect(lancamentos()[0]).toMatchObject({ categoria: 'Transporte', valor: 250, descricao: 'Mercado', tipo: 'despesa' });
+  });
+
+  it('RP-7: marca como editado só o que mudou de verdade', async () => {
+    const { _id } = lanc({ origem: 'pluggy' });
+    await editar(_id, { categoria: 'Lazer', valor: 100, descricao: 'Mercado', data_hora: '2026-05-10', tipo: 'despesa' });
+    expect(lancamentos()[0]).toMatchObject({
+      categoriaEditada: true, valorEditado: false, descricaoEditada: false, dataEditada: false, tipoEditado: false,
+    });
+    await editar(_id, { valor: 99, descricao: 'X', data_hora: '2026-05-11', tipo: 'receita' });
+    expect(lancamentos()[0]).toMatchObject({ valorEditado: true, descricaoEditada: true, dataEditada: true, tipoEditado: true, direcao: 'entrada' });
+  });
+
+  it('lançamento manual não recebe marca de edição', async () => {
+    const { _id } = lanc();
+    await editar(_id, { categoria: 'Lazer' });
+    expect(lancamentos()[0].categoriaEditada).toBe(false);
+  });
+
+  it('marcar e desmarcar transferência tira e devolve o gasto aos totais', async () => {
+    const { _id } = lanc({ origem: 'pluggy', bruto: { descricao: 'Padaria', categoriaId: '11000000' } });
+    expect((await editar(_id, { tipo: 'transferencia' }))._body).toMatchObject({
+      resumo: { total_despesas: 0 }, transacao: { tipo: 'transferencia', direcao: 'saida', categoria: 'Transferência', categoriaEditada: false },
+    });
+    expect((await editar(_id, { tipo: 'despesa' }))._body).toMatchObject({
+      resumo: { total_despesas: 100 }, transacao: { tipo: 'despesa', categoria: 'Alimentação' },
+    });
+  });
+
+  it('data inválida responde 400', async () => {
+    expect((await editar(lanc()._id, { data_hora: '2026-02-31' }))._status).toBe(400);
+  });
+
+  it('excluído ou ausente responde 404', async () => {
+    expect((await editar(lanc({ deletadoEm: new Date() })._id, { valor: 1 }))._status).toBe(404);
+    expect((await editar(lanc({ ausenteDesde: new Date() })._id, { valor: 1 }))._status).toBe(404);
+  });
+
+  it.each([['editar', (id) => editar(id, { valor: 1 }, OUTRO)], ['excluir', (id) => excluir(id, OUTRO)]])(
+    'outro usuário não consegue %s', async (_, acao) => {
+      const { _id } = lanc();
+      expect((await acao(_id))._status).toBe(403);
+      expect(lancamentos()[0]).toMatchObject({ valor: 100, deletadoEm: null });
+    });
+
+  it('id malformado responde 403, não 500', async () => {
+    expect((await excluir('nao-e-id'))._status).toBe(403);
+  });
+
+  it('exclusão marca deletadoEm e repetir é inofensivo', async () => {
+    const { _id } = lanc();
+    expect((await excluir(_id))._body).toMatchObject({ mensagem: 'Removido!', resumo: { total_despesas: 0 } });
+    expect(lancamentos()).toHaveLength(1);
+    expect((await excluir(_id))._status).toBe(200);
   });
 });
 
-// ── editarTransacao — transação ausente/deletada ────────────────────────────
+describe('importação de PDF', () => {
+  const item = (o = {}) => ({ competencia: '2026-05', tipo: 'despesa', categoria: 'Outros', valor: 10, descricao: 'x', data_hora: '2026-05-03', ...o });
+  const importar = (transacoes) => chamar('importarTransacoes', { body: { transacoes } });
 
-describe('walletController.editarTransacao — não encontrada', () => {
-  it('retorna 404 quando a transação não existe na carteira', async () => {
-    const wallet = makeWallet();
-    const res = makeRes();
-
-    await editarTransacao(makeReq(wallet, { valor: 50 }, { transacaoId: 'inexistente' }), res);
-
-    expect(res._status).toBe(404);
+  it('grava com origem pdf e recalcula cada cofrinho', async () => {
+    const res = await importar([item(), item({ categoria: 'Investimentos', investimentoRef: REF }), item({ categoria: 'Investimentos', investimentoRef: REF })]);
+    expect(res._status).toBe(201);
+    expect(res._body.transacoes[0]).toMatchObject({ origem: 'pdf', importadoViaPdf: true, competencia: '2026-05' });
+    expect(cofrinho().valorAtual).toBe(20);
   });
 
-  it('retorna 404 quando a transação já foi soft-deletada', async () => {
-    const wallet = makeWallet({ transacoes: [makeTransacao({ deletadoEm: new Date() })] });
-    const res = makeRes();
-
-    await editarTransacao(makeReq(wallet, { valor: 50 }), res);
-
-    expect(res._status).toBe(404);
-  });
-});
-
-// ── editarTransacao — move entre competências ───────────────────────────────
-
-describe('walletController.editarTransacao — mudança de mês', () => {
-  it('move a transação para a carteira do novo mês quando a data muda de mês', async () => {
-    const origem = makeWallet();
-    const destino = makeWallet({ competencia: '2026-06', transacoes: [] });
-    Wallet.findOne.mockResolvedValue(destino);
-    const res = makeRes();
-
-    await editarTransacao(makeReq(origem, { data_hora: '2026-06-15' }), res);
-
-    expect(res._status).toBe(200);
-    expect(res._body.competencia).toBe('2026-06');
-    const orig = origem.transacoes.find((t) => t._id === 't1');
-    expect(orig.deletadoEm).toBeInstanceOf(Date);
-    expect(destino.transacoes).toHaveLength(1);
-    expect(destino.transacoes[0].valor).toBe(100);
-    expect(destino.transacoes[0].categoria).toBe('Alimentação');
-    expect(destino.resumo.total_despesas).toBe(100);
-  });
-});
-
-// ── Roteamento de aportes — RW-1..RW-6 (regras de negócio Wallet) ────────────
-
-describe('walletController.adicionarTransacao — roteamento de aporte', () => {
-  it('roteia aporte para cofrinho e incrementa o saldo do cofrinho', async () => {
-    const cofrinho = makeCofrinho({ saldoBase: 0 });
-    const wallet = makeWallet({ transacoes: [] });
-    // resolverDestino valida existência (findOne com ativo:true) e recalcular usa findOne direto.
-    Goal.findOne.mockImplementation(() => goalQuery(cofrinho));
-    // obterOuCriarWallet → Wallet.findOne acha a carteira do mês.
-    Wallet.findOne.mockResolvedValue(wallet);
-    // após save, recalcular varre as carteiras do banco — incluímos a wallet com a tx criada.
-    walletsNoBanco = [wallet];
-    const res = makeRes();
-
-    await adicionarTransacao(
-      makeReq(wallet, {
-        competencia: '2026-05',
-        tipo: 'despesa',
-        categoria: 'Investimentos',
-        valor: 200,
-        descricao: 'Aporte mensal',
-        investimentoRef: { destinoTipo: 'cofrinho', destinoId: OID_COFRINHO },
-      }),
-      res,
-    );
-
-    expect(res._status).toBe(200);
-    // a transação criada carrega o vínculo
-    const tx = wallet.transacoes[wallet.transacoes.length - 1];
-    expect(tx.investimentoRef.destinoTipo).toBe('cofrinho');
-    expect(String(tx.investimentoRef.destinoId)).toBe(OID_COFRINHO);
-    // recalcularSaldoDestino persistiu valorAtual = saldoBase(0) + 200
-    expect(cofrinho.valorAtual).toBe(200);
-    expect(cofrinho.saveCount).toBe(1);
-  });
-
-  it('rejeita transação de investimento sem destino', async () => {
-    const wallet = makeWallet({ transacoes: [] });
-    Wallet.findOne.mockResolvedValue(wallet);
-    const res = makeRes();
-
-    await adicionarTransacao(
-      makeReq(wallet, {
-        competencia: '2026-05',
-        tipo: 'despesa',
-        categoria: 'Investimentos',
-        valor: 200,
-        descricao: 'Aporte sem destino',
-      }),
-      res,
-    );
-
+  it('um item inválido recusa o lote antes de gravar ou criar destino', async () => {
+    const res = await importar([
+      item({ categoria: 'Investimentos', novoDestino: { destinoTipo: 'cofrinho', nome: 'V', valorMeta: 10 } }),
+      item({ categoria: 'Investimentos' }),
+    ]);
     expect(res._status).toBe(400);
-    expect(res._body.erro).toMatch(/destino/i);
-  });
-
-  it('rejeita depósito de cofrinho lançado como receita (tipo incoerente)', async () => {
-    const ativo = makeAtivo();
-    Investment.findOne.mockImplementation(() => investQuery(ativo));
-    const wallet = makeWallet({ transacoes: [] });
-    Wallet.findOne.mockResolvedValue(wallet);
-    const res = makeRes();
-
-    await adicionarTransacao(
-      makeReq(wallet, {
-        competencia: '2026-05',
-        tipo: 'receita',
-        categoria: 'Investimentos',
-        valor: 200,
-        descricao: 'Saque indevido como receita?',
-        // receita em cofrinho seria saque — mas o spec marca incoerência só p/ ativo;
-        // aqui forçamos um ativo recebendo receita para validar a incoerência.
-        investimentoRef: { destinoTipo: 'ativo', destinoId: OID_ATIVO },
-      }),
-      res,
-    );
-
-    // ativo + receita é incoerente (RW-2) → 400
-    expect(res._status).toBe(400);
-    expect(res._body.erro).toMatch(/incoerente/i);
-  });
-
-  it('cria cofrinho na hora ao rotear destino novo e vincula a transação', async () => {
-    const cofrinhoCriado = makeCofrinho({ _id: OID_COFRINHO, saldoBase: 0 });
-    Goal.create.mockResolvedValue(cofrinhoCriado);
-    // recalcular vai buscar o cofrinho recém-criado por findOne
-    Goal.findOne.mockImplementation(() => goalQuery(cofrinhoCriado));
-    const wallet = makeWallet({ transacoes: [] });
-    Wallet.findOne.mockResolvedValue(wallet);
-    walletsNoBanco = [wallet];
-    const res = makeRes();
-
-    await adicionarTransacao(
-      makeReq(wallet, {
-        competencia: '2026-05',
-        tipo: 'despesa',
-        categoria: 'Investimentos',
-        valor: 150,
-        descricao: 'Primeiro aporte',
-        novoDestino: { destinoTipo: 'cofrinho', nome: 'Viagem', valorMeta: 5000, cor: '#ff0000' },
-      }),
-      res,
-    );
-
-    expect(res._status).toBe(200);
-    expect(Goal.create).toHaveBeenCalledTimes(1);
-    const tx = wallet.transacoes[wallet.transacoes.length - 1];
-    expect(tx.investimentoRef.destinoTipo).toBe('cofrinho');
-    expect(String(tx.investimentoRef.destinoId)).toBe(OID_COFRINHO);
-    expect(cofrinhoCriado.valorAtual).toBe(150);
+    expect(Goal.create).not.toHaveBeenCalled();
+    expect(lancamentos()).toHaveLength(0);
   });
 });
 
-describe('walletController.deletarTransacao — vínculo de investimento', () => {
-  it('excluir transação vinculada estorna o saldo do destino', async () => {
-    const cofrinho = makeCofrinho({ saldoBase: 0, valorAtual: 200 });
-    Goal.findOne.mockImplementation(() => goalQuery(cofrinho));
-    const txVinculada = makeTransacao({
-      _id: 't1', valor: 200,
-      investimentoRef: { destinoTipo: 'cofrinho', destinoId: OID_COFRINHO },
-    });
-    const wallet = makeWallet({ transacoes: [txVinculada] });
-    walletsNoBanco = [wallet];
-    const res = makeRes();
+describe('RP-13 — metas', () => {
+  const definir = (competencia, limites) => chamar('definirLimites', { params: { competencia }, body: { limites } });
 
-    await deletarTransacao(makeReq(wallet, {}, { transacaoId: 't1' }), res);
-
-    expect(res._status).toBe(200);
-    expect(txVinculada.deletadoEm).toBeInstanceOf(Date);
-    // após o soft-delete, a soma vinculada é 0 → valorAtual estornado para saldoBase (0)
-    expect(cofrinho.valorAtual).toBe(0);
-    expect(cofrinho.saveCount).toBeGreaterThanOrEqual(1);
+  it('mês sem orçamento herda o anterior mais recente', async () => {
+    await definir('2026-02', { Lazer: 100 });
+    await definir('2026-04', { Lazer: 200, 'gastos_fixos.aluguel': 1500 });
+    expect((await extrato('2026-05')).limites).toEqual({ Lazer: 200, 'gastos_fixos.aluguel': 1500 });
+    expect((await extrato('2026-03')).limites).toEqual({ Lazer: 100 });
   });
 
-  it('rejeita exclusão que deixaria o cofrinho negativo', async () => {
-    const cofrinho = makeCofrinho({ saldoBase: 0, valorAtual: 50 });
-    Goal.findOne.mockImplementation(() => goalQuery(cofrinho));
-    // Ledger: depósito de 100 (t1) + saque de 50 (t2). Saldo derivado = 50.
-    // Excluir o depósito deixaria 0 - 50 = -50 → 409.
-    const deposito = makeTransacao({
-      _id: 't1', tipo: 'despesa', valor: 100,
-      investimentoRef: { destinoTipo: 'cofrinho', destinoId: OID_COFRINHO },
-    });
-    const saque = makeTransacao({
-      _id: 't2', tipo: 'receita', valor: 50,
-      investimentoRef: { destinoTipo: 'cofrinho', destinoId: OID_COFRINHO },
-    });
-    const wallet = makeWallet({ transacoes: [deposito, saque] });
-    walletsNoBanco = [wallet];
-    const res = makeRes();
+  it('sem nenhum orçamento, herda da carteira arquivada mais recente', async () => {
+    arquivar([], { competencia: '2025-12', limites_gastos: { Lazer: 1 } });
+    arquivar([], { competencia: '2026-01', limites_gastos: { Lazer: 50 } });
+    const corpo = await extrato();
+    expect(corpo.limites).toEqual({ Lazer: 50 });
+    expect(corpo.limites_gastos).toEqual({ Lazer: 50 });
+  });
 
-    await deletarTransacao(makeReq(wallet, {}, { transacaoId: 't1' }), res);
+  it('salvar de novo substitui os limites do mês', async () => {
+    await definir('2026-05', { Lazer: 100, Saúde: 5 });
+    expect((await definir('2026-05', { Lazer: 80 }))._body).toEqual({ Lazer: 80 });
+    expect((await extrato()).limites).toEqual({ Lazer: 80 });
+  });
 
-    expect(res._status).toBe(409);
-    expect(deposito.deletadoEm).toBeNull(); // não removeu
+  it('outro usuário não herda os meus limites', async () => {
+    await definir('2026-05', { Lazer: 100 });
+    expect((await extrato('2026-05', OUTRO)).limites).toEqual({});
+  });
+
+  it('iniciar um mês fixa os limites herdados, uma vez só', async () => {
+    await definir('2026-04', { Lazer: 9 });
+    const iniciar = () => chamar('iniciarMes', { body: { competencia: '2026-05' } });
+    expect(await iniciar()).toMatchObject({ _status: 201, _body: { competencia: '2026-05', transacoes: [], limites: { Lazer: 9 } } });
+    expect((await iniciar())._status).toBe(400);
   });
 });
 
-describe('walletController.editarTransacao — vínculo de investimento', () => {
-  it('editar valor de transação vinculada ajusta o saldo do destino', async () => {
-    const cofrinho = makeCofrinho({ saldoBase: 0, valorAtual: 100 });
-    Goal.findOne.mockImplementation(() => goalQuery(cofrinho));
-    const txVinculada = makeTransacao({
-      _id: 't1', tipo: 'despesa', valor: 100, categoria: 'Investimentos',
-      investimentoRef: { destinoTipo: 'cofrinho', destinoId: OID_COFRINHO },
-    });
-    const wallet = makeWallet({ transacoes: [txVinculada] });
-    walletsNoBanco = [wallet];
-    const res = makeRes();
+describe('schema de edição', () => {
+  const erro = (body) => schemas.editarTransacao.validate(body).error?.details[0].message;
 
-    await editarTransacao(makeReq(wallet, { valor: 300 }), res);
-
-    expect(res._status).toBe(200);
-    // o vínculo é preservado e o saldo passa a refletir 300
-    expect(txVinculada.investimentoRef.destinoTipo).toBe('cofrinho');
-    expect(cofrinho.valorAtual).toBe(300);
+  it('aceita transferência com ou sem direção', () => {
+    expect(erro({ tipo: 'transferencia' })).toBeUndefined();
+    expect(erro({ tipo: 'transferencia', direcao: 'entrada' })).toBeUndefined();
+    expect(erro({ tipo: 'transferencia', direcao: 'lado' })).toMatch(/direcao/);
   });
 
-  it('mover transação de investimento de mês mantém o vínculo e o saldo', async () => {
-    const cofrinho = makeCofrinho({ saldoBase: 0, valorAtual: 100 });
-    Goal.findOne.mockImplementation(() => goalQuery(cofrinho));
-    const txVinculada = makeTransacao({
-      _id: 't1', tipo: 'despesa', valor: 100, categoria: 'Investimentos',
-      investimentoRef: { destinoTipo: 'cofrinho', destinoId: OID_COFRINHO },
-    });
-    const origem = makeWallet({ transacoes: [txVinculada] });
-    const destino = makeWallet({ competencia: '2026-06', transacoes: [] });
-    Wallet.findOne.mockResolvedValue(destino);
-    // após o move, o banco tem ambas as carteiras (origem com tx soft-deletada, destino com a recriada)
-    walletsNoBanco = [origem, destino];
-    const res = makeRes();
-
-    await editarTransacao(makeReq(origem, { data_hora: '2026-06-15' }), res);
-
-    expect(res._status).toBe(200);
-    expect(res._body.competencia).toBe('2026-06');
-    // a recriação preserva o vínculo
-    const recriada = destino.transacoes[0];
-    expect(recriada.investimentoRef.destinoTipo).toBe('cofrinho');
-    expect(String(recriada.investimentoRef.destinoId)).toBe(OID_COFRINHO);
-    // saldo do destino inalterado: origem (deletada, soma 0) + destino (despesa 100) = 100
-    expect(cofrinho.valorAtual).toBe(100);
+  it('rejeita valor negativo e corpo vazio; aceita um campo só', () => {
+    expect(erro({ valor: -5 })).toMatch(/positivo/);
+    expect(erro({})).toMatch(/ao menos um campo/);
+    expect(erro({ valor: 10 })).toBeUndefined();
+    expect(erro({ data_hora: '2026-06-15' })).toBeUndefined();
   });
 });
 
-describe('walletController — ownership (regra de negócio)', () => {
-  it('transação vinculada a outro usuário retorna 403/404 (ownership)', async () => {
-    // Em produção, verifyTransactionOwnership só injeta req.wallet quando a transação
-    // pertence ao usuário; uma transação de outro usuário simplesmente não está na carteira
-    // injetada. Aqui simulamos o efeito: a carteira do usuário não contém a transação alvo.
-    const wallet = makeWallet({ transacoes: [makeTransacao({ _id: 'minha-tx' })] });
-    const res = makeRes();
+describe('schema de criação — roteamento de aporte', () => {
+  const base = { competencia: '2026-05', tipo: 'despesa', categoria: 'Investimentos', valor: 100, descricao: 'Aporte' };
 
-    await editarTransacao(makeReq(wallet, { valor: 50 }, { transacaoId: 'tx-de-outro' }), res);
-
-    // o controller não encontra a transação na carteira do dono → 404 (não vaza recurso alheio)
-    expect([403, 404]).toContain(res._status);
+  it('aceita destino existente e destino a criar', () => {
+    expect(schemas.transacao.validate({ ...base, investimentoRef: REF }).value.investimentoRef).toEqual(REF);
+    expect(schemas.transacao.validate({ ...base, novoDestino: { destinoTipo: 'cofrinho', nome: 'Viagem', valorMeta: 5 } }).error).toBeUndefined();
   });
 });
 
-// ── Schema de validação (invariantes de domínio) ────────────────────────────
+describe('coletarParcelasPorDestino — entrada do motor de rendimento (RR-2/RR-5)', () => {
+  const refAtivo = { investimentoRef: { destinoTipo: 'ativo', destinoId: ATIVO } };
+  const coletar = (id = EU) => ledger.coletarParcelasPorDestino(id);
 
-describe('schema editarTransacao', () => {
-  it('rejeita valor negativo (deve ser positivo)', () => {
-    const { error } = schemas.editarTransacao.validate({ valor: -5 });
-    expect(error).toBeTruthy();
-    expect(error.details[0].message).toMatch(/positivo/);
+  it('junta arquivo e ledger por destino, em ordem cronológica e com saque negativo', async () => {
+    aporte({ valor: 200, data_hora: '2026-05-05' });
+    aporte({ valor: 50, direcao: 'entrada', data_hora: '2026-05-06' });
+    aporte({ valor: 9, ...refAtivo });
+    arquivar([{ tipo: 'despesa', valor: 100, data_hora: '2026-01-05', investimentoRef: REF }]);
+    const mapa = await coletar();
+    expect(mapa.get(COFRINHO).map((p) => [p.data.toISOString().slice(0, 10), p.valor]))
+      .toEqual([['2026-01-05', 100], ['2026-05-05', 200], ['2026-05-06', -50]]);
+    expect(mapa.get(ATIVO)).toHaveLength(1);
   });
 
-  it('rejeita objeto vazio (ao menos um campo)', () => {
-    const { error } = schemas.editarTransacao.validate({});
-    expect(error).toBeTruthy();
-    expect(error.details[0].message).toMatch(/ao menos um campo/);
-  });
-
-  it('aceita atualização parcial de um único campo', () => {
-    const { error } = schemas.editarTransacao.validate({ valor: 10 });
-    expect(error).toBeUndefined();
-  });
-
-  it('aceita data em formato ISO (YYYY-MM-DD)', () => {
-    const { error } = schemas.editarTransacao.validate({ data_hora: '2026-06-15' });
-    expect(error).toBeUndefined();
-  });
-});
-
-describe('schema transacao — roteamento de aporte', () => {
-  it('aceita investimentoRef em transação de Investimentos', () => {
-    const { error, value } = schemas.transacao.validate({
-      competencia: '2026-05', tipo: 'despesa', categoria: 'Investimentos',
-      valor: 100, descricao: 'Aporte',
-      investimentoRef: { destinoTipo: 'cofrinho', destinoId: OID_COFRINHO },
-    });
-    expect(error).toBeUndefined();
-    expect(value.investimentoRef.destinoTipo).toBe('cofrinho');
-  });
-
-  it('aceita novoDestino para criar cofrinho na hora', () => {
-    const { error, value } = schemas.transacao.validate({
-      competencia: '2026-05', tipo: 'despesa', categoria: 'Investimentos',
-      valor: 100, descricao: 'Aporte',
-      novoDestino: { destinoTipo: 'cofrinho', nome: 'Viagem', valorMeta: 5000, cor: '#ff0000' },
-    });
-    expect(error).toBeUndefined();
-    expect(value.novoDestino.nome).toBe('Viagem');
+  it('ignora excluído, sem vínculo e de outro usuário', async () => {
+    aporte({ deletadoEm: new Date() });
+    lanc();
+    aporte({ usuario_id: OUTRO });
+    expect((await coletar()).size).toBe(0);
   });
 });

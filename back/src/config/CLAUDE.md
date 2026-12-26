@@ -18,3 +18,11 @@ Chamada em `server.js` antes de qualquer rota ser registrada.
   separado (`redis.js`, `storage.js`) seguindo o mesmo padrão de exportar uma
   função `connect*` e tratar falha com `process.exit(1)`.
 - Variáveis de ambiente obrigatórias para este módulo: `MONGODB_URI`.
+
+### `investimentos.js`
+`INVESTIMENTOS_CONGELADOS` (RP-12), interruptor único do congelamento de ativos. Ler sempre pelo objeto
+do módulo, sem desestruturar, para o teste poder desligá-lo.
+
+### `pluggy.js`
+Lê `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_IDS` e `PLUGGY_USER_EMAIL`. Só no servidor:
+nenhum desses valores vai para log ou resposta.

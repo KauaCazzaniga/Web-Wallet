@@ -68,9 +68,9 @@ const CustomTooltip = ({ active, payload }) => {
     <TooltipCard>
       <strong>{data?.labelCompleto}</strong>
       <p style={{ color: data?.saldoAcumulado >= 0 ? '#378ADD' : '#E24B4A', fontWeight: 700 }}>
-        Saldo acumulado: {formatCurrencyBRL(data?.saldoAcumulado)}
+        Resultado acumulado: {formatCurrencyBRL(data?.saldoAcumulado)}
       </p>
-      <p>Saldo do mês: {formatCurrencyBRL(data?.saldo)}</p>
+      <p>Resultado do mês: {formatCurrencyBRL(data?.saldo)}</p>
     </TooltipCard>
   );
 };
@@ -84,8 +84,8 @@ export default function GraficoSaldoAcumulado({ data = [] }) {
   return (
     <Card>
       <Head>
-        <h3>Saldo acumulado</h3>
-        <p>Mostra a evolução do saldo ao longo dos meses selecionados.</p>
+        <h3>Resultado acumulado</h3>
+        <p>Soma o resultado de cada mês do período. Não é o saldo das suas contas.</p>
       </Head>
 
       <ResponsiveContainer width="100%" height={300}>
