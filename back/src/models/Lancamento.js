@@ -80,7 +80,7 @@ const lancamentoSchema = new mongoose.Schema(
          * Fatos do banco, imunes à edição do usuário. É sobre eles que a classificação (RP-4 a
          * RP-6) e o recasamento (RP-17) trabalham: se usassem os campos visíveis, editar a
          * descrição ou o valor mudaria o casamento. Só em origem `pluggy`; não sai na API.
-         * Documentos e contas de terceiros nunca entram aqui, só o booleano `mesmoTitular`.
+         * Documentos e contas de terceiros nunca entram aqui, só os booleanos.
          */
         bruto: {
             type: new mongoose.Schema(
@@ -92,6 +92,8 @@ const lancamentoSchema = new mongoose.Schema(
                     categoriaId: String,
                     operacao: String,
                     mesmoTitular: Boolean,
+                    /** EC-8: a contraparte é a outra pessoa do espaço. Ausente = não deu para comparar. */
+                    contraparteMembro: Boolean,
                     /** Mês de vencimento da fatura ("YYYY-MM"). Só em cartão. */
                     fatura: String,
                 },

@@ -32,6 +32,9 @@ const RE_PAGAMENTO_GENERICO = /\b(pix|boleto|pagamento|pagto|pgto|ted)\b/;
 const centavos = (l) => Math.round(l.bruto.valor * 100);
 const distanciaEmDias = (a, b) => Math.abs(Date.parse(a.bruto.dia) - Date.parse(b.bruto.dia)) / 86400000;
 
+/** EC-8: sem dono informado, todas as contas são da mesma pessoa. */
+const mesmoDono = (a, b) => String(a.conta?.usuario_id) === String(b.conta?.usuario_id);
+
 const agruparPorValor = (lista) => {
     const mapa = new Map();
     for (const item of lista) {
@@ -75,6 +78,9 @@ const ehAplicacaoOuResgate = ({ bruto, texto }) => {
  * RP-4: casa cada pagamento recebido no cartão com um débito em conta, 1:1, pelo mais próximo.
  * Primeiro entre os que se apresentam como fatura; depois, só se houver um único débito genérico
  * de mesmo valor (fatura paga por Pix ou boleto).
+ *
+ * Uma pessoa pode pagar a fatura da outra, mas só o débito que se diz fatura prova isso: o
+ * genérico vale apenas na conta de quem tem o cartão.
  */
 const casarFaturas = (pagamentos, debitos, marcar) => {
     const porValor = agruparPorValor(debitos);
@@ -85,12 +91,13 @@ const casarFaturas = (pagamentos, debitos, marcar) => {
 
     for (const pagamento of pagamentos) {
         const [melhor] = candidatosDe(pagamento).filter(pareceFatura)
-            .sort((a, b) => distanciaEmDias(pagamento, a) - distanciaEmDias(pagamento, b));
+            .sort((a, b) => Number(mesmoDono(pagamento, b)) - Number(mesmoDono(pagamento, a))
+                || distanciaEmDias(pagamento, a) - distanciaEmDias(pagamento, b));
         if (melhor) { usados.add(melhor); marcar(melhor); } else pendentes.push(pagamento);
     }
     for (const pagamento of pendentes) {
         const genericos = candidatosDe(pagamento)
-            .filter((d) => cat.ehGenerica(d.bruto.categoriaId) && RE_PAGAMENTO_GENERICO.test(d.texto));
+            .filter((d) => mesmoDono(pagamento, d) && cat.ehGenerica(d.bruto.categoriaId) && RE_PAGAMENTO_GENERICO.test(d.texto));
         if (genericos.length === 1) { usados.add(genericos[0]); marcar(genericos[0]); }
     }
 };
@@ -126,12 +133,32 @@ const casarReembolsos = (candidatos, marcar) => {
     }
 };
 
-/** RP-5: par único de mesmo valor entre contas próprias. Ambiguidade não classifica. */
+/**
+ * EC-8: a outra ponta de um lançamento comprovado entre os dois, para o banco que não informa
+ * documento. Só casa se houver uma única candidata e nenhuma ponta já comprovada do outro lado.
+ */
+const casarComprovados = (comprovados, candidatos, marcar) => {
+    const porValor = agruparPorValor(candidatos);
+    const usados = new Set();
+    const ehOutraPonta = (a, b) => a.bruto.direcao !== b.bruto.direcao && !mesmoDono(a, b)
+        && centavos(a) === centavos(b) && distanciaEmDias(a, b) <= DIAS_ENTRE_CONTAS;
+    for (const item of comprovados) {
+        if (comprovados.some((outro) => ehOutraPonta(item, outro))) continue;
+        const pontas = (porValor.get(centavos(item)) || []).filter((c) => !usados.has(c) && ehOutraPonta(item, c));
+        if (pontas.length === 1) { usados.add(pontas[0]); marcar(pontas[0]); }
+    }
+};
+
+/**
+ * RP-5: par único de mesmo valor entre contas da mesma pessoa. Ambiguidade não classifica. Entre
+ * as duas pessoas, valor igual é coincidência até prova em contrário (EC-8).
+ */
 const casarEntreContas = (candidatos, marcar) => {
     for (const grupo of agruparPorValor(candidatos).values()) {
         const paresDe = (l) => grupo.filter((o) =>
             o.bruto.direcao !== l.bruto.direcao
             && String(o.contaId) !== String(l.contaId)
+            && mesmoDono(o, l)
             && distanciaEmDias(o, l) <= DIAS_ENTRE_CONTAS);
         for (const saida of grupo.filter((l) => l.bruto.direcao === 'saida')) {
             const pares = paresDe(saida);
@@ -144,14 +171,14 @@ const casarEntreContas = (candidatos, marcar) => {
 };
 
 /**
- * Classifica o conjunto inteiro de lançamentos da Pluggy de um usuário.
+ * Classifica o conjunto inteiro de lançamentos da Pluggy de um usuário ou do espaço.
  *
  * Recebe todos, e não só os da conexão sincronizada, porque o par de uma fatura ou de uma
  * transferência pode estar em outro banco. O que o usuário excluiu continua participando: o
  * fato existe no banco, e apagar uma perna não transforma a outra em receita.
  *
  * @param {Array<{ idExterno, contaId, bruto }>} lancamentos
- * @param {Map<string, { tipo: string, conexaoId: * }>} contas - por contaId
+ * @param {Map<string, { tipo: string, conexaoId: *, usuario_id?: * }>} contas - por contaId
  * @param {Set<string>} [ignorarPares] - idExterno dos que o usuário já classificou à mão
  * @returns {Map<string, { tipo: string, direcao: string, categoria: string }>} por idExterno
  */
@@ -173,7 +200,8 @@ const classificar = (lancamentos, contas, ignorarPares = new Set()) => {
     // RP-6 e titularidade: o próprio lançamento já diz o que é.
     for (const item of daConta) {
         if (ehAplicacaoOuResgate(item)) marcar(item, CATEGORIA_INVESTIMENTOS);
-        else if (cat.ehMesmaTitularidade(item.bruto.categoriaId) || item.bruto.mesmoTitular) marcar(item);
+        else if (cat.ehMesmaTitularidade(item.bruto.categoriaId) || item.bruto.mesmoTitular
+            || item.bruto.contraparteMembro) marcar(item);
     }
 
     // RP-4
@@ -186,6 +214,13 @@ const classificar = (lancamentos, contas, ignorarPares = new Set()) => {
     for (const debito of debitos) {
         if (livre(debito) && conexoesComCartao.has(String(debito.conta.conexaoId)) && pareceFatura(debito)) marcar(debito);
     }
+
+    // EC-8, antes da RP-5: a ponta sem documento é da outra pessoa, não de um par próprio.
+    casarComprovados(
+        daConta.filter((i) => i.bruto.contraparteMembro),
+        daConta.filter((i) => livre(i) && pareceTransferencia(i)),
+        marcar,
+    );
 
     // RP-19, antes da RP-5: o que foi reembolsado não pode sobrar como par de outra conta.
     casarReembolsos(daConta.filter(livre), marcar);
