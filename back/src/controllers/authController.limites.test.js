@@ -2,6 +2,7 @@
 // O convite do espaço confia no e-mail verificado, então o código não pode ser adivinhável.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import bcrypt from 'bcryptjs';
 import User from '../models/User';
 import { instalarBanco, semConexao, makeRes } from '../testes/bancoFalso';
 import emailService from './authController.testdeps.js';
@@ -59,6 +60,26 @@ describe('teto de códigos por conta', () => {
     for (let i = 0; i < 6; i += 1) await cadastrar();
     expect((await reenviar())._body).toEqual(normal);
     expect((await cadastrar())._body).toMatchObject({ needsVerification: true, email: EMAIL });
+  });
+});
+
+describe('e-mail cadastrado antes por outra pessoa', () => {
+  it('vale a senha do cadastro cujo código foi enviado, não a de quem chegou primeiro', async () => {
+    await chamar(register, { name: 'Intruso', email: EMAIL, password: 'senha-do-intruso' });
+    await cadastrar();
+    expect((await conferir(enviados[0]))._status).toBe(400); // o código antigo deixou de valer
+    expect((await conferir(enviados[1]))._status).toBe(200);
+    expect(conta().name).toBe('Laura');
+    expect(await bcrypt.compare('segredo123', conta().password)).toBe(true);
+    expect(await bcrypt.compare('senha-do-intruso', conta().password)).toBe(false);
+  });
+
+  it('conta já verificada não troca de senha por cadastro repetido', async () => {
+    await cadastrar();
+    await conferir(enviados[0]);
+    const antes = conta().password;
+    expect((await chamar(register, { name: 'X', email: EMAIL, password: 'outra' }))._status).toBe(400);
+    expect(conta().password).toBe(antes);
   });
 });
 

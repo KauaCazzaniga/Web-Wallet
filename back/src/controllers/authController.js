@@ -27,12 +27,15 @@ const hashCodigo = (codigo) => crypto.createHash('sha256').update(String(codigo)
 /**
  * Grava um código novo de verificação, se a conta ainda tiver envios na janela. Cada tentativa é uma
  * operação atômica com o limite no filtro: pedidos simultâneos não passam do teto.
+ * @param {object} user
+ * @param {object} [cadastro] - nome e senha (já em hash) do cadastro repetido, gravados junto
  * @returns {Promise<string|null>} o código, ou null quando o teto foi atingido
  */
-const renovarCodigoDeVerificacao = async (user) => {
+const renovarCodigoDeVerificacao = async (user, cadastro = {}) => {
     const agora = new Date();
     const codigo = gerarCodigoVerificacao();
     const novo = {
+        ...cadastro,
         emailVerificationToken: hashCodigo(codigo),
         emailVerificationExpires: new Date(agora.getTime() + VERIFY_CODE_TTL_MS),
         emailVerificationAttempts: 0,
@@ -83,7 +86,12 @@ exports.register = async (req, res) => {
             }
             // Conta existe mas nunca foi verificada → reenvia o código e leva à verificação,
             // em vez de um beco sem saída. (emailVerified não é select:false, leitura é direta.)
-            const codigoReenvio = await renovarCodigoDeVerificacao(existente);
+            const codigoReenvio = await renovarCodigoDeVerificacao(existente, {
+                // O código prova de quem é o e-mail, então confirma os dados do cadastro que o gerou. Sem
+                // isto valeria a senha de quem cadastrou o e-mail primeiro, que pode não ser a dona dele.
+                name: String(name),
+                password: await bcrypt.hash(String(password), 10),
+            });
             if (!codigoReenvio) {
                 // Segue para a tela do código: o último enviado ainda pode valer.
                 return res.status(200).json({
