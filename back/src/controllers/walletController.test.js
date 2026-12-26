@@ -211,19 +211,6 @@ describe('roteamento de aportes (RW-1 a RW-6, RP-10, RP-11)', () => {
     expect(cofrinho().valorAtual).toBe(100);
   });
 
-  it('RW-4: excluir o mês inteiro também respeita o saldo do cofrinho', async () => {
-    aporte({ valor: 100 });
-    lanc();
-    const saque = aporte({ valor: 50, direcao: 'entrada', competencia: '2026-06' });
-    const apagar = () => chamar('deletarTodasTransacoes', { params: { competencia: '2026-05' } });
-    expect((await apagar())._status).toBe(409);
-    expect((await extrato()).transacoes).toHaveLength(2);
-    saque.deletadoEm = new Date();
-    expect((await apagar())._body).toMatchObject({ removidas: 2, resumo: { resultado: 0 } });
-    expect(cofrinho().valorAtual).toBe(0);
-    expect(lancamentos().every((l) => l.deletadoEm)).toBe(true);
-  });
-
   it('RW-3/RW-4: editar o valor ajusta o saldo e respeita o piso zero', async () => {
     const deposito = aporte({ valor: 100 });
     aporte({ valor: 50, direcao: 'entrada' });
@@ -362,6 +349,23 @@ describe('RP-13 — metas', () => {
     await definir('2026-05', { Lazer: 100, Saúde: 5 });
     expect((await definir('2026-05', { Lazer: 80 }))._body).toEqual({ Lazer: 80 });
     expect((await extrato()).limites).toEqual({ Lazer: 80 });
+  });
+
+  it('metas do navegador entram sem sobrescrever as do servidor, uma vez só', async () => {
+    await definir('2026-04', { Lazer: 80 });
+    const enviar = () => chamar('definirLimites', {
+      params: { competencia: '2026-05' }, body: { limites: { Lazer: 999, Pet: 50 }, somenteNovos: true },
+    });
+    expect((await enviar())._body).toEqual({ Lazer: 80, Pet: 50 });
+    expect((await extrato('2026-05')).limites).toEqual({ Lazer: 80, Pet: 50 });
+    await definir('2026-05', { Lazer: 10, Pet: 20 });
+    expect((await enviar())._body).toEqual({ Lazer: 10, Pet: 20 });
+  });
+
+  it('sem nada novo, as metas do navegador não criam orçamento', async () => {
+    await definir('2026-04', { Lazer: 80 });
+    await chamar('definirLimites', { params: { competencia: '2026-05' }, body: { limites: { Lazer: 1 }, somenteNovos: true } });
+    expect(banco.docs(Orcamento)).toHaveLength(1);
   });
 
   it('outro usuário não herda os meus limites', async () => {

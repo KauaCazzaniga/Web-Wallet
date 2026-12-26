@@ -30,7 +30,8 @@ and **Configurações** are functional.
 
 - **Lancamento** — o ledger: um documento por movimentação (origem `pluggy`, `manual` ou `pdf`).
 - **ConexaoBancaria / ContaBancaria** — conexões e contas vindas da Pluggy.
-- **Orcamento** — limites de gasto por competência `"YYYY-MM"`.
+- **Orcamento** — limites de gasto por competência `"YYYY-MM"`. Única fonte das metas de gasto.
+- **CategoriaPersonalizada** — categorias criadas pela pessoa, referenciadas pelo nome.
 - **Wallet** — arquivo **somente leitura** dos dados anteriores à Pluggy (RP-0).
 - **Investment** — asset portfolio (saldo derivado do ledger, rendimento derivado da curva).
 - **Goal/Cofrinho** — **descontinuado na interface** (2026-12): backend e dados permanecem, nenhuma
@@ -105,6 +106,9 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   banco vence a sincronização (RP-7). Exclusão marca `deletadoEm`.
   Aporte (`categoria === 'Investimentos'`) é transferência e exige destino
   (`investimentoRef`/`novoDestino`, RW-1) quando manual ou de PDF; destino negativo → 409 (RW-4).
+- **Categorias personalizadas** (`/api/categorias`) — GET/POST/PATCH/DELETE. Renomear leva lançamentos e
+  metas junto; remover manda os lançamentos para `Outros` e tira a meta
+  (`services/categoriaService.trocarCategoria`). Nome do app ou repetido → 409.
 - **Pluggy** (`GET /api/pluggy/status`, `POST /api/pluggy/conexoes/:id/sincronizar`,
   `GET /api/contas`) — só para `PLUGGY_USER_EMAIL`. Idempotente por `(usuario_id, idExterno)`, com
   trava de 5 min por conexão. Falha da Pluggy vira 502, **nunca 401** (derrubaria a sessão).
@@ -209,7 +213,7 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **Constants**: don't hardcode gastos-fixos or assinaturas lists — import `GASTOS_FIXOS` /
   `ASSINATURAS`. A category is a fixed expense when it `startsWith("gastos_fixos.")`; subscriptions
   `startsWith("assinaturas.")`.
-- **Categoria nova** entra em cinco lugares: `CAT_ICONS` (`dashboardUtils.js`), `CATEGORIAS_IMPORTACAO` e
+- **Categoria nova do app** entra em cinco lugares: `CAT_ICONS` (`dashboardUtils.js`), `CATEGORIAS_IMPORTACAO` e
   `REGRAS` (`utils/categorizador.js` do front **e** do back, com a mesma saída), `CATEGORIAS_VALIDAS`
   (`middlewares/validate.js`) e `MAPA` (`utils/categoriasPluggy.js`). Termo do categorizador casa só no
   começo de palavra, e até 6 letras só como palavra inteira ("game" não pode achar "pagamento").

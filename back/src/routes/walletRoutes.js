@@ -20,7 +20,6 @@ router.patch('/transacao/:transacaoId', verifyTransactionOwnership, validate(sch
 router.patch('/:competencia/transacao/:transacaoId', verifyTransactionOwnership, validate(schemas.editarTransacao), walletController.editarTransacao);
 router.delete('/transacao/:transacaoId', verifyTransactionOwnership, walletController.deletarTransacao);
 router.delete('/:competencia/transacao/:transacaoId', verifyTransactionOwnership, walletController.deletarTransacao);
-router.delete('/:competencia/transacoes', walletController.deletarTodasTransacoes);
 router.put('/:competencia/limites', validate(schemas.definirLimites), walletController.definirLimites);
 
 module.exports = router;

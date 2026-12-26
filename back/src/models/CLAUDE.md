@@ -47,6 +47,11 @@ status `sincronizando` deriva dela). Conta, única por `(usuario_id, idExterno)`
 Limites do mês, único por `(usuario_id, competencia)`. `limites` é lista `{ categoria, valor }` porque
 Map do Mongoose recusa chave com ponto (`gastos_fixos.aluguel`).
 
+### `CategoriaPersonalizada.js`
+`nome` (1 a 60), `icone` e `chave` (nome em minúsculas), única por `(usuario_id, chave)`. É referenciada
+pelo **nome** em `Lancamento.categoria` e `Orcamento.limites`: nunca alterar o nome sem
+`services/categoriaService`.
+
 ### `Wallet.js` — arquivo, somente leitura (RP-0)
 Era o documento principal. Nenhum código novo escreve aqui. Um por `(usuario_id, competencia)`.
 

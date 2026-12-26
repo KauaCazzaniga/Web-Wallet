@@ -18,6 +18,7 @@ const validate = (schema) => (req, res, next) => {
 
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
+/** Categorias do app. Nome reservado: categoria personalizada não pode repetir nenhum. */
 const CATEGORIAS_VALIDAS = [
     'Alimentação', 'Transporte', 'Lazer', 'Saúde',
     'Compras', 'Vestuário', 'Casa', 'Educação',
@@ -33,6 +34,15 @@ const CATEGORIAS_VALIDAS = [
     'gastos_fixos.assinaturasIA', 'gastos_fixos.planoSaude',
     'gastos_fixos.seguroCarro', 'gastos_fixos.condominio',
 ];
+
+// Uma regra só para criar, importar e editar: texto de 1 a 60. A pessoa tem categorias próprias, e o
+// model guarda o nome livre.
+const categoriaSchema = Joi.string().trim().min(1).max(60).messages({
+    'string.empty': 'categoria não pode estar vazia.',
+    'string.min': 'categoria não pode estar vazia.',
+    'string.max': 'categoria deve ter até 60 caracteres.',
+    'any.required': 'categoria é obrigatória.',
+});
 
 // Vínculo opcional com um destino de investimento (cofrinho/ativo) existente.
 // destinoTipo + destinoId; validação de existência/ownership fica no controller (RW-1).
@@ -65,10 +75,7 @@ const transacaoSchema = Joi.object({
         'any.only': 'tipo deve ser "receita" ou "despesa".',
         'any.required': 'tipo é obrigatório.',
     }),
-    categoria: Joi.string().valid(...CATEGORIAS_VALIDAS).required().messages({
-        'any.only': 'categoria inválida.',
-        'any.required': 'categoria é obrigatória.',
-    }),
+    categoria: categoriaSchema.required(),
     valor: Joi.number().positive().required().messages({
         'number.positive': 'valor deve ser positivo.',
         'any.required': 'valor é obrigatório.',
@@ -87,9 +94,6 @@ const transacaoSchema = Joi.object({
 });
 
 // PATCH parcial de transação — só os campos enviados são alterados (mín. 1).
-// categoria é validada como string livre (e não contra CATEGORIAS_VALIDAS) para
-// preservar transações já existentes com categoria custom ou `assinaturas.*`,
-// já que o model trata `categoria` como String livre.
 const editarTransacaoSchema = Joi.object({
     tipo: Joi.string().valid('receita', 'despesa', 'transferencia').messages({
         'any.only': 'tipo deve ser "receita", "despesa" ou "transferencia".',
@@ -98,10 +102,7 @@ const editarTransacaoSchema = Joi.object({
     direcao: Joi.string().valid('entrada', 'saida').messages({
         'any.only': 'direcao deve ser "entrada" ou "saida".',
     }),
-    categoria: Joi.string().min(1).max(60).messages({
-        'string.min': 'categoria não pode estar vazia.',
-        'string.max': 'categoria inválida.',
-    }),
+    categoria: categoriaSchema,
     valor: Joi.number().positive().messages({
         'number.positive': 'valor deve ser positivo.',
     }),
@@ -126,9 +127,7 @@ const iniciarMesSchema = Joi.object({
 const importacaoItemSchema = Joi.object({
     competencia: Joi.string().pattern(/^\d{4}-\d{2}$/).required(),
     tipo: Joi.string().valid('receita', 'despesa').required(),
-    categoria: Joi.string().valid(...CATEGORIAS_VALIDAS).required().messages({
-        'any.only': 'categoria inválida na importação.',
-    }),
+    categoria: categoriaSchema.required(),
     valor: Joi.number().positive().required(),
     descricao: Joi.string().min(1).max(200).required(),
     tags: Joi.array().items(Joi.string().max(50)).max(10).default([]),
@@ -151,6 +150,19 @@ const definirLimitesSchema = Joi.object({
     limites: Joi.object().pattern(Joi.string(), limiteValorSchema).required().messages({
         'any.required': 'limites é obrigatório.',
     }),
+    // Migração das metas que só existiam no navegador: não sobrescreve as do servidor.
+    somenteNovos: Joi.boolean().default(false),
+});
+
+const nomeCategoriaSchema = Joi.string().trim().min(1).max(60).messages({
+    'string.empty': 'Informe o nome da categoria.',
+    'string.max': 'O nome deve ter até 60 caracteres.',
+    'any.required': 'Informe o nome da categoria.',
+});
+const iconeCategoriaSchema = Joi.string().trim().min(1).max(16);
+const criarCategoriaSchema = Joi.object({ nome: nomeCategoriaSchema.required(), icone: iconeCategoriaSchema });
+const editarCategoriaSchema = Joi.object({ nome: nomeCategoriaSchema, icone: iconeCategoriaSchema }).min(1).messages({
+    'object.min': 'Informe o nome ou o ícone.',
 });
 
 // Config de investimento por usuário (§4.4/RM-2). PATCH parcial: ao menos 1 campo.
@@ -170,12 +182,15 @@ const investmentConfigSchema = Joi.object({
 
 module.exports = {
     validate,
+    CATEGORIAS_VALIDAS,
     schemas: {
         transacao: transacaoSchema,
         editarTransacao: editarTransacaoSchema,
         iniciarMes: iniciarMesSchema,
         importacao: importacaoSchema,
         definirLimites: definirLimitesSchema,
+        criarCategoria: criarCategoriaSchema,
+        editarCategoria: editarCategoriaSchema,
         investmentConfig: investmentConfigSchema,
     },
 };

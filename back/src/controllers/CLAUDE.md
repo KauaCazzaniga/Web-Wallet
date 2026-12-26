@@ -39,10 +39,9 @@ de antes; o armazenamento mudou. Spec: `docs/superpowers/specs/2026-12-26-pluggy
 | `importarTransacoes` | POST /transacoes/importar | Confere o lote inteiro antes de gravar; origem `pdf` |
 | `obterExtrato` | GET /extrato/:competencia | `{ competencia, resumo, transacoes, limites, limites_gastos }` |
 | `deletarTransacao` | DELETE …/transacao/:id | Marca `deletadoEm` |
-| `deletarTodasTransacoes` | DELETE /:competencia/transacoes | Idem, em lote; 409 se algum cofrinho ficar negativo |
 | `listarMeses` | GET /meses | Meses com lançamento visível, inclusive futuros |
 | `totalInvestido` | GET /total-investido?ate= | Aporte **líquido** (saída soma, entrada subtrai) |
-| `definirLimites` | PUT /:competencia/limites | Grava o `Orcamento` do mês |
+| `definirLimites` | PUT /:competencia/limites | Grava o `Orcamento` do mês e devolve os limites finais. `somenteNovos: true` só acrescenta categorias ausentes |
 
 - **RP-9** `receitas` e `despesas` ignoram `transferencia`. **Não há saldo encadeado**:
   `saldo_inicial` é sempre 0 e `saldo_atual === resultado`. O resumo é calculado na leitura.
@@ -71,6 +70,15 @@ de antes; o armazenamento mudou. Spec: `docs/superpowers/specs/2026-12-26-pluggy
   antes de gravar.
 - **RW-5** Mover de mês preserva o vínculo. **RW-6** `novoDestino` cria o cofrinho ou ativo.
 - **RP-11** `valorAtual = saldoBase + Σ vínculos do arquivo + Σ vínculos em lancamentos`.
+
+### `categoriaController.js` (categorias personalizadas)
+
+Lançamentos e orçamentos guardam o **nome** da categoria. Por isso renomear e remover passam por
+`services/categoriaService.trocarCategoria`: renomear leva lançamentos (inclusive excluídos) e metas de
+todos os meses; remover manda os lançamentos para `Outros` e tira a meta. A categoria é gravada por
+último, então repetir após uma falha conclui o serviço. Meta que só existe na carteira arquivada é
+copiada para um `Orcamento` (RP-0). Nome de categoria do app, ou repetido sem diferenciar maiúsculas,
+responde 409; categoria de outra pessoa, 404.
 
 ### `goalController.js` (Cofrinho)
 

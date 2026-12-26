@@ -33,7 +33,6 @@ Prefixo montado em `server.js`: `/api/wallet`.
 | PATCH | `/:competencia/transacao/:transacaoId` | `verifyTransactionOwnership` + `validate(editarTransacao)` | `editarTransacao` |
 | DELETE | `/transacao/:transacaoId` | `verifyTransactionOwnership` | `deletarTransacao` |
 | DELETE | `/:competencia/transacao/:transacaoId` | `verifyTransactionOwnership` | `deletarTransacao` |
-| DELETE | `/:competencia/transacoes` | — | `deletarTodasTransacoes` |
 | PUT | `/:competencia/limites` | — | `definirLimites` |
 
 ### `investmentRoutes.js`
@@ -66,6 +65,9 @@ Protegidas por `authMiddleware`. Prefixos `/api/pluggy` e `/api/contas`.
 | GET | `/pluggy/status` | `pluggyController.status` |
 | POST | `/pluggy/conexoes/:id/sincronizar` | `pluggyController.sincronizar` |
 | GET | `/contas` | `contaController.listar` |
+
+### `categoriaRoutes.js`
+Prefixo `/api/categorias`: GET `/`, POST `/` (`{ nome, icone? }`), PATCH `/:id`, DELETE `/:id`.
 
 ### `subscriptionRoutes.js`
 CRUD de assinaturas em `/api/subscriptions`. A rota `/:id/lancar` foi removida (RP-14).

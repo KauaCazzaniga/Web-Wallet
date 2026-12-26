@@ -12,8 +12,8 @@ describe('importação de extrato — categorias', () => {
         expect(erroDe([item(), item({ categoria: 'Assinaturas Online' })])).toBeUndefined();
     });
 
-    it('rejeita categoria desconhecida com motivo legível', () => {
-        expect(erroDe([item({ categoria: 'Inexistente' })])).toBe('categoria inválida na importação.');
+    it('aceita categoria personalizada', () => {
+        expect(erroDe([item({ categoria: 'Viagem' })])).toBeUndefined();
     });
 
     it('limita a importação a 200 transações', () => {
@@ -25,5 +25,16 @@ describe('importação de extrato — categorias', () => {
 describe('nova transação — categorias', () => {
     it('aceita a categoria Assinaturas Online oferecida no formulário', () => {
         expect(schemas.transacao.validate(item({ categoria: 'Assinaturas Online' })).error).toBeUndefined();
+    });
+
+    it('criar, importar e editar aplicam a mesma regra à categoria', () => {
+        const motivos = (categoria) => [
+            schemas.transacao.validate(item({ categoria })).error?.message,
+            erroDe([item({ categoria })]),
+            schemas.editarTransacao.validate({ categoria }).error?.message,
+        ];
+        expect(motivos('Viagem')).toEqual([undefined, undefined, undefined]);
+        expect(motivos('  ')).toEqual(Array(3).fill('categoria não pode estar vazia.'));
+        expect(motivos('x'.repeat(61))).toEqual(Array(3).fill('categoria deve ter até 60 caracteres.'));
     });
 });

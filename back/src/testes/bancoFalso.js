@@ -120,6 +120,11 @@ export const instalarBanco = (definicoes) => {
     espiar('insertMany', async (lista) => lista.map((d) => documento(inserir(d))));
     espiar('updateOne', async (f, u, o) => atualizar(f, u, o));
     espiar('updateMany', async (f, u) => { docs.filter((d) => casa(d, f)).forEach((d) => Object.assign(d, u.$set)); });
+    espiar('deleteOne', async (f) => {
+      const i = docs.findIndex((d) => casa(d, f));
+      if (i >= 0) docs.splice(i, 1);
+      return { deletedCount: i >= 0 ? 1 : 0 };
+    });
     espiar('findOneAndUpdate', async (f, u, o) => { const d = atualizar(f, u, o); return d && { ...d }; });
     espiar('createIndexes', async () => {});
     espiar('bulkWrite', async (operacoes) => {
@@ -143,7 +148,7 @@ export const instalarBanco = (definicoes) => {
 };
 
 /** RP-0: métodos de escrita que nunca podem ser chamados no arquivo antigo. */
-export const ESCRITAS = ['create', 'insertMany', 'updateOne', 'updateMany', 'findOneAndUpdate', 'bulkWrite'];
+export const ESCRITAS = ['create', 'insertMany', 'updateOne', 'updateMany', 'findOneAndUpdate', 'bulkWrite', 'deleteOne'];
 
 /** Curto-circuita connectDB, que devolve cedo se já houver conexão em cache. */
 export const semConexao = () => {
