@@ -8,6 +8,7 @@ import React from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import { AlertTriangle, Sparkles } from 'lucide-react';
 import { Panel, PanelHeader } from './dashboardStyles';
+import AvisoFalha from '../ui/AvisoFalha';
 import { EASE_CSS } from '../../motion/tokens';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
@@ -93,7 +94,9 @@ const NeutralHint = styled.p`
  * @param {number}   sugestaoMensal     - Alvo de aporte do mês (renda × percentual). 0 = renda não configurada.
  * @param {Function} [onConfigurarRenda] - Callback do CTA exibido no estado neutro (renda não configurada).
  */
-export default function MetaInvestimentoCard({ aportadoNoMes = 0, sugestaoMensal = 0, onConfigurarRenda }) {
+export default function MetaInvestimentoCard({
+  aportadoNoMes = 0, sugestaoMensal = 0, onConfigurarRenda, falhou = false, onTentarDeNovo,
+}) {
   const aportado = Number(aportadoNoMes) || 0;
   const sugestao = Number(sugestaoMensal) || 0;
 
@@ -107,7 +110,12 @@ export default function MetaInvestimentoCard({ aportadoNoMes = 0, sugestaoMensal
     <Card $state={state} data-state={state}>
       <PanelHeader><h3>Meta de Investimento</h3></PanelHeader>
 
-      {!configurada ? (
+      {sugestaoMensal === null ? (
+        // Sem a resposta do servidor não dá para dizer que a renda não foi informada.
+        falhou
+          ? <AvisoFalha onTentar={onTentarDeNovo}>Não foi possível carregar sua meta.</AvisoFalha>
+          : <NeutralHint>Carregando sua meta…</NeutralHint>
+      ) : !configurada ? (
         <>
           <NeutralHint>
             Defina sua renda mensal para receber uma meta de quanto investir por mês.

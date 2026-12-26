@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback, useContext, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useContext, useMemo, useRef } from "react";
 import { useToast } from '../hooks/useToast';
 import { useTransactions } from '../hooks/useTransactions';
 import styled, { css, keyframes } from "styled-components";
 import { useNavigate, useLocation } from "react-router-dom";
 import api from '../services/api';
 import { listarInvestimentos, obterConfigInvestimento } from '../services/investments';
+import { carregarMeses } from '../services/extratos';
 import SeletorDestinoInvestimento from '../components/SeletorDestinoInvestimento';
 import { AuthContext } from '../contexts/AuthContext';
 import { ThemeContext } from '../contexts/ThemeContext';
@@ -18,6 +19,7 @@ import { GASTOS_FIXOS, GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
 import { CATEGORIAS_IMPORTACAO, gerarChaveTransacao, prepararTransacoesImportadas } from '../utils/categorizador';
 import { extractTextFromPdf } from '../utils/pdfExtractor';
 import { somarAportes } from '../utils/aportes';
+import { marcarDuplicatas } from '../utils/duplicatas';
 import { calcularTotais, ehTransferencia } from '../utils/movimentos';
 import { dataCivil } from '../utils/transaction';
 import { parseBankStatement } from '../utils/geminiParser';
@@ -37,6 +39,7 @@ import GoalCards from '../components/dashboard/GoalCards';
 import MetaInvestimentoCard from '../components/dashboard/MetaInvestimentoCard';
 import TransactionList from '../components/dashboard/TransactionList';
 import SubscriptionPanel from '../components/SubscriptionPanel';
+import AvisoFalha from '../components/ui/AvisoFalha';
 
 // estilos e utilitários compartilhados
 import { ModalOverlay, ModalContent, ModalHeader, FormGroup, ModalFooter } from '../components/dashboard/dashboardStyles';
@@ -44,7 +47,8 @@ import {
   EMPTY_IMPORT_STATE,
   CAT_ICONS, CATS, fmt, fmtCurrency, competenciaHoje, formatarCompetencia,
   getTransactionRawDate, getTransactionCompetencia,
-  ehCategoriaDeGasto, agregarGastosPorCategoria, somarDespesasOrcaveis,
+  agregarGastosPorCategoria, somarDespesasOrcaveis, limitesOrcaveis, montarQuebra,
+  diaHoje, dataSugerida,
 } from '../components/dashboard/dashboardUtils';
 
 // ── Animações ────────────────────────────────────────────────────────────────
@@ -396,24 +400,6 @@ const DeleteModal = ({ onConfirm, onCancel }) => (
   </ModalOverlay>
 );
 
-const ConfirmActionModal = ({ title, message, confirmLabel, onConfirm, onCancel }) => (
-  <ModalOverlay>
-    <ModalContent $sm>
-      <ModalHeader>
-        <h3>{title}</h3>
-        <button onClick={onCancel}><X size={18} /></button>
-      </ModalHeader>
-      <p style={{ fontSize: '0.875rem', color: 'var(--dash-text)', lineHeight: 1.6, marginBottom: '0.5rem' }}>
-        {message} <strong style={{ color: 'var(--dash-heading)' }}>Esta ação não pode ser desfeita.</strong>
-      </p>
-      <ModalFooter>
-        <button className="cancel" onClick={onCancel}>Cancelar</button>
-        <button className="danger" onClick={onConfirm}>{confirmLabel}</button>
-      </ModalFooter>
-    </ModalContent>
-  </ModalOverlay>
-);
-
 // ── Navegação ─────────────────────────────────────────────────────────────────
 const NAV_ITEMS = [
   { id: 'dashboard', icon: Home,        label: 'Dashboard',     path: '/dashboard' },
@@ -432,9 +418,6 @@ function DashboardContent() {
     highlightedIds,
     legacyImportedTransactions,
     importedKeys,
-    metas,
-    gastosFixosMetas,
-    salvarMetas,
     importTransactionsBatch,
     addImportedKeys,
     clearLegacyImportedTransactions,
@@ -462,11 +445,10 @@ function DashboardContent() {
   const [importModal, setImportModal] = useState(false);
   const [importingExtract, setImportingExtract] = useState(false);
   const [importingSave, setImportingSave] = useState(false);
-  const [migratingLegacyImports, setMigratingLegacyImports] = useState(false);
   const [importData, setImportData] = useState(EMPTY_IMPORT_STATE);
 
   // Formulários
-  const [txForm, setTxForm] = useState({ tipo: 'despesa', valor: '', descricao: '', categoria: 'Alimentação' });
+  const [txForm, setTxForm] = useState({ tipo: 'despesa', valor: '', descricao: '', categoria: 'Alimentação', data: diaHoje() });
   // Destino de investimento da Nova Transação (quando categoria === 'Investimentos')
   const [txDestino, setTxDestino] = useState(null);
   // Edição de transação — editTx guarda a transação sendo editada (null = modal fechado)
@@ -482,15 +464,10 @@ function DashboardContent() {
   // Toast — via hook reutilizável
   const { toast, notify } = useToast();
 
-  // Mês selecionado
-  const [mesSelecionado, setMesSelecionado] = useState(() => {
-    try {
-      const saved = localStorage.getItem('webwallet_mes_selecionado');
-      if (saved && /^\d{4}-\d{2}$/.test(saved)) return saved;
-    } catch { /* ignora */ }
-    return competenciaHoje();
-  });
+  // Abre sempre no mês atual: o mês da última visita fazia a pessoa ler um mês velho como se fosse hoje.
+  const [mesSelecionado, setMesSelecionado] = useState(competenciaHoje);
   const [mesesDisponiveis, setMesesDisponiveis] = useState([]);
+  const [mesesFalharam, setMesesFalharam] = useState(false);
   const [addMesModal, setAddMesModal] = useState(false);
   const [addMesForm, setAddMesForm] = useState(() => {
     const hoje = new Date();
@@ -515,31 +492,25 @@ function DashboardContent() {
     return false;
   });
 
-  // Total investido (acumulado até mês selecionado — via wallet transactions)
-  const [totalInvestido, setTotalInvestido] = useState(0);
-  // Total do portfólio cadastrado na aba Investimentos (/investments API)
-  const [portfolioTotal, setPortfolioTotal] = useState(0);
-  // Sugestão mensal de investimento (renda × percentual — config do usuário)
-  const [sugestaoMensal, setSugestaoMensal] = useState(0);
+  // Total do portfólio cadastrado na aba Investimentos (/investments API). null = ainda não carregado
+  const [portfolioTotal, setPortfolioTotal] = useState(null);
+  const [patrimonioFalhou, setPatrimonioFalhou] = useState(false);
+  // Sugestão mensal de investimento (renda × percentual — config do usuário). null = ainda não carregada
+  const [sugestaoMensal, setSugestaoMensal] = useState(null);
+  const [configFalhou, setConfigFalhou] = useState(false);
 
   // ── Helpers ──────────────────────────────────────────────────────────────
 
   const mesAtual   = competenciaHoje();
-  const ehMesAtual = mesSelecionado === mesAtual;
-
-  const labelMes = useMemo(() => {
-    const [y, m] = mesSelecionado.split('-').map(Number);
-    const d = new Date(y, m - 1, 1);
-    const s = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(d);
-    return s.charAt(0).toUpperCase() + s.slice(1);
-  }, [mesSelecionado]);
+  // Mês à frente só tem parcelas a vencer: não recebe lançamento novo.
+  const ehMesFuturo = mesSelecionado > mesAtual;
+  const labelMes = formatarCompetencia(mesSelecionado);
 
   const handleMesSelecionadoChange = useCallback((next) => {
     if (!/^\d{4}-\d{2}$/.test(next)) return;
     setFading(true);
     setTimeout(() => {
       setMesSelecionado(next);
-      try { localStorage.setItem('webwallet_mes_selecionado', next); } catch { /* ignora */ }
       setFading(false);
     }, 120);
   }, []);
@@ -554,32 +525,18 @@ function DashboardContent() {
     try {
       const { data } = await api.get('/wallet/meses');
       setMesesDisponiveis(data.meses || []);
-    } catch { setMesesDisponiveis([]); }
+      setMesesFalharam(false);
+    } catch { setMesesFalharam(true); }
   }, []);
 
   useEffect(() => { fetchMesesDisponiveis(); }, [fetchMesesDisponiveis]);
 
-  // Semeia metas do backend quando localStorage está vazio (sessão nova / outro browser)
-  const handleLimitesLoaded = useCallback((limitesBackend) => {
-    if (!limitesBackend || Object.keys(limitesBackend).length === 0) return;
-    const metasVazias = Object.keys(metas).length === 0 && Object.keys(gastosFixosMetas).length === 0;
-    if (!metasVazias) return;
-    const novasMetas = {};
-    const novosGfMetas = {};
-    Object.entries(limitesBackend).forEach(([k, v]) => {
-      if (k.startsWith(GASTOS_FIXOS_PREFIX)) {
-        novosGfMetas[k.slice(GASTOS_FIXOS_PREFIX.length)] = Number(v);
-      } else {
-        novasMetas[k] = Number(v);
-      }
-    });
-    salvarMetas(novasMetas, novosGfMetas);
-  }, [metas, gastosFixosMetas, salvarMetas]);
-
   // ── Transações — estado, fetch e CRUD ─────────────────────────────────────
   const {
-    transactions,
     transacoesMes,
+    limites: limitesServidor,
+    temDados,
+    erro: extratoFalhou,
     initialLoading: loading,
     loadingMes,
     saving,
@@ -591,9 +548,12 @@ function DashboardContent() {
     requestDelete,
     cancelDelete,
     confirmDelete,
-    requestDeleteAll,
-    confirmDeleteAll,
-  } = useTransactions(mesSelecionado, { notify, onMesesChanged: fetchMesesDisponiveis, onLimitesLoaded: handleLimitesLoaded });
+  } = useTransactions(mesSelecionado, { notify, onMesesChanged: fetchMesesDisponiveis });
+
+  const tentarDeNovo = () => {
+    fetchMesSelecionado({ skipCache: true });
+    if (mesesFalharam) fetchMesesDisponiveis();
+  };
 
   // ── Conexão bancária ──────────────────────────────────────────────────────
   const handleSincronizado = useCallback(() => {
@@ -610,7 +570,7 @@ function DashboardContent() {
       if (e.key !== 'Escape') return;
       if (editTx)               { setEditTx(null); return; }
       if (txModal)              { setTxModal(false); return; }
-      if (investmentModal)      { setInvestmentModal(false); setInvestmentForm({ mes: competenciaHoje(), valor: '', descricao: '' }); return; }
+      if (investmentModal)      { setInvestmentModal(false); return; }
       if (addMesModal)          { setAddMesModal(false); return; }
       if (delConfirm.open)      { cancelDelete(); return; }
       if (importModal)          { setImportModal(false); setImportData(EMPTY_IMPORT_STATE); return; }
@@ -625,22 +585,9 @@ function DashboardContent() {
     const eFuturo = addMesForm.ano > hoje.getFullYear() ||
       (addMesForm.ano === hoje.getFullYear() && addMesForm.mes > hoje.getMonth() + 1);
     if (eFuturo) { notify('Não é possível adicionar um mês futuro.', 'error'); return; }
-    if (mesesDisponiveis.includes(comp)) { notify('Este mês já está na lista.', 'error'); return; }
-    const novosMeses = [...mesesDisponiveis, comp].sort((a, b) => b.localeCompare(a));
-    setMesesDisponiveis(novosMeses);
     handleMesSelecionadoChange(comp);
     setAddMesModal(false);
   };
-
-  // ── Total investido acumulado (wallet transactions) ──────────────────────
-  useEffect(() => {
-    const comp = mesSelecionado || competenciaHoje();
-    api.get(`/wallet/total-investido?ate=${comp}`)
-      .then(res => setTotalInvestido(Number(res.data?.total || 0)))
-      .catch(err => {
-        console.error('[Dashboard] Erro ao buscar total investido:', err?.message);
-      });
-  }, [transactions, mesSelecionado]);
 
   // ── Portfólio (/investments — aba Investimentos) ─────────────────────────
   // O saldo dos ativos é derivado do ledger no backend
@@ -653,51 +600,53 @@ function DashboardContent() {
         const total = (res.investimentos || [])
           .reduce((sum, inv) => sum + Number(inv.valor || 0) + Number(inv.rendimento || 0), 0);
         setPortfolioTotal(total);
+        setPatrimonioFalhou(false);
       })
-      .catch(() => {});
+      .catch(() => setPatrimonioFalhou(true));
   }, []);
-
-  useEffect(() => {
-    refetchPatrimonio();
-    document.addEventListener('visibilitychange', refetchPatrimonio);
-    return () => document.removeEventListener('visibilitychange', refetchPatrimonio);
-  }, [refetchPatrimonio]);
 
   // ── Config da meta de investimento mensal (renda × percentual) ────────────
-  // Recarrega ao montar e ao voltar para a aba, pois a renda pode ter sido
-  // configurada na página Investimentos.
-  useEffect(() => {
-    const fetchConfig = () => {
-      obterConfigInvestimento()
-        .then(cfg => setSugestaoMensal(Number(cfg?.sugestaoMensal || 0)))
-        .catch(() => {});
-    };
-    fetchConfig();
-    document.addEventListener('visibilitychange', fetchConfig);
-    return () => document.removeEventListener('visibilitychange', fetchConfig);
+  const refetchSugestao = useCallback(() => {
+    obterConfigInvestimento()
+      .then(cfg => { setSugestaoMensal(Number(cfg?.sugestaoMensal || 0)); setConfigFalhou(false); })
+      .catch(() => setConfigFalhou(true));
   }, []);
+
+  // Carrega ao montar e ao voltar para a aba. `visibilitychange` também dispara ao sair dela,
+  // e aí não há ninguém olhando.
+  useEffect(() => {
+    const aoVoltar = () => {
+      if (document.visibilityState !== 'visible') return;
+      refetchPatrimonio();
+      refetchSugestao();
+    };
+    refetchPatrimonio();
+    refetchSugestao();
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => document.removeEventListener('visibilitychange', aoVoltar);
+  }, [refetchPatrimonio, refetchSugestao]);
 
   // ── Migração de importações legadas ──────────────────────────────────────
+  // Conferência de duplicatas exige o estado atual do servidor, e falha nela interrompe o fluxo:
+  // sem saber o que já existe, importar poderia lançar tudo em dobro.
   const fetchTransactionsByCompetencia = useCallback(async (competencias = []) => {
     const unicas = Array.from(new Set(competencias.filter(Boolean)));
-    const respostas = await Promise.all(unicas.map(async (comp) => {
-      try {
-        const { data } = await api.get(`/wallet/extrato/${comp}`);
-        return data?.transacoes || [];
-      } catch (error) {
-        if (error?.response?.status === 404) return [];
-        throw error;
-      }
-    }));
-    return respostas.flat();
+    const meses = await carregarMeses(unicas, { ignorarCache: true });
+    if (meses.some(mes => mes.falhou)) {
+      throw new Error('Não foi possível conferir o que já está lançado. Tente importar de novo.');
+    }
+    return meses.flatMap(mes => mes.extrato.transacoes);
   }, []);
 
+  // Uma tentativa por abertura. É uma ref, e não estado, porque mudar o estado reexecutava o efeito,
+  // que cancelava a própria migração antes de apagar o legado: ela recomeçava a cada abertura.
+  const migrouLegadoRef = useRef(false);
+
   useEffect(() => {
-    if (!legacyImportedTransactions.length || migratingLegacyImports) return;
-    let cancelled = false;
+    if (!legacyImportedTransactions.length || migrouLegadoRef.current) return;
+    migrouLegadoRef.current = true;
 
     const migrar = async () => {
-      setMigratingLegacyImports(true);
       try {
         const competenciasLegadas = Array.from(new Set(
           legacyImportedTransactions.map(tx => getTransactionCompetencia(tx)).filter(Boolean),
@@ -728,26 +677,24 @@ function DashboardContent() {
 
         if (payload.length) {
           const { data } = await api.post('/wallet/transacoes/importar', { transacoes: payload });
-          if (!cancelled) {
-            await importTransactionsBatch(data?.transacoes || []);
-            clearCache();
-            await fetchMesSelecionado({ silent: true, skipCache: true });
-            notify(`${payload.length} transações antigas foram migradas para o banco.`);
-          }
+          // Apaga o legado antes de qualquer outra coisa: já está no servidor.
+          clearLegacyImportedTransactions();
+          await importTransactionsBatch(data?.transacoes || []);
+          clearCache();
+          fetchMesesDisponiveis();
+          notify(`${payload.length} transações antigas deste navegador foram salvas na sua conta.`);
+          return;
         }
-        if (!cancelled) clearLegacyImportedTransactions();
+        clearLegacyImportedTransactions();
       } catch {
-        if (!cancelled) notify('Não foi possível migrar importações antigas para o banco', 'error');
-      } finally {
-        if (!cancelled) setMigratingLegacyImports(false);
+        notify('Não foi possível salvar na sua conta as importações antigas deste navegador.', 'error');
       }
     };
 
     migrar();
-    return () => { cancelled = true; };
   }, [
-    clearLegacyImportedTransactions, fetchMesSelecionado, fetchTransactionsByCompetencia,
-    importTransactionsBatch, legacyImportedTransactions, mesSelecionado, migratingLegacyImports, notify,
+    clearCache, clearLegacyImportedTransactions, fetchMesesDisponiveis, fetchTransactionsByCompetencia,
+    importTransactionsBatch, legacyImportedTransactions, notify,
   ]);
 
   // ── Import de extrato PDF ─────────────────────────────────────────────────
@@ -766,20 +713,7 @@ function DashboardContent() {
         transacoesPreparadas.map(tx => tx.data?.slice(0, 7)).filter(Boolean),
       ));
       const transacoesServidor = await fetchTransactionsByCompetencia(competenciasExtrato);
-      const chavesExistentes = new Set([
-        ...transacoesServidor.map(tx => gerarChaveTransacao({
-          data: dataCivil(getTransactionRawDate(tx)),
-          valor: tx.valor, descricao: tx.descricao,
-        })),
-        ...importedKeys,
-      ]);
-      const chavesNoArquivo = new Set();
-      const transacoesComDeduplicacao = transacoesPreparadas.map(tx => {
-        const chave = gerarChaveTransacao(tx);
-        const duplicada = chavesExistentes.has(chave) || chavesNoArquivo.has(chave);
-        chavesNoArquivo.add(chave);
-        return { ...tx, duplicada, avisoDuplicata: duplicada ? 'Possível duplicata' : null };
-      });
+      const transacoesComDeduplicacao = marcarDuplicatas(transacoesPreparadas, transacoesServidor, importedKeys);
 
       setImportData({ ...parsed, total_transacoes: transacoesComDeduplicacao.length, transacoes: transacoesComDeduplicacao });
       setImportModal(true);
@@ -839,11 +773,17 @@ function DashboardContent() {
   };
 
   // ── Salvar transação ──────────────────────────────────────────────────────
+  const abrirNovaTransacao = () => {
+    setTxForm(form => ({ ...form, data: dataSugerida(mesSelecionado) }));
+    setTxModal(true);
+  };
   const handleSaveTransaction = async () => {
     const desc = txForm.descricao.trim();
     if (!desc) return notify('Informe uma descrição', 'error');
     if (!txForm.valor) return notify('Informe o valor', 'error');
     if (Number(txForm.valor) <= 0) return notify('O valor deve ser maior que zero', 'error');
+    if (!txForm.data) return notify('Informe a data', 'error');
+    if (txForm.data > diaHoje()) return notify('Escolha uma data até hoje', 'error');
     // RW-1 / decisão #5: categoria 'Investimentos' exige destino.
     if (txForm.categoria === 'Investimentos' && !txDestino) {
       return notify('Escolha um destino para o investimento', 'error');
@@ -855,7 +795,7 @@ function DashboardContent() {
       // painel de patrimônio.
       if (txForm.categoria === 'Investimentos') refetchPatrimonio();
       setTxModal(false);
-      setTxForm({ tipo: 'despesa', valor: '', descricao: '', categoria: 'Alimentação' });
+      setTxForm(form => ({ tipo: 'despesa', valor: '', descricao: '', categoria: 'Alimentação', data: form.data }));
       setTxDestino(null);
     }
   };
@@ -873,7 +813,7 @@ function DashboardContent() {
   };
 
   // ── Investimentos ─────────────────────────────────────────────────────────
-  const resetInvestmentForm = () => { setInvestmentForm({ mes: competenciaHoje(), valor: '', descricao: '' }); setInvestDestino(null); };
+  const resetInvestmentForm = () => { setInvestmentForm({ mes: mesSelecionado, valor: '', descricao: '' }); setInvestDestino(null); };
   const openInvestmentModal = () => { resetInvestmentForm(); setInvestmentModal(true); };
   const handleSaveInvestment = async () => {
     if (!investmentForm.valor || Number(investmentForm.valor) <= 0) {
@@ -898,8 +838,8 @@ function DashboardContent() {
       fetchMesesDisponiveis();
       refetchPatrimonio();
       notify('Aporte registrado com sucesso!');
-    } catch {
-      notify('Não foi possível registrar o aporte', 'error');
+    } catch (err) {
+      notify(err?.response?.data?.erro || 'Não foi possível registrar o aporte', 'error');
     } finally {
       setSavingInvestment(false);
     }
@@ -926,10 +866,8 @@ function DashboardContent() {
 
   // ── Dados derivados ───────────────────────────────────────────────────────
   const mesesEfetivos = useMemo(() => {
-    const set = new Set(mesesDisponiveis);
-    if (!set.has(mesSelecionado)) return [mesSelecionado, ...mesesDisponiveis].sort((a, b) => b.localeCompare(a));
-    return mesesDisponiveis;
-  }, [mesesDisponiveis, mesSelecionado]);
+    return [...new Set([mesAtual, mesSelecionado, ...mesesDisponiveis])].sort((a, b) => b.localeCompare(a));
+  }, [mesesDisponiveis, mesSelecionado, mesAtual]);
 
   // RP-9: transferência fica fora dos dois totais e não existe saldo herdado do mês anterior.
   const { receitas: kpiReceitas, despesas: kpiDespesas, resultado: kpiResultado } = useMemo(
@@ -940,21 +878,18 @@ function DashboardContent() {
   // Gasto por categoria — aporte de investimento fica de fora (não é consumo).
   const gastosAtuais = useMemo(() => agregarGastosPorCategoria(transacoesMes), [transacoesMes]);
 
-  // Descarta uma meta de Investimentos porventura salva antes desta regra, para ela não
-  // voltar a somar em `totalOrcamento` nem reaparecer como card de categoria.
-  const limites = useMemo(() => {
-    const result = {};
-    Object.entries(metas).forEach(([k, v]) => { if (ehCategoriaDeGasto(k)) result[k] = v; });
-    Object.entries(gastosFixosMetas).forEach(([k, v]) => { result[GASTOS_FIXOS_PREFIX + k] = v; });
-    return result;
-  }, [metas, gastosFixosMetas]);
+  // O servidor é a única fonte das metas; elas chegam com o extrato do mês.
+  const limites = useMemo(() => limitesOrcaveis(limitesServidor), [limitesServidor]);
 
   const customCatLabels = useMemo(() => new Set(customCats.map(c => c.label)), [customCats]);
 
-  const todasCategorias = Array.from(new Set([
-    ...Object.keys(gastosAtuais),
-    ...Object.keys(limites),
-  ])).filter(c => c !== 'Salário' && c !== 'Receita' && ehCategoriaDeGasto(c) && !String(c).startsWith(GASTOS_FIXOS_PREFIX) && !String(c).startsWith('assinaturas.') && !hiddenCatLabels.includes(c) && !customCatLabels.has(c));
+  const { comLinha: todasCategorias, semLinha } = montarQuebra({
+    gastos: gastosAtuais,
+    limites,
+    ocultas: hiddenCatLabels,
+    fixas: visibleGastosFix.map(({ key }) => GASTOS_FIXOS_PREFIX + key),
+    personalizadas: customCats.map(({ label }) => label),
+  });
 
   const gpGastos = useMemo(() => {
     const result = {};
@@ -1105,20 +1040,9 @@ function DashboardContent() {
       )}
 
       {/* Modal: confirmar exclusão simples */}
-      {delConfirm.open && delConfirm.mode === 'single' && (
+      {delConfirm.open && (
         <DeleteModal
           onConfirm={confirmDelete}
-          onCancel={cancelDelete}
-        />
-      )}
-
-      {/* Modal: confirmar exclusão em massa */}
-      {delConfirm.open && delConfirm.mode === 'all' && (
-        <ConfirmActionModal
-          title="Excluir todas as transações"
-          message={`Tem certeza que deseja excluir todas as ${delConfirm.count} transações deste mês?`}
-          confirmLabel="Excluir tudo"
-          onConfirm={confirmDeleteAll}
           onCancel={cancelDelete}
         />
       )}
@@ -1147,6 +1071,14 @@ function DashboardContent() {
               <label htmlFor="tx-valor">Valor (R$)</label>
               <input id="tx-valor" type="number" min="0.01" step="0.01" placeholder="0,00" aria-label="Valor em reais"
                 value={txForm.valor} onChange={e => setTxForm({ ...txForm, valor: e.target.value })} />
+            </FormGroup>
+            <FormGroup>
+              <label htmlFor="tx-data">Data</label>
+              <input id="tx-data" type="date" max={diaHoje()} aria-label="Data da transação"
+                value={txForm.data} onChange={e => setTxForm({ ...txForm, data: e.target.value })} />
+              {txForm.data && txForm.data.slice(0, 7) !== mesSelecionado && (
+                <KpiHint>Vai entrar em {formatarCompetencia(txForm.data.slice(0, 7))}.</KpiHint>
+              )}
             </FormGroup>
             <FormGroup>
               <label htmlFor="tx-cat">Categoria</label>
@@ -1211,7 +1143,7 @@ function DashboardContent() {
             </ModalHeader>
             <FormGroup>
               <label htmlFor="inv-mes">Mês/Ano</label>
-              <input id="inv-mes" type="month" aria-label="Mês e ano do aporte" value={investmentForm.mes}
+              <input id="inv-mes" type="month" max={mesAtual} aria-label="Mês e ano do aporte" value={investmentForm.mes}
                 onChange={e => setInvestmentForm({ ...investmentForm, mes: e.target.value })} />
             </FormGroup>
             <FormGroup>
@@ -1293,13 +1225,13 @@ function DashboardContent() {
         <DashboardHeader
           mesSelecionado={mesSelecionado}
           mesesEfetivos={mesesEfetivos}
-          ehMesAtual={ehMesAtual}
+          mesAtual={mesAtual}
           isDark={isDark}
           onMesChange={handleHeaderMesChange}
           importingExtract={importingExtract}
           onImportFile={handleImportFile}
           onError={(msg) => notify(msg, 'error')}
-          onAddTransaction={() => setTxModal(true)}
+          onAddTransaction={abrirNovaTransacao}
           onMenuToggle={() => setSidebarOpen(prev => !prev)}
         />
 
@@ -1307,7 +1239,25 @@ function DashboardContent() {
           <FadeWrapper $fading={fading}>
           <ContentWrapper>
 
+            {extratoFalhou && (
+              <AvisoFalha onTentar={tentarDeNovo} tentando={loadingMes}>
+                {temDados
+                  ? `Não foi possível atualizar ${labelMes}. Você está vendo os últimos dados carregados.`
+                  : `Não foi possível carregar ${labelMes}. Verifique sua conexão.`}
+              </AvisoFalha>
+            )}
+            {mesesFalharam && !extratoFalhou && (
+              <AvisoFalha onTentar={fetchMesesDisponiveis}>
+                Não foi possível carregar a lista de meses. Pode haver meses faltando no seletor.
+              </AvisoFalha>
+            )}
+
+            {!temDados && !extratoFalhou && (
+              <KpiGrid aria-hidden="true"><SkeletonCard /><SkeletonCard /><SkeletonCard /></KpiGrid>
+            )}
+
             {/* KPI cards — ref no KpiGrid para não acumular opacity com os filhos */}
+            {temDados && (
             <KpiGrid ref={refKpi}>
               <RevealSection $visible={visKpi} $delay={0}>
                 <KpiCard $dark={isDark}>
@@ -1337,10 +1287,11 @@ function DashboardContent() {
                     <IconBox $t="bal"><Wallet size={18} /></IconBox>
                   </HiHeader>
                   <HiVal>{fmtCurrency(animResultado)}</HiVal>
-                  <HiHint>Receitas menos despesas deste mês</HiHint>
+                  <HiHint>{ehMesFuturo ? 'Só o que já está previsto para este mês' : 'Receitas menos despesas deste mês'}</HiHint>
                 </HighlightCard>
               </RevealSection>
             </KpiGrid>
+            )}
 
             {/* Contas bancárias: só aparece para quem tem a integração */}
             {sincronizacao.disponivel && (
@@ -1352,15 +1303,17 @@ function DashboardContent() {
             {/* Investimentos */}
             <RevealSection ref={refInv} $visible={visInv} $delay={40}>
               <InvestmentPanel
-                totalInvestido={totalInvestido}
                 portfolioTotal={portfolioTotal}
-                aporteMesSelecionado={aporteMesSelecionado}
-                ehMesAtual={ehMesAtual}
+                aporteMesSelecionado={temDados ? aporteMesSelecionado : null}
+                podeAportar={!ehMesFuturo}
+                falhou={patrimonioFalhou}
+                onTentarDeNovo={refetchPatrimonio}
                 onRegisterAporte={openInvestmentModal}
               />
             </RevealSection>
 
             {/* Orçamento + categorias */}
+            {temDados && (
             <RevealSection ref={refGoal} $visible={visGoal} $delay={40}>
               <GoalCards
                 totalDespesas={despesasOrcamento}
@@ -1385,18 +1338,24 @@ function DashboardContent() {
                 gpTotalGasto={gpTotalGasto}
                 gpTotalMeta={gpTotalMeta}
                 gpTotalPct={gpTotalPct}
-                onLimitesUpdated={clearCache}
+                limitesServidor={limitesServidor}
+                semLinha={semLinha}
               />
             </RevealSection>
+            )}
 
             {/* Meta de investimento mensal — semântica de cores invertida (RM-4) */}
+            {temDados && (
             <RevealSection $visible={visGoal} $delay={80}>
               <MetaInvestimentoCard
                 aportadoNoMes={aporteMesSelecionado}
                 sugestaoMensal={sugestaoMensal}
                 onConfigurarRenda={() => navigate('/investimentos')}
+                falhou={configFalhou}
+                onTentarDeNovo={refetchSugestao}
               />
             </RevealSection>
+            )}
 
             {/* Assinaturas recorrentes */}
             <RevealSection ref={refSub} $visible={visSub} $delay={40}>
@@ -1404,20 +1363,22 @@ function DashboardContent() {
             </RevealSection>
 
             {/* Tabela de transações — key={labelMes} reseta filtros/paginação ao trocar de mês */}
+            {(temDados || !extratoFalhou) && (
             <RevealSection ref={refTx} $visible={visTx} $delay={40}>
               <TransactionList
                 key={labelMes}
                 transacoesMes={transacoesMes}
-                loadingMes={loadingMes}
+                loadingMes={loadingMes || !temDados}
                 labelMes={labelMes}
                 highlightedIds={highlightedIds}
                 contas={sincronizacao.contas}
                 onEdit={openEditTransaction}
                 onDelete={requestDelete}
-                onDeleteAll={requestDeleteAll}
-                onAddFirst={() => setTxModal(true)}
+                categoriasPersonalizadas={customCats}
+                onAddFirst={ehMesFuturo ? undefined : abrirNovaTransacao}
               />
             </RevealSection>
+            )}
 
           </ContentWrapper>
           </FadeWrapper>

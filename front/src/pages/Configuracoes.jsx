@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useCallback, useContext } from 'react';
 import styled, { keyframes, css } from 'styled-components';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -12,10 +12,14 @@ import { AuthContext } from '../contexts/AuthContext';
 import { ThemeContext } from '../contexts/ThemeContext';
 import { useFinance } from '../context/FinanceContext';
 import api from '../services/api';
+import { aoLimparExtratos, carregarMeses, obterExtrato } from '../services/extratos';
+import { combinarLimites, salvarLimites } from '../services/metas';
+import { listarInvestimentos } from '../services/investments';
+import AvisoFalha from '../components/ui/AvisoFalha';
 import { rotuloTipo } from '../utils/movimentos';
-import { CAT_ICONS, competenciaHoje } from '../components/dashboard/dashboardUtils';
+import { CAT_ICONS, competenciaHoje, ehCategoriaDeGasto, formatarCompetencia } from '../components/dashboard/dashboardUtils';
 import { resolverCategoria } from '../utils/categorizador';
-import { GASTOS_FIXOS } from '../constants/gastosFixos';
+import { GASTOS_FIXOS, GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
 
 // ── Storage keys ──────────────────────────────────────────────────────────────
 const CUSTOM_CATS_KEY  = (uk) => `webwallet_custom_cats:${uk}`;
@@ -629,8 +633,11 @@ function CategoriesSection({ userKey, isDark }) {
   const {
     hiddenCatLabels: hiddenDefaults, setHiddenCatLabels: saveHiddenDefaultsCtx,
     hiddenGfKeys: hiddenGf,          setHiddenGfKeys:    saveHiddenGfCtx,
-    customCats,                      saveCustomCats:     saveCustom,
+    customCats, categoriasFalharam, recarregarCategorias,
+    criarCategoria, renomearCategoria, removerCategoria,
   } = useFinance();
+  const [salvando, setSalvando]     = useState(false);
+  const [removendo, setRemovendo]   = useState(null); // categoria à espera de confirmação
   const [editingKey, setEditingKey] = useState(null);
   const [editValue, setEditValue]   = useState('');
   const [newEmoji, setNewEmoji]     = useState('🏷️');
@@ -645,23 +652,37 @@ function CategoriesSection({ userKey, isDark }) {
     setTimeout(() => setNotify(null), 3000);
   };
 
-  const handleAdd = () => {
+  /** Executa uma mudança no servidor e diz se deu certo. */
+  const salvar = async (acao, sucesso) => {
+    setSalvando(true);
+    try {
+      await acao();
+      showToast(sucesso);
+      return true;
+    } catch (err) {
+      showToast(err?.response?.data?.erro || 'Não foi possível salvar. Tente de novo.', 'error');
+      return false;
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const handleAdd = async () => {
     const name = newName.trim();
     if (!name) return showToast('Digite um nome para a categoria.', 'error');
     const allLabels = [...DEFAULT_CATS.map(c => c.label), ...customCats.map(c => c.label)];
     if (allLabels.some(l => l.toLowerCase() === name.toLowerCase())) {
       return showToast('Já existe uma categoria com esse nome.', 'error');
     }
-    const key = `custom_${Date.now()}`;
-    saveCustom([...customCats, { key, label: name, icon: newEmoji, isDefault: false }]);
+    if (!await salvar(() => criarCategoria(name, newEmoji), `"${name}" adicionada com sucesso!`)) return;
     setNewName('');
     setNewEmoji('🏷️');
-    showToast(`"${name}" adicionada com sucesso!`);
   };
 
-  const handleDeleteCustom = (key) => {
-    saveCustom(customCats.filter(c => c.key !== key));
-    showToast('Categoria removida.');
+  const confirmarRemocao = async () => {
+    const { key, label } = removendo;
+    const ok = await salvar(() => removerCategoria(key), `"${label}" removida. Os lançamentos passaram para Outros.`);
+    if (ok) setRemovendo(null);
   };
 
   const handleHideDefault = (key) => {
@@ -686,9 +707,9 @@ function CategoriesSection({ userKey, isDark }) {
 
   const startEdit = (cat) => { setEditingKey(cat.key); setEditValue(cat.label); };
 
-  const confirmEdit = (key) => {
+  const confirmEdit = async (key) => {
     const name = editValue.trim();
-    if (!name) return setEditingKey(null);
+    if (!name || name === customCats.find(c => c.key === key)?.label) return setEditingKey(null);
     const allLabels = [
       ...DEFAULT_CATS.map(c => c.label),
       ...customCats.filter(c => c.key !== key).map(c => c.label),
@@ -697,9 +718,11 @@ function CategoriesSection({ userKey, isDark }) {
       showToast('Já existe uma categoria com esse nome.', 'error');
       return setEditingKey(null);
     }
-    saveCustom(customCats.map(c => c.key === key ? { ...c, label: name } : c));
-    setEditingKey(null);
-    showToast('Categoria renomeada!');
+    const ok = await salvar(
+      () => renomearCategoria(key, name),
+      'Categoria renomeada! Os lançamentos e as metas acompanharam.',
+    );
+    if (ok) setEditingKey(null);
   };
 
   const visibleDefaults = DEFAULT_CATS.filter(c => !hiddenDefaults.includes(c.key));
@@ -811,7 +834,14 @@ function CategoriesSection({ userKey, isDark }) {
           </div>
         </PanelHeader>
         <PanelBody>
-          {customCats.length === 0 ? (
+          {categoriasFalharam && (
+            <div style={{ marginBottom: '1rem' }}>
+              <AvisoFalha onTentar={recarregarCategorias}>
+                Não foi possível carregar suas categorias. Até lá não dá para criar, renomear ou remover.
+              </AvisoFalha>
+            </div>
+          )}
+          {customCats.length === 0 ? !categoriasFalharam && (
             <p style={{ color: 'var(--cfg-muted)', fontSize: '0.875rem', textAlign: 'center', padding: '1rem 0' }}>
               Nenhuma categoria personalizada ainda. Crie a primeira abaixo!
             </p>
@@ -823,28 +853,49 @@ function CategoriesSection({ userKey, isDark }) {
                   {editingKey === cat.key ? (
                     <>
                       <InlineInput
+                        aria-label={`Novo nome de ${cat.label}`}
+                        maxLength={60}
                         value={editValue}
                         onChange={e => setEditValue(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') confirmEdit(cat.key); if (e.key === 'Escape') setEditingKey(null); }}
                         autoFocus
                       />
                       <CatActions style={{ opacity: 1 }}>
-                        <IconBtn onClick={() => confirmEdit(cat.key)}><Check size={13} /></IconBtn>
-                        <IconBtn $danger onClick={() => setEditingKey(null)}><X size={13} /></IconBtn>
+                        <IconBtn onClick={() => confirmEdit(cat.key)} disabled={salvando} aria-label="Salvar nome"><Check size={13} /></IconBtn>
+                        <IconBtn $danger onClick={() => setEditingKey(null)} aria-label="Cancelar"><X size={13} /></IconBtn>
                       </CatActions>
                     </>
                   ) : (
                     <>
                       <CatName>{cat.label}</CatName>
-                      <CatActions>
-                        <IconBtn onClick={() => startEdit(cat)}><Pencil size={13} /></IconBtn>
-                        <IconBtn $danger onClick={() => handleDeleteCustom(cat.key)}><Trash2 size={13} /></IconBtn>
-                      </CatActions>
+                      {!categoriasFalharam && (
+                        <CatActions>
+                          <IconBtn onClick={() => startEdit(cat)} aria-label={`Renomear ${cat.label}`}><Pencil size={13} /></IconBtn>
+                          <IconBtn $danger onClick={() => setRemovendo(cat)} aria-label={`Remover ${cat.label}`}><Trash2 size={13} /></IconBtn>
+                        </CatActions>
+                      )}
                     </>
                   )}
                 </CatCard>
               ))}
             </CatGrid>
+          )}
+
+          {removendo && (
+            <HiddenPanel role="alertdialog" aria-label={`Remover ${removendo.label}`}>
+              <HiddenPanelTitle><AlertCircle size={15} /> Remover "{removendo.label}"?</HiddenPanelTitle>
+              <PanelDesc>
+                Os lançamentos dela passam para Outros e o limite é removido. Isso não pode ser desfeito.
+              </PanelDesc>
+              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.875rem' }}>
+                <PrimaryBtn onClick={confirmarRemocao} disabled={salvando}>
+                  {salvando ? 'Removendo...' : 'Remover categoria'}
+                </PrimaryBtn>
+                <RestoreBtn style={{ width: 'auto', padding: '0 0.875rem' }} onClick={() => setRemovendo(null)} disabled={salvando}>
+                  Manter
+                </RestoreBtn>
+              </div>
+            </HiddenPanel>
           )}
 
           <AddCatPanel>
@@ -860,11 +911,13 @@ function CategoriesSection({ userKey, isDark }) {
             <AddCatRow>
               <TextInput
                 placeholder="Nome da categoria..."
+                aria-label="Nome da nova categoria"
+                maxLength={60}
                 value={newName}
                 onChange={e => setNewName(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') handleAdd(); }}
               />
-              <PrimaryBtn onClick={handleAdd} disabled={!newName.trim()}>
+              <PrimaryBtn onClick={handleAdd} disabled={!newName.trim() || salvando || categoriasFalharam}>
                 <Plus size={15} /> Adicionar
               </PrimaryBtn>
             </AddCatRow>
@@ -877,14 +930,24 @@ function CategoriesSection({ userKey, isDark }) {
 
 // ── SECTION: Metas ────────────────────────────────────────────────────────────
 function GoalsSection({ userKey, isDark }) {
-  const { metas, gastosFixosMetas, salvarMetas, customCats } = useFinance();
-  const [localMetas, setLocalMetas] = useState({});
-  const [localGfMetas, setLocalGfMetas] = useState({});
+  const { customCats } = useFinance();
+  const mes = competenciaHoje();
+  // null = ainda não carregado: sem isso, salvar apagaria os limites que a tela não chegou a ver.
+  const [limites, setLimites] = useState(null);
+  const [falhou, setFalhou] = useState(false);
+  const [edicoes, setEdicoes] = useState({});
+  const [salvando, setSalvando] = useState(false);
+  const [erroAoSalvar, setErroAoSalvar] = useState('');
   const [savingsRate, setSavingsRate] = useState(10);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => { setLocalMetas({ ...metas }); }, [metas]);
-  useEffect(() => { setLocalGfMetas({ ...gastosFixosMetas }); }, [gastosFixosMetas]);
+  const carregar = useCallback(() => obterExtrato(mes)
+    .then((extrato) => { setLimites(extrato.limites); setFalhou(false); })
+    .catch(() => setFalhou(true)), [mes]);
+  useEffect(() => {
+    carregar();
+    return aoLimparExtratos(carregar);
+  }, [carregar]);
   useEffect(() => {
     try {
       const raw = localStorage.getItem(SAVINGS_RATE_KEY(userKey));
@@ -892,25 +955,36 @@ function GoalsSection({ userKey, isDark }) {
     } catch { /* noop */ }
   }, [userKey]);
 
+  const valorDe = (chave) => Number(edicoes[chave] ?? limites?.[chave] ?? 0);
+
   const allRegular = [
-    ...DEFAULT_CATS,
+    ...DEFAULT_CATS.filter(c => c.label !== 'Salário' && ehCategoriaDeGasto(c.label)),
     ...customCats.map(c => ({ key: c.key, label: c.label, icon: c.icon })),
   ];
 
   const setMeta = (key, val) => {
     const num = Math.max(0, Number(val) || 0);
-    setLocalMetas(prev => ({ ...prev, [key]: num }));
+    setEdicoes(prev => ({ ...prev, [key]: num }));
   };
-  const setGfMeta = (key, val) => {
-    const num = Math.max(0, Number(val) || 0);
-    setLocalGfMetas(prev => ({ ...prev, [key]: num }));
-  };
+  const setGfMeta = (key, val) => setMeta(GASTOS_FIXOS_PREFIX + key, val);
 
-  const handleSave = () => {
-    salvarMetas(localMetas, localGfMetas);
+  const handleSave = async () => {
     localStorage.setItem(SAVINGS_RATE_KEY(userKey), String(savingsRate));
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    setSaved(false);
+    setErroAoSalvar('');
+    setSalvando(true);
+    try {
+      const novos = combinarLimites(limites, edicoes);
+      await salvarLimites(mes, novos);
+      setLimites(novos);
+      setEdicoes({});
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch {
+      setErroAoSalvar('Não foi possível salvar as metas. Tente de novo.');
+    } finally {
+      setSalvando(false);
+    }
   };
 
   const MAX_META = 10000;
@@ -951,14 +1025,27 @@ function GoalsSection({ userKey, isDark }) {
           <div>
             <PanelTitle><Sliders size={18} /> Limites por categoria</PanelTitle>
             <PanelDesc>
-              Defina o limite máximo de gastos por categoria. Use R$ 0 para sem limite.
+              Valem para {formatarCompetencia(mes)} e para os meses seguintes, até você mudar. Use R$ 0 para
+              sem limite.
             </PanelDesc>
           </div>
         </PanelHeader>
         <PanelBody>
+          {falhou && (
+            <div style={{ marginBottom: '1rem' }}>
+              <AvisoFalha onTentar={carregar}>
+                {limites
+                  ? 'Não foi possível atualizar suas metas. Estas são as últimas carregadas.'
+                  : 'Não foi possível carregar suas metas.'}
+              </AvisoFalha>
+            </div>
+          )}
+          {!limites && !falhou && <PanelDesc>Carregando suas metas…</PanelDesc>}
+          {limites && (
+          <>
           <GoalsGrid>
             {allRegular.map(cat => {
-              const val = localMetas[cat.label] || 0;
+              const val = valorDe(cat.label);
               const pct = Math.min(100, (val / MAX_META) * 100);
               return (
                 <GoalCard key={cat.key}>
@@ -977,6 +1064,7 @@ function GoalsSection({ userKey, isDark }) {
                     type="number" min={0} max={99999} step={50}
                     value={val || ''}
                     placeholder="R$ 0"
+                    aria-label={`Limite de ${cat.label}`}
                     onChange={e => setMeta(cat.label, e.target.value)}
                   />
                 </GoalCard>
@@ -987,7 +1075,7 @@ function GoalsSection({ userKey, isDark }) {
           <DividerLabel>Gastos fixos</DividerLabel>
           <GoalsGrid>
             {GASTOS_FIXOS.map(gf => {
-              const val = localGfMetas[gf.key] || 0;
+              const val = valorDe(GASTOS_FIXOS_PREFIX + gf.key);
               const pct = Math.min(100, (val / MAX_META) * 100);
               return (
                 <GoalCard key={gf.key}>
@@ -1006,6 +1094,7 @@ function GoalsSection({ userKey, isDark }) {
                     type="number" min={0} max={99999} step={50}
                     value={val || ''}
                     placeholder="R$ 0"
+                    aria-label={`Limite de ${gf.label}`}
                     onChange={e => setGfMeta(gf.key, e.target.value)}
                   />
                 </GoalCard>
@@ -1014,15 +1103,20 @@ function GoalsSection({ userKey, isDark }) {
           </GoalsGrid>
 
           <div style={{ marginTop: '1.25rem', display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <SaveGoalsBtn onClick={handleSave}>
-              <Save size={16} /> Salvar todas as metas
+            <SaveGoalsBtn onClick={handleSave} disabled={salvando}>
+              <Save size={16} /> {salvando ? 'Salvando...' : 'Salvar todas as metas'}
             </SaveGoalsBtn>
+            {erroAoSalvar && (
+              <span role="alert" style={{ color: '#ef4444', fontSize: '0.875rem', fontWeight: 600 }}>{erroAoSalvar}</span>
+            )}
             {saved && (
               <span style={{ color: '#60a5fa', fontSize: '0.875rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <CheckCircle2 size={15} /> Salvo com sucesso!
               </span>
             )}
           </div>
+          </>
+          )}
         </PanelBody>
       </Panel>
     </>
@@ -1032,8 +1126,7 @@ function GoalsSection({ userKey, isDark }) {
 // ── SECTION: Exportar ─────────────────────────────────────────────────────────
 const MONTHS_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
-function ExportSection({ userKey }) {
-  const { metas, gastosFixosMetas, investimentos } = useFinance();
+function ExportSection() {
   const hoje = competenciaHoje();
   const [todayYear, todayMonthNum] = hoje.split('-').map(Number);
 
@@ -1043,34 +1136,35 @@ function ExportSection({ userKey }) {
   const [loadingJSON, setLoadingJSON]     = useState(false);
   const [mesesDisponiveis, setMesesDisp]  = useState([]);
   const [loadingMeses, setLoadingMeses]   = useState(true);
+  const [mesesFalharam, setMesesFalharam] = useState(false);
+  const [erroExportar, setErroExportar]   = useState('');
 
   // Picker interaction state
   const [pickerYear, setPickerYear] = useState(todayYear);
   const [selecting, setSelecting]   = useState(false);
   const [hovered, setHovered]       = useState(null);
 
-  // Fetch available months on mount
-  useEffect(() => {
-    const fetch = async () => {
-      try {
-        const res = await api.get('/wallet/meses');
-        const meses = (res.data?.meses || []).slice().sort();
-        setMesesDisp(meses);
-        if (meses.length > 0) {
-          const ultimo   = meses[meses.length - 1];
-          const primeiro = meses.length > 1 ? meses[meses.length - 2] : ultimo;
-          setFromMonth(primeiro);
-          setToMonth(ultimo);
-          setPickerYear(Number(ultimo.split('-')[0]));
-        }
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setLoadingMeses(false);
+  // Mês à frente só tem parcelas a vencer: não é sugerido nem oferecido.
+  const carregarMesesDisponiveis = useCallback(async () => {
+    setLoadingMeses(true);
+    setMesesFalharam(false);
+    try {
+      const res = await api.get('/wallet/meses');
+      const meses = (res.data?.meses || []).filter(mes => mes <= hoje).sort();
+      setMesesDisp(meses);
+      if (meses.length > 0) {
+        const ultimo = meses[meses.length - 1];
+        setFromMonth(meses[meses.length - 2] || ultimo);
+        setToMonth(ultimo);
+        setPickerYear(Number(ultimo.split('-')[0]));
       }
-    };
-    fetch();
-  }, []);
+    } catch {
+      setMesesFalharam(true);
+    } finally {
+      setLoadingMeses(false);
+    }
+  }, [hoje]);
+  useEffect(() => { carregarMesesDisponiveis(); }, [carregarMesesDisponiveis]);
 
   // Derive the visible range (with hover preview during selection)
   const getEffRange = () => {
@@ -1125,19 +1219,17 @@ function ExportSection({ userKey }) {
     ? fmtMonthLabel(hovered)
     : fmtMonthLabel(fromMonth);
 
+  /** Arquivo com mês faltando pareceria completo: se algum falhar, nada é baixado. */
   const fetchTransactions = async () => {
-    if (!fromMonth || !toMonth) return [];
-    const months = listMonthsBetween(fromMonth, toMonth);
-    const all = [];
-    for (const comp of months) {
-      try {
-        const res = await api.get(`/wallet/extrato/${comp}`);
-        const txs = res.data?.transacoes || res.data?.transactions || [];
-        all.push(...txs.map(t => ({ ...t, competencia: comp })));
-      } catch { /* skip months with no data */ }
+    const meses = await carregarMeses(listMonthsBetween(fromMonth, toMonth), { ignorarCache: true });
+    const falhas = meses.filter(m => m.falhou).map(m => formatarCompetencia(m.competencia));
+    if (falhas.length) {
+      setErroExportar(`Não foi possível buscar ${falhas.join(', ')}. O arquivo não foi gerado: tente de novo.`);
+      return null;
     }
-    return all;
+    return meses.flatMap(m => m.extrato.transacoes.map(t => ({ ...t, competencia: m.competencia })));
   };
+  const avisarFalha = () => setErroExportar('Não foi possível gerar o arquivo. Tente de novo.');
 
   const downloadFile = (content, filename, mime) => {
     const blob = new Blob([content], { type: mime });
@@ -1149,8 +1241,10 @@ function ExportSection({ userKey }) {
 
   const handleCSV = async () => {
     setLoadingCSV(true);
+    setErroExportar('');
     try {
       const txs = await fetchTransactions();
+      if (!txs) return;
       const rows = [
         ['Data', 'Descrição', 'Valor (R$)', 'Tipo', 'Categoria', 'Competência'],
         ...txs.map(t => [
@@ -1164,8 +1258,8 @@ function ExportSection({ userKey }) {
       ];
       const csv = rows.map(r => r.join(';')).join('\n');
       downloadFile('﻿' + csv, `waltrix_${fromMonth}_${toMonth}.csv`, 'text/csv;charset=utf-8');
-    } catch (e) {
-      console.error(e);
+    } catch {
+      avisarFalha();
     } finally {
       setLoadingCSV(false);
     }
@@ -1173,19 +1267,31 @@ function ExportSection({ userKey }) {
 
   const handleJSON = async () => {
     setLoadingJSON(true);
+    setErroExportar('');
     try {
       const txs = await fetchTransactions();
+      if (!txs) return;
+      const [{ limites }, { investimentos }] = await Promise.all([obterExtrato(hoje), listarInvestimentos()]);
+      const metas = {};
+      const gastosFixosMetas = {};
+      Object.entries(limites).forEach(([categoria, valor]) => {
+        if (categoria.startsWith(GASTOS_FIXOS_PREFIX)) {
+          gastosFixosMetas[categoria.slice(GASTOS_FIXOS_PREFIX.length)] = valor;
+        } else {
+          metas[categoria] = valor;
+        }
+      });
       const payload = {
         exportedAt: new Date().toISOString(),
         periodo: { de: fromMonth, ate: toMonth },
         transacoes: txs.map(t => ({ ...t, categoria: resolverCategoria(t.categoria) })),
         metas,
         gastosFixosMetas,
-        investimentos,
+        investimentos: investimentos || [],
       };
       downloadFile(JSON.stringify(payload, null, 2), `waltrix_backup_${hoje}.json`, 'application/json');
-    } catch (e) {
-      console.error(e);
+    } catch {
+      avisarFalha();
     } finally {
       setLoadingJSON(false);
     }
@@ -1238,6 +1344,10 @@ function ExportSection({ userKey }) {
             <div style={{ textAlign: 'center', padding: '1.5rem 0', color: 'var(--cfg-muted)', fontSize: '0.85rem' }}>
               Carregando meses disponíveis…
             </div>
+          ) : mesesFalharam ? (
+            <AvisoFalha onTentar={carregarMesesDisponiveis}>
+              Não foi possível carregar os meses disponíveis.
+            </AvisoFalha>
           ) : mesesDisponiveis.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '1.5rem 0.5rem' }}>
               <p style={{ margin: '0 0 0.35rem', fontSize: '1.75rem', lineHeight: 1 }}>📭</p>
@@ -1293,6 +1403,10 @@ function ExportSection({ userKey }) {
           )}
         </PickerBody>
       </PickerCard>
+
+      {erroExportar && (
+        <p role="alert" style={{ color: '#ef4444', fontSize: '0.875rem', fontWeight: 600 }}>{erroExportar}</p>
+      )}
 
       {/* ── Export format cards ───────────────────────────────────────────── */}
       <ExportGrid>
@@ -1496,7 +1610,7 @@ export default function Configuracoes() {
               <GoalsSection userKey={userKey} isDark={isDark} />
             )}
             {section === 'exportar' && (
-              <ExportSection userKey={userKey} />
+              <ExportSection />
             )}
           </ContentWrapper>
         </ContentArea>

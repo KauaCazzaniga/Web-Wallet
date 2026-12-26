@@ -32,7 +32,6 @@ const defaultProps = {
   highlightedIds: [],
   onEdit: vi.fn(),
   onDelete: vi.fn(),
-  onDeleteAll: vi.fn(),
   onAddFirst: vi.fn(),
 };
 
@@ -144,16 +143,9 @@ describe('TransactionList — exibição de transações', () => {
     expect(onEdit).toHaveBeenCalledWith(tx);
   });
 
-  it('exibe botão "Excluir tudo" quando há transações e sem filtro', () => {
+  it('não oferece excluir todas as transações do mês', () => {
     renderList({ transacoesMes: [makeTx()] });
-    expect(screen.getByText(/excluir tudo/i)).toBeInTheDocument();
-  });
-
-  it('chama onDeleteAll ao clicar em excluir tudo', async () => {
-    const onDeleteAll = vi.fn();
-    const { user } = renderList({ transacoesMes: [makeTx()], onDeleteAll });
-    await user.click(screen.getByText(/excluir tudo/i));
-    expect(onDeleteAll).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/excluir tudo/i)).not.toBeInTheDocument();
   });
 
   it('aplica estilo de destaque para transações highlighted', () => {
@@ -247,12 +239,19 @@ describe('TransactionList — filtro de categoria', () => {
     expect(screen.queryByText('Mercado')).not.toBeInTheDocument();
   });
 
-  it('oculta o botão "Excluir tudo" quando há filtro ativo', async () => {
-    const txs = [makeTx({ categoria: 'Alimentação' })];
-    const { user } = renderList({ transacoesMes: txs });
-    const select = screen.getByRole('combobox', { name: /filtrar por categoria/i });
-    await user.selectOptions(select, 'Alimentação');
-    expect(screen.queryByText(/excluir tudo/i)).not.toBeInTheDocument();
+  it('filtra por categoria personalizada', async () => {
+    const { user } = renderList({
+      transacoesMes: [makeTx({ _id: 'a', descricao: 'Hotel', categoria: 'Viagem' }), makeTx({ _id: 'b' })],
+      categoriasPersonalizadas: [{ label: 'Viagem', icon: '✈️' }],
+    });
+    await user.selectOptions(screen.getByRole('combobox', { name: /filtrar por categoria/i }), 'Viagem');
+    expect(screen.getByText('Hotel')).toBeInTheDocument();
+    expect(screen.queryByText('Mercado')).not.toBeInTheDocument();
+  });
+
+  it('em mês futuro não convida a adicionar transação', () => {
+    renderList({ transacoesMes: [], onAddFirst: undefined });
+    expect(screen.queryByText(/adicionar primeira/i)).not.toBeInTheDocument();
   });
 });
 

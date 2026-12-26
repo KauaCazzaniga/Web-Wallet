@@ -1,7 +1,7 @@
 // Testa as features adicionadas no polish sprint de 2026-05-12:
 // NAV_ITEMS, activeTab via pathname, AIFloatBtn + AIAdvisor, FadeWrapper, RevealSection
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthContext } from '../contexts/AuthContext';
@@ -30,8 +30,9 @@ vi.mock('../services/investments', () => ({
 
 // Sub-componentes stubados para isolar testes ao Dashboard
 vi.mock('../components/dashboard/DashboardHeader',  () => ({
-  default: ({ onAddTransaction }) => (
-    <div data-testid="dashboard-header">
+  default: ({ onAddTransaction, mesSelecionado, mesesEfetivos, onMesChange }) => (
+    <div data-testid="dashboard-header" data-mes={mesSelecionado}>
+      {mesesEfetivos.map((mes) => <button key={mes} type="button" onClick={() => onMesChange(mes)}>{mes}</button>)}
       <button type="button" onClick={onAddTransaction}>Nova transação</button>
     </div>
   ),
@@ -58,17 +59,17 @@ vi.mock('../hooks/useCountUp', () => ({
 }));
 // Spy compartilhado para asserir que addTransaction NÃO é chamado sem destino.
 const addTransactionSpy = vi.fn().mockResolvedValue(true);
+// Permite a cada teste mudar o que o hook devolve (falha, mês sem dados).
+const estadoDoHook = vi.hoisted(() => ({}));
 vi.mock('../hooks/useTransactions', () => ({
-  useTransactions: () => ({
-    transactions: [], transacoesMes: [], resumoMes: {
-      saldo_inicial: 0, total_receitas: 0, total_despesas: 0, saldo_atual: 0,
-    },
+  useTransactions: (mes) => ({
+    transacoesMes: [], limites: {}, temDados: true, erro: false, mes,
     initialLoading: false, loadingMes: false, saving: false,
-    delConfirm: { open: false, mode: 'single', id: null, count: 0 },
+    delConfirm: { open: false, id: null },
     fetchMesSelecionado: vi.fn(), clearCache: vi.fn(), addTransaction: addTransactionSpy,
     editTransaction: vi.fn(),
     requestDelete: vi.fn(), cancelDelete: vi.fn(), confirmDelete: vi.fn(),
-    requestDeleteAll: vi.fn(), confirmDeleteAll: vi.fn(),
+    ...estadoDoHook,
   }),
 }));
 
@@ -90,16 +91,13 @@ const financeValue = {
   highlightedIds: [],
   legacyImportedTransactions: [],
   importedKeys: new Set(),
-  metas: {},
-  gastosFixosMetas: {},
-  salvarMetas: vi.fn(),
   importTransactionsBatch: vi.fn(),
   addImportedKeys: vi.fn(),
   clearLegacyImportedTransactions: vi.fn(),
   visibleCats: ['Alimentação', 'Transporte', 'Investimentos'],
   visibleCatIcons: {},
   visibleGastosFix: [],
-  hiddenCatLabels: {},
+  hiddenCatLabels: [],
   customCats: [],
 };
 
@@ -202,6 +200,68 @@ describe('Dashboard — sub-componentes principais', () => {
   it('renderiza TransactionList', async () => {
     renderDashboard();
     await waitFor(() => expect(screen.getByTestId('transaction-list')).toBeInTheDocument());
+  });
+});
+
+describe('Dashboard — mês', () => {
+  const agora = new Date();
+  const mesAtual = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}`;
+
+  beforeEach(() => { addTransactionSpy.mockClear(); });
+
+  it('abre no mês atual mesmo com outro mês guardado da última visita', async () => {
+    localStorage.setItem('webwallet_mes_selecionado', '2020-01');
+    renderDashboard();
+    expect(await screen.findByTestId('dashboard-header')).toHaveAttribute('data-mes', mesAtual);
+    localStorage.removeItem('webwallet_mes_selecionado');
+  });
+
+  it('lança com a data escolhida e avisa quando ela cai em outro mês', async () => {
+    const { user } = renderDashboard();
+    await user.click(await screen.findByRole('button', { name: /nova transação/i }));
+    await user.type(screen.getByLabelText('Descrição da transação'), 'Farmácia');
+    await user.type(screen.getByLabelText('Valor em reais'), '30');
+    fireEvent.change(screen.getByLabelText('Data da transação'), { target: { value: '2025-03-15' } });
+    expect(screen.getByText('Vai entrar em Março de 2025.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^salvar$/i }));
+    await waitFor(() => expect(addTransactionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ data: '2025-03-15', descricao: 'Farmácia' }),
+    ));
+  });
+
+  it('não aceita data futura', async () => {
+    const { user } = renderDashboard();
+    await user.click(await screen.findByRole('button', { name: /nova transação/i }));
+    await user.type(screen.getByLabelText('Descrição da transação'), 'Farmácia');
+    await user.type(screen.getByLabelText('Valor em reais'), '30');
+    fireEvent.change(screen.getByLabelText('Data da transação'), { target: { value: '2099-01-01' } });
+    await user.click(screen.getByRole('button', { name: /^salvar$/i }));
+    expect(await screen.findByText('Escolha uma data até hoje')).toBeInTheDocument();
+    expect(addTransactionSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('Dashboard — falha ao carregar', () => {
+  afterEach(() => { Object.keys(estadoDoHook).forEach((k) => delete estadoDoHook[k]); });
+
+  it('sem nada carregado, mostra erro no lugar de zeros e de lista vazia', async () => {
+    const fetchMesSelecionado = vi.fn();
+    Object.assign(estadoDoHook, { erro: true, temDados: false, limites: null, fetchMesSelecionado });
+    const { user } = renderDashboard();
+    expect(await screen.findByText(/Não foi possível carregar .*Verifique sua conexão/)).toBeInTheDocument();
+    expect(screen.queryByText('Resultado do mês')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('goal-cards')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('transaction-list')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(fetchMesSelecionado).toHaveBeenCalled();
+  });
+
+  it('com dados anteriores, mantém os números e avisa que estão defasados', async () => {
+    Object.assign(estadoDoHook, { erro: true });
+    renderDashboard();
+    expect(await screen.findByText(/Você está vendo os últimos dados carregados/)).toBeInTheDocument();
+    expect(screen.getByText('Resultado do mês')).toBeInTheDocument();
+    expect(screen.getByTestId('transaction-list')).toBeInTheDocument();
   });
 });
 

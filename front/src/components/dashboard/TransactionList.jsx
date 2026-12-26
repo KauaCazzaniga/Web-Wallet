@@ -195,8 +195,8 @@ const ALL_CAT_OPTIONS = [
  * @param {Array}    contas         - Contas bancárias, para nomear a conta de cada lançamento
  * @param {Function} onEdit         - Callback ao clicar em editar (recebe a transação)
  * @param {Function} onDelete       - Callback ao clicar em excluir (recebe a transação)
- * @param {Function} onDeleteAll    - Callback ao clicar em "Excluir tudo"
- * @param {Function} onAddFirst     - Abre o modal de nova transação (estado vazio)
+ * @param {Array}    categoriasPersonalizadas - `{ label, icon }`, para o filtro
+ * @param {Function} [onAddFirst]   - Abre o modal de nova transação (estado vazio); ausente em mês futuro
  */
 export default function TransactionList({
   transacoesMes,
@@ -206,7 +206,7 @@ export default function TransactionList({
   contas = [],
   onEdit,
   onDelete,
-  onDeleteAll,
+  categoriasPersonalizadas = [],
   onAddFirst,
 }) {
   const [searchRaw, setSearchRaw]     = useState('');
@@ -277,13 +277,10 @@ export default function TransactionList({
           {ALL_CAT_OPTIONS.map(opt => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
+          {categoriasPersonalizadas.map(({ label, icon }) => (
+            <option key={`propria-${label}`} value={label}>{icon} {label}</option>
+          ))}
         </CatSelect>
-
-        {transacoesMes.length > 0 && !hasFilter && (
-          <TextLink type="button" onClick={onDeleteAll} style={{ marginLeft: 'auto' }}>
-            <Trash2 size={14} /> Excluir tudo
-          </TextLink>
-        )}
       </FilterBar>
 
       <TableScroll>
@@ -311,7 +308,7 @@ export default function TransactionList({
                 {hasFilter
                   ? 'Nenhuma transação encontrada para este filtro.'
                   : `Nenhuma transação em ${labelMes}.`}
-                {!hasFilter && (
+                {!hasFilter && onAddFirst && (
                   <EmptyBtn onClick={onAddFirst}>
                     + Adicionar primeira transação
                   </EmptyBtn>
