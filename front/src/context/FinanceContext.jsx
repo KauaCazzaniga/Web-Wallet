@@ -12,8 +12,6 @@ import {
 import { enviarMetasLocais } from '../services/metas';
 
 const LEGACY_IMPORTS_PREFIX   = '@WebWallet:imports:';
-const INVESTMENTS_STORAGE_KEY = 'webwallet_investimentos';
-const HIGHLIGHT_DURATION      = 3000;
 const toImportKeysKey = (userKey) => `@WebWallet:import-keys:${String(userKey || 'anon').replace(/[^\w@.-]/g, '_')}`;
 
 const HIDDEN_CATS_KEY  = (uk) => `webwallet_hidden_cats:${uk}`;
@@ -27,17 +25,13 @@ export const FinanceContext = createContext(null);
 
 export const FinanceProvider = ({ children, userKey }) => {
   const legacyImportsKey = useMemo(() => toLegacyImportsKey(userKey), [userKey]);
-  const [investimentos, setInvestimentos] = useState([]);
-  const [highlightedIds, setHighlightedIds] = useState([]);
   const [legacyImportedTransactions, setLegacyImportedTransactions] = useState([]);
-  const [investimentosHydrated, setInvestimentosHydrated] = useState(false);
   const [hiddenCatLabels, setHiddenCatLabelsRaw] = useState([]);
   const [hiddenGfKeys, setHiddenGfKeysRaw] = useState([]);
   const [hiddenHydrated, setHiddenHydrated] = useState(false);
   const [customCats, setCustomCats] = useState([]);
   const [categoriasFalharam, setCategoriasFalharam] = useState(false);
   const [importedKeys, setImportedKeys] = useState(() => new Set());
-  const highlightTimerRef = useRef(null);
   // Só a carga mais recente vale: a pessoa pode sair e entrar com outra conta no meio.
   const cargaCategoriasRef = useRef(0);
 
@@ -49,22 +43,6 @@ export const FinanceProvider = ({ children, userKey }) => {
       setLegacyImportedTransactions([]);
     }
   }, [legacyImportsKey]);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(INVESTMENTS_STORAGE_KEY);
-      setInvestimentos(raw ? JSON.parse(raw) : []);
-    } catch {
-      setInvestimentos([]);
-    } finally {
-      setInvestimentosHydrated(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!investimentosHydrated) return;
-    localStorage.setItem(INVESTMENTS_STORAGE_KEY, JSON.stringify(investimentos));
-  }, [investimentos, investimentosHydrated]);
 
   // Metas que só existiam neste navegador vão para o servidor. Falha não incomoda ninguém: elas
   // continuam guardadas e a próxima abertura tenta de novo.
@@ -152,32 +130,6 @@ export const FinanceProvider = ({ children, userKey }) => {
     }
   }, [userKey]);
 
-  useEffect(() => () => {
-    if (highlightTimerRef.current) {
-      clearTimeout(highlightTimerRef.current);
-    }
-  }, []);
-
-  const ativarDestaques = (ids) => {
-    if (highlightTimerRef.current) {
-      clearTimeout(highlightTimerRef.current);
-    }
-
-    setHighlightedIds(ids);
-    highlightTimerRef.current = setTimeout(() => {
-      setHighlightedIds([]);
-    }, HIGHLIGHT_DURATION);
-  };
-
-  const importTransactionsBatch = useCallback(async (transactions = []) => {
-    const ids = transactions
-      .map((transaction) => transaction?._id)
-      .filter(Boolean);
-
-    ativarDestaques(ids);
-    return transactions;
-  }, []);
-
   /**
    * Persiste um conjunto de chaves de transações já importadas no localStorage.
    * Usado para deduplicação cross-session ao re-importar o mesmo extrato.
@@ -195,34 +147,6 @@ export const FinanceProvider = ({ children, userKey }) => {
       return next;
     });
   }, [userKey]);
-
-  const adicionarAporte = useCallback((mes, valor, descricao = '') => {
-    const mesNormalizado = String(mes || '').slice(0, 7);
-    const valorNumerico = Number(valor || 0);
-
-    if (!/^\d{4}-\d{2}$/.test(mesNormalizado)) {
-      throw new Error('Informe um mês válido para o aporte.');
-    }
-
-    if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) {
-      throw new Error('Informe um valor válido para o aporte.');
-    }
-
-    if (investimentos.some((investimento) => investimento.mes === mesNormalizado)) {
-      throw new Error('Já existe um aporte registrado para este mês.');
-    }
-
-    const novoAporte = {
-      id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      mes: mesNormalizado,
-      valor: valorNumerico,
-      descricao: String(descricao || '').trim(),
-    };
-
-    setInvestimentos((current) => [...current, novoAporte].sort((a, b) => b.mes.localeCompare(a.mes)));
-
-    return novoAporte;
-  }, [investimentos]);
 
   const clearLegacyImportedTransactions = useCallback(() => {
     setLegacyImportedTransactions([]);
@@ -252,36 +176,10 @@ export const FinanceProvider = ({ children, userKey }) => {
     GASTOS_FIXOS.filter(gf => !hiddenGfKeys.includes(gf.key)),
   [hiddenGfKeys]);
 
-  const editarAporte = useCallback((id, { valor, descricao } = {}) => {
-    const valorNumerico = Number(valor || 0);
-
-    if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) {
-      throw new Error('Informe um valor válido para o aporte.');
-    }
-
-    setInvestimentos((current) =>
-      current.map((inv) =>
-        inv.id === id
-          ? { ...inv, valor: valorNumerico, descricao: String(descricao || '').trim() }
-          : inv,
-      ),
-    );
-  }, []);
-
-  const removerAporte = useCallback((id) => {
-    setInvestimentos((current) => current.filter((inv) => inv.id !== id));
-  }, []);
-
   const value = useMemo(() => ({
-    investimentos,
-    highlightedIds,
     legacyImportedTransactions,
     importedKeys,
-    importTransactionsBatch,
     addImportedKeys,
-    adicionarAporte,
-    editarAporte,
-    removerAporte,
     clearLegacyImportedTransactions,
     hiddenCatLabels,
     hiddenGfKeys,
@@ -297,9 +195,7 @@ export const FinanceProvider = ({ children, userKey }) => {
     renomearCategoria,
     removerCategoria,
   }), [
-    adicionarAporte, addImportedKeys, clearLegacyImportedTransactions,
-    highlightedIds, importTransactionsBatch, importedKeys, investimentos,
-    legacyImportedTransactions, editarAporte, removerAporte,
+    addImportedKeys, clearLegacyImportedTransactions, importedKeys, legacyImportedTransactions,
     hiddenCatLabels, hiddenGfKeys, setHiddenCatLabels, setHiddenGfKeys,
     visibleCatIcons, visibleCats, visibleGastosFix, customCats, categoriasFalharam,
     recarregarCategorias, criarCategoria, renomearCategoria, removerCategoria,

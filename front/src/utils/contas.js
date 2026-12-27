@@ -43,12 +43,6 @@ export function resumirContas(contas, ehDe = () => true) {
   };
 }
 
-/** "2027-01-10" → "10/01". Lê o texto, sem Date, para o fuso não mudar o dia. */
-export function diaEMes(data) {
-  const partes = /^\d{4}-(\d{2})-(\d{2})/.exec(String(data ?? ''));
-  return partes ? `${partes[2]}/${partes[1]}` : '';
-}
-
 /**
  * "hoje às 14:32", "ontem às 09:10" ou "24/12 às 18:05".
  *

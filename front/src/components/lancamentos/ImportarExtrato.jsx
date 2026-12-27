@@ -15,7 +15,7 @@ const TAMANHO_MAXIMO = 10 * 1024 * 1024;
 
 /** @param {{ temConexaoBancaria?: boolean }} props */
 export default function ImportarExtrato({ temConexaoBancaria = false }) {
-  const { importedKeys, addImportedKeys, importTransactionsBatch } = useFinance();
+  const { importedKeys, addImportedKeys } = useFinance();
   const { avisar } = useAviso();
   const arquivoRef = useRef(null);
   const [lendo, setLendo] = useState(false);
@@ -52,7 +52,6 @@ export default function ImportarExtrato({ temConexaoBancaria = false }) {
     setSalvando(true);
     try {
       const { gravadas, chaves } = await gravarImportacao(extrato.transacoes, destinos);
-      await importTransactionsBatch(gravadas);
       addImportedKeys(chaves);
       setExtrato(null);
       avisar(gravadas.length === 1 ? '1 lançamento importado.' : `${gravadas.length} lançamentos importados.`);

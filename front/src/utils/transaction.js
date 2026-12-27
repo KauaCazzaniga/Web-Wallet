@@ -1,8 +1,6 @@
 // Utilitário: transaction
-// Responsabilidade: normalização de transações vindas de fontes diferentes (backend, import PDF)
-// Depende de: utils/movimentos (direcaoDe)
-
-import { direcaoDe } from './movimentos';
+// Responsabilidade: ler o dia de uma data vinda da API ou de um PDF
+// Depende de: nada (funções puras)
 
 /**
  * Dia do calendário ("YYYY-MM-DD") de uma data vinda da API. Data sem hora é gravada como
@@ -31,22 +29,3 @@ export const normalizeDate = (raw) => {
 
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
-
-/**
- * Normaliza uma transação de qualquer fonte para o formato interno padrão.
- * Usado em Relatórios e qualquer outro lugar que precisar de formato consistente.
- * @param {object} transaction - transação bruta do backend ou importada
- * @returns {{ id, data, competencia, descricao, valor, tipo, direcao, categoria }}
- */
-export const normalizeTransaction = (transaction) => ({
-  id: transaction?._id || transaction?.id || `${transaction?.descricao}-${transaction?.data}`,
-  data: dataCivil(transaction?.data || transaction?.data_hora || transaction?.createdAt || transaction?.date),
-  // Parcela conta no mês dela, que pode não ser o mês de `data` (RP-3).
-  competencia: transaction?.competencia || null,
-  descricao: String(transaction?.descricao || '').trim(),
-  valor: Number(transaction?.valor || 0),
-  // Transferência é preservada: cair no `else` a transformaria em gasto.
-  tipo: ['receita', 'transferencia'].includes(transaction?.tipo) ? transaction.tipo : 'despesa',
-  direcao: direcaoDe(transaction),
-  categoria: transaction?.categoria || 'Outros',
-});

@@ -49,12 +49,5 @@ Três escolhas independentes, cada uma num lugar:
 - Resposta ao mouse e ao toque vem de `motion/efeitos.js` (`onda`, `linhaViva`, `comMouse`); não recriar por tela.
   Dentro de painel colorido, a linha acesa usa `--realce`, que o `Painel` define.
 - Tailwind está instalado e não é usado. Props de estilo são transientes (`$aberto`).
-
-## Migrar uma tela antiga
-
-1. A `Casca` já está em todas as telas. O que resta é o `AppContainer` dentro dela, só com as cores antigas.
-2. Trocar `--dash-*`, `--rel-*` e `--cfg-*` pelas variáveis acima e apagar as declarações do `AppContainer`.
-   `cssLegado()` já aponta `--dash-*` para os tokens fora dele: componente antigo funciona numa tela nova.
-3. Trocar toast por `useAviso()`, modal por `Dialogo`, botões por `Botao`, blocos por `Painel`.
-4. Linha que só leva a outra tela usa `Caminho` (`base/Lista`). Texto do tipo "passe o mouse" não serve no celular.
-5. `isDark` e `$dark` deixam de ser necessários: o tema chega pelas variáveis.
+- Os nomes antigos (`--dash-*`, `--rel-*`, `--cfg-*`, `--btn-*`) e o `AppContainer` não existem mais: o tema chega só por estas
+  variáveis, sem `isDark` no componente.

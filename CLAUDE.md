@@ -20,13 +20,13 @@ These rules are **mandatory** and override any default behavior.
 
 ## Overview
 
-Personal finance web app, full-stack. **Frontend**: React 19 + Vite 8 + styled-components + Motion (animação).
+Personal finance web app, full-stack. **Frontend**: React 19 + Vite 8 + styled-components (movimento em CSS).
 **Backend**: Node.js / Express 5 + MongoDB/Mongoose. Users record income/expenses by category,
 set monthly spending goals, import bank-statement PDFs via AI (Gemini/Groq/Mistral with fallback
 + local parser), manage recurring subscriptions, keep an investment portfolio, and track net-worth reports.
 Feito para um casal: cada pessoa entra com a própria conta e os dois veem tudo. Telas: **Mês** (`/mes`, a principal),
 **Lançamentos**, **Nossa casa** (`/casa`), **Assinaturas**, **Investimentos**, **Relatórios** e **Configurações**.
-O Dashboard foi substituído; `/dashboard` redireciona.
+O Dashboard foi substituído; `/dashboard` redireciona. Não há página pública: `/` leva a Mês ou a Entrar.
 
 ### DDD — main aggregates
 
@@ -76,13 +76,14 @@ Web-Wallet/
 │   ├── pages/                   # Mes, Lancamentos, Casa, AceitarConvite, Assinaturas, Relatorios,
 │   │                            #   Investimentos, Configuracoes, Login, Register, ForgotPassword,
 │   │                            #   VerifyEmail ("/" leva a Mês ou a Login)
-│   ├── components/              # base/ (sistema visual), mes/, lancamentos/, casa/, investimentos/, relatorios/
+│   ├── components/              # base/ (sistema visual), mes/, lancamentos/, casa/, investimentos/, relatorios/,
+│   │                            #   assinaturas/, ajustes/ (Configurações), entrada/ (telas sem sessão)
 │   ├── styles/                  # tokens.js (cores, raios, espaços, tipografia), EstiloGlobal.jsx
-│   ├── context/FinanceContext.jsx   # Imported transactions + investimentos (per-user localStorage)
+│   ├── context/FinanceContext.jsx   # categorias da casa (servidor), ocultas e controle de importação (localStorage)
 │   ├── contexts/                # AuthContext, ThemeContext, EspacoContext (pessoas da casa), AvisoContext
 │   ├── hooks/                   # useTransactions, useMesSelecionado, useTrocaDeCategoria,
-│   │                            #   useSincronizacaoBancaria, useCountUp
-│   ├── motion/                  # movement foundation: tokens.js, Reveal.jsx, useReducedMotion.js
+│   │                            #   useSincronizacaoBancaria
+│   ├── motion/                  # tokens.js, efeitos.js, ponteiro.js, useDeslizar.js, useReducedMotion.js
 │   ├── pwa/                     # regrasDeCache.js (o que o service worker guarda), limparCaches.js
 │   ├── constants/               # gastosFixos.js, assinaturas.js (single source — do not hardcode)
 │   ├── utils/                   # validators/parsers/calc — pure functions, prime test targets
@@ -249,13 +250,11 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   principal, onde a pessoa está, o que é de hoje e o encontro dos dois. O tema escuro é grafite neutro. Resposta ao mouse e
   ao toque vem de `motion/efeitos.js` e `motion/ponteiro.js`, já embutida em `components/base/*`: tela nova usa os
   componentes base e não recria hover. Ver `front/src/styles/CLAUDE.md`.
-- **Movimento**: toda duração/curva/mola vem de `front/src/motion/tokens.js`; entrada de bloco
-  é `motion/Reveal` (`once`, escalonado 55 ms). Uso **misto e intencional** do Motion:
-  orquestração de entrada, `AnimatePresence` e molas de gesto em Motion; hover e transições
-  simples em CSS. Animar **só `transform` e `opacity`** — barra de progresso é `scaleX()` com
-  `transform-origin: left`, **nunca `width`**. Todo bloco animado respeita
-  `prefers-reduced-motion` (via `motion/useReducedMotion` ou `@media`), e sob ela o conteúdo
-  aparece **visível e estático**, nunca em branco. Ver `front/src/motion/CLAUDE.md`.
+- **Movimento**: toda duração e curva vem de `front/src/motion/tokens.js`, em CSS, sem biblioteca de animação. Animar **só
+  `transform` e `opacity`**: barra que enche é `scaleX()`, **nunca `width`**. Todo bloco animado respeita
+  `prefers-reduced-motion`, e sob ela o conteúdo aparece **visível e estático**. Ver `front/src/motion/CLAUDE.md`.
+- **Gráficos** são HTML e CSS (`components/relatorios`, `investimentos/AportesPorMes`), com `marcaDe(pessoa)`, valor em texto e
+  tabela ou lista equivalente. Um eixo só, em reais abreviados. Nada depende de passar o mouse.
 - **Falha de API nunca vira zero nem "nenhuma transação".** Mostrar `components/ui/AvisoFalha` ("Tentar
   de novo"), com o último dado carregado quando houver. Mês que falhou é nomeado e fica fora de totais e
   médias; exportação incompleta não é gerada. Falha ao salvar nunca aparece como sucesso.
@@ -264,7 +263,7 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **Sistema visual**: `front/src/styles/tokens.js` é a fonte única de cor, raio, espaço, tipografia e sombra;
   `EstiloGlobal` publica tudo como variável CSS no `<html>`. **Ler `front/src/styles/CLAUDE.md` antes de criar tela.**
   Tema claro (padrão) ou escuro por aparelho; jeito azul ou rosa por pessoa (EC-11). Nunca escrever cor fora de
-  `tokens.js`. `--dash-*`, `--rel-*` e `--cfg-*` são legado de telas que a etapa 5 vai migrar: não usar em código novo.
+  `tokens.js`. O tema chega pelas variáveis: componente não lê `isDark`.
 - **Componentes base** (`front/src/components/base`): toda página começa por `Casca`; botão, janela, campo, aviso e
   lista vêm daí. Alvo de toque de 44 px, contraste AA e foco visível são regra, não detalhe.
 - **A cor identifica a pessoa para os dois** (`corDe`, `utils/pessoas`), nunca sozinha: vem com inicial ou nome.
@@ -279,7 +278,7 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **Money**: always `Intl.NumberFormat('pt-BR', { style:'currency', currency:'BRL' })`, rounding
   first (`Math.round(v*100)/100` or `roundTo()`). Never render raw floats.
 - **Naming**: Components PascalCase; util functions camelCase; module constants UPPER_SNAKE_CASE;
-  transient style props `$prefixed` (`$dark`, `$active`, `$over`).
+  transient style props `$prefixed` (`$aberto`, `$ativo`).
 - **File header** on new files: `// Componente: ... / Responsabilidade: ... / Depende de: ...`.
   JSDoc on functions over 10 lines.
 - **Persistent state**: read via lazy `useState(() => { try { JSON.parse(...) } catch { default } })`,
@@ -302,7 +301,7 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   primeira classe**: precisa estar em `CAT_ICONS`/`CATS` (`dashboard/dashboardUtils.js`, ícone 📈)
   para aparecer no select de lançar e editar — sem isso a categoria nunca é selecionável e o
   `SeletorDestinoInvestimento` não renderiza. No import já vem de `CATEGORIAS_IMPORTACAO`. A meta mensal usa cores **invertidas**
-  (`MetaInvestimentoCard`): abaixo do alvo = vermelho, no/acima = verde, renda não configurada =
+  (`investimentos/MetaDoMes`): abaixo do alvo = vermelho, no/acima = verde, renda não configurada =
   neutro com CTA. Saldo de ativo **nunca** é exibido negativo.
 - **Rendimento é derivado da curva, nunca digitado** (quando a taxa é interpretável). A UI não
   reinterpreta a taxa: quem decide é o backend, via `rendimentoCalculado`/`indexador` no payload
@@ -311,10 +310,9 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   leitura secundária na linha do ativo. **Rendimento nunca vira transação** — é curva, não fluxo
   de caixa: fica fora de receitas/despesas, do `saldo_atual`, do orçamento e da quebra por
   categoria. Ativo marcado a mercado (Ações/FII/Cripto) nunca é calculável por indexador.
-- **Aporte é sempre derivado do ledger, nunca do ativo.** "Aporte do Mês" e o histórico de
-  evolução patrimonial saem das transações `categoria === 'Investimentos'` da competência, via
-  `front/src/utils/aportes.js` (`somarAportes`, `derivarEvolucaoAportes`) — fonte única usada
-  pela aba Investimentos **e** por Relatórios, para as duas não divergirem. **Nunca** derivar de
+- **Aporte é sempre derivado do ledger, nunca do ativo.** A meta e os aportes por mês
+  saem das transações `categoria === 'Investimentos'` da competência, via
+  `front/src/utils/aportes.js` (`somarAportes`), fonte única. Só Investimentos mostra aporte; Relatórios não repete. **Nunca** derivar de
   `Investment.mesInicio`/`valor`: `mesInicio` é o mês de criação do ativo, então aporte em ativo
   antigo não conta; lançamento antigo vinculado a cofrinho
   continua contando como aporte. Aporte é **líquido**:
@@ -324,17 +322,21 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   consumo: fica fora do orçamento mensal e da quebra por categoria de gasto — contá-lo faria o
   orçamento estourar quanto mais a pessoa investe. Regra única em
   `ehCategoriaDeGasto` (`dashboard/dashboardUtils.js`), aplicada por
-  `somarDespesasOrcaveis`, `limitesOrcaveis` e `montarCategorias` (`utils/mes`) e em `LimitesDoMes`. O acompanhamento do aporte é o `MetaInvestimentoCard`, não um limite.
+  `somarDespesasOrcaveis`, `limitesOrcaveis` e `montarCategorias` (`utils/mes`) e em `LimitesDoMes`. O acompanhamento do aporte é o `investimentos/MetaDoMes`, por pessoa, e não um limite.
   **Aporte é `transferencia`**: não entra em receitas, despesas nem no resultado do mês. A categoria **permanece** em `CATS`/`CAT_ICONS`, senão deixa
   de ser selecionável ao lançar e o `SeletorDestinoInvestimento` some.
 - **Patrimônio = soma dos ativos (valor + rendimento)**, na aba Investimentos.
-  `pages/patrimonio.integracao.test.jsx` trava a regra e a ausência de chamadas a `/investments/goals`.
+  `utils/investimentos.test.js` trava a regra.
 - **A quebra por categoria fecha com o total de despesas**: o que não tem linha própria (oculta, de
   renda) é somado em "Outras categorias" (`montarCategorias`, `utils/mes`).
 - **Possível duplicata na importação** (`utils/duplicatas`): dia, valor e direção iguais aos de um
   lançamento de qualquer origem, contando um para um. Vem desmarcada; a descrição só desempata.
-- **Ativos congelados (RP-12) escondem as curvas de patrimônio** na aba Investimentos e em Relatórios, com
-  `MOTIVO_EVOLUCAO_OCULTA`; variação e silhueta do hero também somem.
+- **Ativos congelados (RP-12)**: Investimentos mostra um aviso curto (`MOTIVO_APORTE_PAUSADO`) e não mostra **Aportar**. Não há
+  curva de patrimônio: os valores parados a fariam mentir.
+- **Um lugar para cada coisa**: exportar só em Configurações; limites só em Mês; cor, bancos, convite e sair da casa só em
+  Nossa casa; aportes só em Investimentos. As outras telas apontam para lá.
+- **Só a dona edita** ativo, assinatura e categoria criada; os dois veem de quem é cada um.
+- **Exportação**: célula que começa com `=`, `+`, `-` ou `@` recebe apóstrofo (`utils/exportacao`), porque a descrição vem de terceiros.
 - **Resultado do mês, não saldo.** KPIs saem de `calcularTotais` (`front/src/utils/movimentos.js`).
   Saldo real só em `mes/SaldosEFaturas`, onde o disponível nas contas e as faturas a pagar nunca são
   somados. Não usar `saldo_inicial`/`saldo_atual` em tela nova.
@@ -355,21 +357,12 @@ Run: `cd front && npm run test` · `cd back/src && npm run test`. A change is do
 affected suites pass.
 
 **Setup**: Vitest 4 + React Testing Library 16; `jsdom` on the frontend; global mocks in
-`front/src/test-setup.js` (`matchMedia`, `ResizeObserver`, `scrollIntoView`).
+`front/src/test-setup.js` (`matchMedia`, `scrollIntoView`).
 `testTimeout: 20000` in `front/vite.config.js` — page-level `userEvent` tests chain several
 click/type steps and intermittently blow the 5s default under the parallel suite load (they
 pass in isolation). Don't lower it without re-checking those.
-`ResizeObserver` in `test-setup.js` must stay a real **class** — Recharts' `ResponsiveContainer`
-calls `new ResizeObserver(...)`, and a `vi.fn()` whose implementation is an arrow function
-throws "is not a constructor". Charts still render at size 0 in jsdom, so assert on
-headers/controls, not on the SVG.
-
-**Animação em teste**: jsdom **não** tem `IntersectionObserver` (de propósito — não mocar).
-`motion/useEntradaNoViewport` devolve `animavel: false` nesse caso, o bloco entra já no
-estado final e as asserções leem valores exatos sem esperar quadro. Não existe teste de
-quadros de animação — cobrimos regra, interação e acessibilidade. Fechamento de modal
-(`AnimatePresence`) desmonta de forma assíncrona: usar `waitFor`. `input[type=range]` não
-reage a teclado em jsdom: usar `fireEvent.change`.
+jsdom não mede layout nem tem `:hover`: teste cobre regra, interação e nome acessível; o visual se confere em captura.
+Janela fecha de forma assíncrona depois de salvar: usar `waitFor`.
 
 **Tela nova**: usar `testes/renderizar.jsx` (`renderizar`, `simularApi`, `erroHttp`): monta os contextos reais com
 Ana e Bia e falha em rota não simulada. Aviso é procurado pelo texto: `role="status"` e `role="alert"` ficam sempre no DOM.
@@ -404,9 +397,7 @@ com quatro casos: a dona, a outra pessoa do espaço, um terceiro e alguém sem e
 **Known gaps**: `goalController.test.js` e `investmentController.test.js` testam cópias dos
 controllers; a cobertura dos reais está em `aportes.test.js` e nas suítes `rendimento`/`saldoBase`.
 Testes do hook de sincronização chamam `limparTentativas()`: a memória de tentativas é do módulo. (`walletController` now covers `editarTransacao` **and** o roteamento de
-aportes RW-1..RW-6.) A aba Investimentos, que não tinha nenhum teste, agora tem uma suíte por
-bloco em `components/investimentos/` (ver o CLAUDE.md de lá) e a fundação de movimento tem
-suíte própria em `motion/`.
+aportes RW-1..RW-6.)
 
 O motor de rendimento (RR-1..RR-8) tem suíte por unidade: `utils/taxaParser.test.js`,
 `utils/rendimento.test.js`, `utils/tributacao.test.js`, `services/bcbService.test.js` e
@@ -423,18 +414,16 @@ convenção de 252 quebrar, ele acusa) e o que trava a **base do IR ser o pós-I
 
 - [ ] **Migração `saldoBase` do boot falha no Mongoose 9** (`server.js`: `updateMany` com pipeline exige
       `updatePipeline: true`). O erro cai no catch e o reparo seguinte também não roda.
-- [ ] Sair do espaço (hoje só desfazendo no banco). Os dados já ficam separados por dona.
 - [ ] Pix entre o casal quando só uma pessoa conectou banco: cada uma informar o próprio CPF nas
       Configurações, guardado como HMAC (EC-8).
 - [ ] Conta conjunta conectada pelas duas pessoas conta em dobro: hoje só o aviso `repetida` em `/contas`.
 - [ ] Pluggy etapa 2: posições reais dos investimentos e fim do congelamento.
 - [ ] Pluggy etapa 3: faturas, assinaturas detectadas e remoção do que perder sentido.
-- [ ] Aplicar as categorias aprendidas também como sugestão na importação de PDF.
 - [ ] Conversão de moeda: conta em moeda estrangeira é somada como BRL.
 - [ ] **`GET /investments/indicadores` ainda não tem consumidor no frontend** — a rota existe e
       está testada, mas nenhum componente mostra o CDI/IPCA do dia. Dívida assumida ao entregar
       o motor de rendimento (2026-08-19).
-- [ ] Série mensal de rendimento no `EvolucaoPatrimonialChart` (patrimônio = aporte + juros).
+- [ ] Curva do patrimônio (aporte + rendimento, um eixo só) em Investimentos, quando as posições reais chegarem.
 - [ ] Rentabilidade em % sobre o aportado, por ativo e consolidada.
 - [ ] Marcação a mercado para Ações/FII/Cripto via cotação (brapi.dev responde sem token).
 - [ ] IGP-M (série 189 do SGS) — hoje cai em manual.
@@ -443,8 +432,6 @@ convenção de 252 quebrar, ele acusa) e o que trava a **base do IR ser o pós-I
 - [ ] `GET /wallet/total-investido` ficou sem consumidor no frontend: remover a rota e o método.
 - [ ] `front/vercel.json` devolve `index.html` com status 200 e cache de 1 ano para arquivo inexistente
       em `/assets/`: excluir `/assets/` do rewrite.
-- [ ] **Etapa 5: aplicar o sistema visual** a Investimentos, Relatórios, Configurações, Assinaturas e às telas de
-      entrada. Hoje só a `Casca` é nova nelas; botões menores que 44 px e cores antigas continuam.
-- [ ] `SubscriptionCard` busca logos em `cdn.simpleicons.org`: o serviço fica sabendo quais assinaturas a casa tem.
-- [ ] Endpoint dedicado de sequência de aportes — a janela do ledger é de 6 meses, então a
-      sequência exibida no hero satura em "6+".
+- [ ] `recharts`, `motion` e o Tailwind estão no `package.json` sem nenhum uso: desinstalar.
+- [ ] Botão para instalar o app: hoje só pelo menu do navegador.
+- [ ] A primeira conta de um banco vazio não pode ser criada pela API (EC-12): precisa ser semeada.

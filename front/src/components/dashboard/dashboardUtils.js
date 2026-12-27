@@ -91,9 +91,6 @@ export const limitesOrcaveis = (limites) => {
 };
 
 // ── Formatação ────────────────────────────────────────────────
-export const fmt = (v) =>
-  Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-
 export const fmtCurrency = (v) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v || 0));
 
