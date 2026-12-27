@@ -21,6 +21,7 @@ router.post('/conexoes/:id/sincronizar', ctrl.sincronizar);
 
 router.get('/credenciais', credenciais.situacao);
 router.put('/credenciais', limite, validate(schemas.credencialPluggy), credenciais.cadastrar);
+router.post('/credenciais/conexoes', limite, validate(schemas.conexoesPluggy), credenciais.adicionar);
 router.post('/credenciais/testar', limite, credenciais.testar);
 router.delete('/credenciais', credenciais.remover);
 

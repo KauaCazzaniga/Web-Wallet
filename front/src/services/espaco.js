@@ -29,5 +29,8 @@ export const obterCredenciais = () => api.get('/pluggy/credenciais').then(dados)
 /** Confere cada conexão no banco antes de gravar, então demora mais que o normal. */
 export const salvarCredenciais = (credenciais) =>
   api.put('/pluggy/credenciais', credenciais, { timeout: 60_000 }).then(dados);
+/** Soma bancos ao cadastro, com as chaves já guardadas. */
+export const adicionarBancos = (itemIds) =>
+  api.post('/pluggy/credenciais/conexoes', { itemIds }, { timeout: 60_000 }).then(dados);
 export const testarCredenciais = () => api.post('/pluggy/credenciais/testar', {}, { timeout: 60_000 }).then(dados);
 export const removerCredenciais = () => api.delete('/pluggy/credenciais').then(dados);

@@ -14,6 +14,9 @@ const configPluggy = require('../config/pluggy');
 const cofre = require('../utils/cofre');
 const pluggyService = require('./pluggyService');
 
+/** O mesmo teto do cadastro (`credencialPluggy` em middlewares/validate). */
+const MAX_ITENS = 10;
+
 /** Injetável no teste. */
 const _deps = { criarCliente: pluggyService.criarCliente };
 
@@ -178,6 +181,38 @@ const cadastrar = async (usuario_id, { clientId, clientSecret, itemIds: informad
     return situacao(usuario_id, temEspaco);
 };
 
+/**
+ * Soma bancos a um cadastro que já existe, com as chaves guardadas. Os que já estavam ficam.
+ * @param {string} usuario_id - sempre o do login
+ * @param {string[]} informados
+ * @param {boolean} temEspaco
+ */
+const adicionarItens = async (usuario_id, informados, temEspaco) => {
+    const atual = await acessoDe(usuario_id);
+    if (atual.origem !== 'cadastro') throw erroHttp(409, 'Cadastre as suas chaves antes de adicionar outro banco.');
+    const itemIds = [...new Set(informados)].filter((id) => !atual.itemIds.includes(id));
+    if (!itemIds.length) throw erroHttp(409, 'Este banco já está conectado. Cada banco tem um código diferente no Meu Pluggy.');
+    if (atual.itemIds.length + itemIds.length > MAX_ITENS) throw erroHttp(400, `São até ${MAX_ITENS} bancos por pessoa.`);
+
+    const cliente = await clienteDe(usuario_id, atual);
+    try {
+        await conferirNaPluggy(cliente, itemIds);
+    } catch (erro) {
+        throw traduzirRecusa(erro);
+    }
+    if (await algumItemDeOutro(usuario_id, itemIds)) throw erroItemDeOutro();
+    const novos = [];
+    try {
+        for (const itemId of itemIds) {
+            if (await registrarItem(usuario_id, itemId)) novos.push(itemId);
+        }
+    } catch (erro) {
+        await ItemPluggy.deleteMany({ _id: { $in: novos }, usuario_id }).catch(() => {});
+        throw erro;
+    }
+    return situacao(usuario_id, temEspaco);
+};
+
 /** Confere a credencial em uso. Recusa é resultado do teste, não erro da rota. */
 const testar = async (usuario_id) => {
     const acesso = await acessoDe(usuario_id);
@@ -199,4 +234,4 @@ const remover = async (usuario_id) => {
     if (!deletedCount) throw erroHttp(404, 'Nenhuma credencial bancária cadastrada.');
 };
 
-module.exports = { _deps, acessoDe, clienteDe, situacao, cadastrar, testar, remover };
+module.exports = { _deps, acessoDe, clienteDe, situacao, cadastrar, adicionarItens, testar, remover };

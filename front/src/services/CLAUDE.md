@@ -78,7 +78,7 @@ As credenciais da Pluggy ficam só no servidor. Nada delas passa por aqui.
 | `criarConvite(email)` / `cancelarConvite(id)` | `POST` / `DELETE /espaco/convites` |
 | `consultarConvite(token)` / `aceitarConvite(token)` | `POST /espaco/convites/consultar` e `/aceitar` |
 | `marcarConjunta(contaId, conjunta)` | `PATCH /contas/:id` |
-| `obterCredenciais`, `salvarCredenciais`, `testarCredenciais`, `removerCredenciais` | `/pluggy/credenciais` |
+| `obterCredenciais`, `salvarCredenciais`, `adicionarBancos` (`/conexoes`), `testarCredenciais`, `removerCredenciais` | `/pluggy/credenciais` |
 
 O token do convite vai **sempre no corpo**, nunca na URL: endereço fica em log.
 

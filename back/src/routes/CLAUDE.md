@@ -83,6 +83,7 @@ Protegidas por `authMiddleware` e `resolverEspaco`. Prefixos `/api/pluggy` e `/a
 | POST | `/pluggy/conexoes/:id/sincronizar` | `pluggyController.sincronizar` |
 | GET | `/pluggy/credenciais` | `credencialPluggyController.situacao` |
 | PUT | `/pluggy/credenciais` | `credencialPluggyController.cadastrar` |
+| POST | `/pluggy/credenciais/conexoes` | `credencialPluggyController.adicionar` |
 | POST | `/pluggy/credenciais/testar` | `credencialPluggyController.testar` |
 | DELETE | `/pluggy/credenciais` | `credencialPluggyController.remover` |
 | GET | `/contas` | `contaController.listar` (aceita `?membro=`) |

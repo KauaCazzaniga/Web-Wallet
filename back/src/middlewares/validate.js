@@ -214,11 +214,13 @@ const editarContaSchema = Joi.object({
 
 // Mensagem própria em todos os campos: a padrão do Joi pode repetir o valor recebido, e aqui ele é
 // um segredo.
+const itemIdsPluggy = Joi.array().items(Joi.string().trim().lowercase().guid().messages({ '*': 'ID de conexão inválido.' }))
+    .min(1).max(10).required().messages({ '*': 'Informe de 1 a 10 IDs de conexão.' });
+const conexoesPluggySchema = Joi.object({ itemIds: itemIdsPluggy });
 const credencialPluggySchema = Joi.object({
     clientId: Joi.string().trim().guid().required().messages({ '*': 'Client ID inválido.' }),
     clientSecret: Joi.string().trim().min(8).max(200).required().messages({ '*': 'Client Secret inválido.' }),
-    itemIds: Joi.array().items(Joi.string().trim().lowercase().guid().messages({ '*': 'ID de conexão inválido.' }))
-        .min(1).max(10).required().messages({ '*': 'Informe de 1 a 10 IDs de conexão.' }),
+    itemIds: itemIdsPluggy,
 });
 
 module.exports = {
@@ -240,5 +242,6 @@ module.exports = {
         tokenDeConvite: tokenDeConviteSchema,
         editarConta: editarContaSchema,
         credencialPluggy: credencialPluggySchema,
+        conexoesPluggy: conexoesPluggySchema,
     },
 };

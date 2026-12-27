@@ -145,7 +145,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   (`services/categoriaService.trocarCategoria`). Nome do app ou repetido → 409.
 - **Pluggy** (`GET /api/pluggy/status`, `POST /api/pluggy/conexoes/:id/sincronizar`,
   `GET /api/contas`, `/api/pluggy/credenciais`) — cada pessoa com a própria credencial: a de
-  `PLUGGY_USER_EMAIL` vem do ambiente; quem está em um espaço cadastra a sua, cifrada (EC-7). Idempotente
+  `PLUGGY_USER_EMAIL` vem do ambiente; quem está em um espaço cadastra a sua, cifrada (EC-7).
+  Outro banco entra só com o código (`POST /credenciais/conexoes`), usando as chaves guardadas. Idempotente
   por `(usuario_id, idExterno)`, com trava de 5 min por conexão e por espaço (EC-9). A chave temporária
   da Pluggy (`X-API-KEY`) vive presa ao cliente de cada credencial: **nunca** guardá-la em variável do módulo. Falha da Pluggy vira 502, **nunca 401** (derrubaria a sessão).
   Documentos e contas de terceiros nunca são gravados em campo próprio, logados nem devolvidos; a

@@ -112,6 +112,21 @@ describe('Contas de cada um', () => {
 });
 
 describe('Conectar bancos', () => {
+  it('soma outro banco só com o código, sem pedir as chaves nem mexer no que já está conectado', async () => {
+    const { chamadas, user } = montar({
+      'GET /pluggy/credenciais': COM_CHAVES,
+      'POST /pluggy/credenciais/conexoes': { ...COM_CHAVES, quantidadeDeConexoes: 2 },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Adicionar outro banco' }));
+    const janela = within(screen.getByRole('dialog'));
+    expect(janela.queryByLabelText('Client ID')).not.toBeInTheDocument();
+    expect(janela.queryByLabelText('Client Secret')).not.toBeInTheDocument();
+    await user.type(janela.getByRole('textbox'), UUID);
+    await user.click(janela.getByRole('button', { name: 'Conferir e conectar' }));
+    expect(await screen.findByText(/2 bancos conectados/)).toBeInTheDocument();
+    expect(de(chamadas, 'POST /pluggy/credenciais/conexoes')[0].corpo).toEqual({ itemIds: [UUID] });
+  });
+
   const preencher = async (user) => {
     const janela = within(screen.getByRole('dialog'));
     await user.type(janela.getByLabelText('Client ID'), UUID);

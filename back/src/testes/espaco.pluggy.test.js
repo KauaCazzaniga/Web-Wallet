@@ -195,6 +195,37 @@ describe('EC-7 — credencial por pessoa', () => {
     expect(banco.docs(ItemPluggy).map((i) => i._id)).toEqual([novo]);
   });
 
+  it('soma outro banco com as chaves guardadas, sem perder o primeiro, e os dois sincronizam', async () => {
+    await casal();
+    const OUTRO = '44444444-4444-4444-8444-444444444444';
+    mundo[OUTRO] = { segredo: SEGREDO, conta: conta('cc-bia-2', CPF.bia), transacoes: [] };
+    const r = await pedir(BIA, 'POST', '/pluggy/credenciais/conexoes', { itemIds: [OUTRO] });
+    expect(r.status).toBe(200);
+    expect(r.body.quantidadeDeConexoes).toBe(2);
+    expect(r.texto).not.toMatch(new RegExp(`${SEGREDO}|${CID}|${OUTRO}`));
+    const { conexoes, precisaSincronizar } = await status(BIA);
+    expect(precisaSincronizar).toBe(true);
+    expect(conexoes).toHaveLength(2);
+    for (const { id } of conexoes) expect((await pedir(BIA, 'POST', `/pluggy/conexoes/${id}/sincronizar`, {})).status).toBe(200);
+    expect(banco.docs(ContaBancaria).map((c) => c.idExterno).sort()).toEqual(['cc-bia', 'cc-bia-2']);
+  });
+
+  it('não soma banco repetido, de outra pessoa, que as chaves não leem, acima de dez nem sem cadastro', async () => {
+    const somar = (quem, itemIds) => pedir(quem, 'POST', '/pluggy/credenciais/conexoes', { itemIds });
+    const OUTRO = '44444444-4444-4444-8444-444444444444';
+    juntar(banco);
+    expect((await somar(BIA, [OUTRO])).status).toBe(409);
+    expect((await somar(ANA, [OUTRO])).status).toBe(409);
+    await cadastrar();
+    expect((await somar(BIA, [ITEM_BIA])).body.erro).toMatch(/já está conectado/);
+    expect((await somar(BIA, [OUTRO])).status).toBe(422);
+    mundo[ITEM_ANA].segredo = SEGREDO; // mesmo que as chaves leiam, o item é da Ana
+    expect((await somar(BIA, [ITEM_ANA])).status).toBe(409);
+    const dez = Array.from({ length: 10 }, (_, i) => `55555555-5555-4555-8555-55555555555${i}`);
+    expect((await somar(BIA, dez)).status).toBe(400);
+    expect(banco.docs(ItemPluggy).map((i) => i._id)).toEqual([ITEM_BIA]);
+  });
+
   it('chave do servidor trocada: avisa para cadastrar de novo, sem travar a conexão', async () => {
     await casal();
     process.env.PLUGGY_CRIPTO_CHAVE = Buffer.alloc(32, 9).toString('base64');

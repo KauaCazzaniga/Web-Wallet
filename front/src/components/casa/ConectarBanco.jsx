@@ -5,7 +5,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
-import { Link2 } from 'lucide-react';
+import { Link2, Plus } from 'lucide-react';
 import Botao from '../base/Botao';
 import Dialogo, { Acoes } from '../base/Dialogo';
 import Painel from '../base/Painel';
@@ -32,7 +32,7 @@ export default function ConectarBanco({ banco, temEspaco }) {
   const { avisar } = useAviso();
   const [situacao, setSituacao] = useState(null);
   const [falhou, setFalhou] = useState(false);
-  const [janela, setJanela] = useState(null); // null | 'chaves' | 'remover'
+  const [janela, setJanela] = useState(null); // null | 'cadastrar' | 'adicionar' | 'trocar' | 'remover'
   const [ocupado, setOcupado] = useState(''); // '' | 'testando' | 'removendo'
 
   const carregar = useCallback(() => obterCredenciais().then(
@@ -95,11 +95,12 @@ export default function ConectarBanco({ banco, temEspaco }) {
           )}
           <Nota as="div" role="status">{banco.sincronizando ? 'Buscando no banco. Pode levar um minuto.' : banco.mensagem}</Nota>
           <Botoes>
+            {cadastrado && <Botao $variante="principal" onClick={() => setJanela('adicionar')}><Plus size={18} aria-hidden="true" />Adicionar outro banco</Botao>}
             <Botao onClick={() => { if (!banco.sincronizando) banco.sincronizarAgora(); }} aria-disabled={banco.sincronizando}>
               {banco.sincronizando ? 'Buscando no banco…' : 'Atualizar agora'}
             </Botao>
             <Botao onClick={testar} disabled={Boolean(ocupado)}>{ocupado === 'testando' ? 'Testando…' : 'Testar conexão'}</Botao>
-            {cadastrado && <Botao onClick={() => setJanela('chaves')}>Trocar chaves ou bancos</Botao>}
+            {cadastrado && <Botao onClick={() => setJanela('trocar')}>Trocar chaves ou bancos</Botao>}
             {cadastrado && <Botao $variante="perigo" onClick={() => setJanela('remover')}>Desconectar</Botao>}
           </Botoes>
         </>
@@ -113,7 +114,7 @@ export default function ConectarBanco({ banco, temEspaco }) {
             <li><strong>3. Aqui no Waltrix</strong>Cadastre as chaves. {temEspaco ? 'O banco aparece para os dois.' : 'O saldo e os gastos chegam sozinhos.'}</li>
           </Passos>
           {podeCadastrar ? (
-            <Botao $variante="principal" onClick={() => setJanela('chaves')}><Link2 size={18} aria-hidden="true" />Cadastrar as chaves</Botao>
+            <Botao $variante="principal" onClick={() => setJanela('cadastrar')}><Link2 size={18} aria-hidden="true" />Cadastrar as chaves</Botao>
           ) : (
             <Nota>
               {temEspaco
@@ -124,7 +125,7 @@ export default function ConectarBanco({ banco, temEspaco }) {
         </>
       )}
 
-      {janela === 'chaves' && <FormularioDeChaves trocando={Boolean(cadastrado)} aoSalvar={aoSalvar} aoFechar={() => setJanela(null)} />}
+      {['cadastrar', 'adicionar', 'trocar'].includes(janela) && <FormularioDeChaves modo={janela} aoSalvar={aoSalvar} aoFechar={() => setJanela(null)} />}
       {janela === 'remover' && (
         <Dialogo titulo="Desconectar os seus bancos?" aoFechar={() => setJanela(null)} bloqueado={ocupado === 'removendo'}>
           <p style={{ margin: 0 }}>As chaves são apagadas e o saldo e as faturas saem do app. Os lançamentos que já chegaram continuam.</p>

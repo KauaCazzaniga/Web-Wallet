@@ -34,6 +34,9 @@ module.exports = {
     /** POST /api/pluggy/credenciais/testar */
     testar: responder((req) => credenciais.testar(req.usuarioId), 'Erro ao testar as credenciais.'),
 
+    /** POST /api/pluggy/credenciais/conexoes  { itemIds }: soma bancos sem pedir as chaves de novo */
+    adicionar: responder((req) => credenciais.adicionarItens(req.usuarioId, req.body.itemIds, temEspaco(req)), 'Erro ao adicionar o banco.'),
+
     /** DELETE /api/pluggy/credenciais */
     remover: responder(async (req) => {
         await credenciais.remover(req.usuarioId);
