@@ -54,6 +54,12 @@ export const CATS = Object.keys(CAT_ICONS);
 export const ICONE_TRANSFERENCIA = '🔁';
 
 /**
+ * Chave do limite único do mês da casa, guardada junto dos limites por categoria: assim ela herda o mês
+ * anterior como eles (RP-13). Não é categoria e nunca aparece como uma.
+ */
+export const LIMITE_DO_MES = '__total__';
+
+/**
  * Uma categoria entra no orçamento mensal e na quebra por categoria de gasto?
  *
  * `Investimentos` **não**: aporte é transferência de patrimônio (o dinheiro continua sendo
@@ -115,7 +121,7 @@ export const somarDespesasOrcaveis = (transacoes) => {
 export const limitesOrcaveis = (limites) => {
   const result = {};
   Object.entries(limites || {}).forEach(([categoria, valor]) => {
-    if (!ehCategoriaDeGasto(categoria)) return;
+    if (!ehCategoriaDeGasto(categoria) || categoria === LIMITE_DO_MES) return;
     const cat = categoria.startsWith('assinaturas.') ? 'Assinaturas Online' : categoria;
     result[cat] = (result[cat] || 0) + Number(valor || 0);
   });
