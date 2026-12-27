@@ -92,16 +92,33 @@ e `CampoCodigo`. `Rodape` agrupa os links do fim.
 
 | Arquivo | O que faz |
 |---|---|
-| `base` | tipografia da página, `Largura`, os botões `Cheio` e `Quieto` (sobre `Botao`) e `aoRolar`, a entrada ligada à rolagem, só em CSS |
-| `Topo` / `Rodape` | marca, Entrar e "Recebi um convite"; o lembrete de que o cadastro é por convite |
-| `Abertura` / `Mesa` | a pergunta em letra grande e a ilustração em SVG: os pires são os dois círculos do sistema |
+| `base` | tipografia da página, `Largura`, os botões `Cheio` e `Quieto` (sobre `Botao`), `Conta` (valor que conta até o final), `aoMexer` (resposta ao gesto) e `camada` (profundidade com o mouse) |
+| `useCinema.js` | liga o movimento da página a partir de atributos no HTML; `useMovimento` diz se ela anima e se cabe a cena presa |
+| `Topo` / `Rodape` | marca, Entrar e "Recebi um convite"; relógio da manhã à noite e as duas cores que se encontram no fim da página; o lembrete de que o cadastro é por convite |
+| `Abertura` | a pergunta em letra grande, a mesa que se monta e, presa à rolagem, a cena em que as contas do casal se juntam (`useCenaPresa`, `Soma`) |
+| `objetos`, `Discos`, `cenas` | os desenhos, em SVG: peças da mesa, os dois círculos com o encontro recortado, e os que acompanham cada trecho |
 | `Conversa`, `ComoFunciona`, `MesNoPapel` | perguntas com resposta, do convite aos gastos, e o mês em um cupom |
+| `CabeNoMes` | experimentar um gasto e ver quanto sobra, com a mesma conta da tela Mês (`cabeNoMes`, em `exemplo.js`) |
 | `RegrasDaCasa` | o que cada um vê e controla. Cada frase é uma regra EC do servidor: mudou a regra, muda o texto |
 | `Chamada` | Entrar e a explicação do convite (`#convite`) |
-| `exemplo.js` | o casal e os valores fictícios. Único lugar com nome de pessoa no código |
+| `exemplo.js` | o casal, os valores fictícios e as somas da página. Todo número sai daqui e fecha com os outros (há teste). Único lugar com nome de pessoa no código |
 
 Nenhum link leva a `/register` (EC-12, há teste). Afirmação nova só com o código que a comprova; sem depoimento, número de
-usuários ou preço. `aoRolar` usa `animation-timeline: view()`: sem suporte, ou com movimento reduzido, o bloco já está visível.
+usuários ou preço.
+
+**Movimento.** O CSS descreve sempre a página pronta; o JavaScript só acrescenta de onde cada peça vem. Se ele não rodar, ou
+com movimento reduzido, tudo aparece no lugar.
+
+- `data-cena="cover|entry|contain"` marca o trecho de rolagem; os filhos usam `data-entra` (nome em `ENTRADAS`), `data-conta`,
+  `data-de` e `data-ate` (0 a 1). O elemento com `data-cena` **não pode se mover**: é ele que é medido. Perto do fim da página, use
+  `entry`, porque `cover` nunca terminaria.
+- `data-mexe` ganha `data-mexendo` por 1,1 s quando o mouse entra ou o dedo toca. `data-fundo` recebe `--mx`/`--my` do mouse.
+- A cena presa é `position: sticky` com rolagem nativa: ninguém escuta `wheel` nem `touchmove` (há teste). Abaixo de 540 px de
+  altura, ou sem movimento, a soma vira um bloco comum logo abaixo da mesa. A seção usa `overflow: clip`: `hidden` quebraria o
+  `sticky` e a linha do tempo.
+- Os `data-disco` precisam da mesma animação, no mesmo trecho: o miolo do encontro anda ao contrário do recorte.
+- O leitor de tela tem o valor final desde o começo; o número que conta é `aria-hidden`.
+- O vapor para sozinho em menos de 5 s (WCAG 2.2.2). Não há animação contínua.
 
 ## `assinaturas/`
 

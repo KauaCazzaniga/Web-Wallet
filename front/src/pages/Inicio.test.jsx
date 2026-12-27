@@ -1,7 +1,7 @@
 // Testes: página inicial pública, com o app inteiro (rotas, sessão e tema reais, API simulada)
 // Domínio: Auth: quem não entrou conhece o app sem que exista caminho para cadastro aberto (EC-12).
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import api from '../services/api';
@@ -104,5 +104,44 @@ describe('Mês de exemplo', () => {
     expect(soma((i) => i.ana + i.beto)).toBeCloseTo(4762, 2);
     const papel = screen.getByRole('region', { name: 'O mês inteiro cabe em um papel' });
     for (const texto of [/Juntos.*4\.762,00/, /Ana pagou.*2\.774,30/, /Beto pagou.*1\.987,70/]) expect(papel).toHaveTextContent(texto);
+  });
+});
+
+describe('Movimento', () => {
+  afterEach(() => { delete Element.prototype.animate; });
+  const contados = () => [...document.querySelectorAll('[data-conta]')];
+
+  it('sem animação, tudo está no lugar: valores finais à vista e nenhum bloco conduzido', async () => {
+    abrir();
+    await pagina();
+    expect(screen.getByRole('heading', { level: 2, name: 'Março, na mesma mesa' })).toBeInTheDocument();
+    for (const valor of contados()) expect(valor.textContent).toBe(valor.previousSibling.textContent);
+  });
+
+  it('com animação, o valor que conta é só visual: o leitor de tela tem o final desde o começo', async () => {
+    Element.prototype.animate = vi.fn(() => ({ pause: vi.fn(), cancel: vi.fn(), currentTime: 0 }));
+    // Fora da tela, abaixo da dobra: é onde a contagem está em zero.
+    const medida = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 5000, left: 0, width: 300, height: 400 });
+    abrir();
+    await pagina();
+    expect(Element.prototype.animate).toHaveBeenCalled();
+    await waitFor(() => expect(contados().every((v) => /0,00$/.test(v.textContent))).toBe(true));
+    for (const valor of contados()) {
+      expect(valor).toHaveAttribute('aria-hidden', 'true');
+      expect(valor.previousSibling.textContent).not.toMatch(/R\$\s0,00/);
+    }
+    medida.mockRestore();
+  });
+
+  it('nada intercepta a roda nem o arrasto do dedo', async () => {
+    Element.prototype.animate = vi.fn(() => ({ pause: vi.fn(), cancel: vi.fn(), currentTime: 0 }));
+    const ouvintes = vi.spyOn(EventTarget.prototype, 'addEventListener');
+    abrir();
+    await pagina();
+    // O React registra os seus na raiz; o que importa é ninguém registrar na janela, no documento ou na página.
+    const daPagina = ouvintes.mock.contexts.map((alvo, i) => [alvo, ouvintes.mock.calls[i][0]])
+      .filter(([alvo, nome]) => ['wheel', 'touchmove'].includes(nome) && (alvo === window || alvo.closest?.('main')));
+    expect(daPagina).toEqual([]);
+    ouvintes.mockRestore();
   });
 });

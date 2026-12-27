@@ -40,7 +40,7 @@ Três escolhas independentes, cada uma num lugar:
 ## Página pública (`PUBLICO` e `EstiloPublico.jsx`)
 
 - `PUBLICO.claro` traz os beges de quem ainda não entrou: fundo, superfície, `--areia` (faixa e mesa), trilho, linha, contorno,
-  a ação na cor do título e as cores de café da ilustração. Exceção à regra do par no escuro: a página é sempre clara.
+  a ação na cor do título e as cores de café e de folha, só da ilustração. Exceção à regra do par no escuro: a página é sempre clara.
 - `EstiloPublico` é montado só na rota `/`, para visitante. Enquanto está na tela, vence tema e jeito no `<html>` (fundo ao puxar,
   `color-scheme`, rolagem, foco). Não toca em `data-tema` nem no `localStorage`. `NEUTROS` e `JEITOS` não mudam.
 - `--apagado` não vai sobre `vivo` (4,2:1), e bege novo não pode puxar para o amarelo (há teste).

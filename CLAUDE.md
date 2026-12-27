@@ -85,7 +85,7 @@ Web-Wallet/
 │   ├── contexts/                # AuthContext, ThemeContext, EspacoContext (pessoas da casa), AvisoContext
 │   ├── hooks/                   # useTransactions, useMesSelecionado, useTrocaDeCategoria,
 │   │                            #   useSincronizacaoBancaria
-│   ├── motion/                  # tokens.js, efeitos.js, ponteiro.js, useDeslizar.js, useReducedMotion.js
+│   ├── motion/                  # tokens.js, efeitos.js, rolagem.js, ponteiro.js, useDeslizar.js, useReducedMotion.js
 │   ├── pwa/                     # regrasDeCache.js (o que o service worker guarda), limparCaches.js
 │   ├── constants/               # gastosFixos.js, assinaturas.js (single source — do not hardcode)
 │   ├── utils/                   # validators/parsers/calc — pure functions, prime test targets
@@ -254,7 +254,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   principal, onde a pessoa está, o que é de hoje e o encontro dos dois. O tema escuro é grafite neutro. Resposta ao mouse e
   ao toque vem de `motion/efeitos.js` e `motion/ponteiro.js`, já embutida em `components/base/*`: tela nova usa os
   componentes base e não recria hover. Ver `front/src/styles/CLAUDE.md`.
-- **Movimento**: toda duração e curva vem de `front/src/motion/tokens.js`, em CSS, sem biblioteca de animação. Animar **só
+- **Movimento**: toda duração e curva vem de `front/src/motion/tokens.js`, em CSS, sem biblioteca de animação. Só a
+  página pública (`/`) tem cena conduzida pela rolagem (`motion/rolagem.js`), sempre nativa. Animar **só
   `transform` e `opacity`**: barra que enche é `scaleX()`, **nunca `width`**. Todo bloco animado respeita
   `prefers-reduced-motion`, e sob ela o conteúdo aparece **visível e estático**. Ver `front/src/motion/CLAUDE.md`.
 - **Gráficos** são HTML e CSS (`components/relatorios`, `investimentos/AportesPorMes`), com `marcaDe(pessoa)`, valor em texto e

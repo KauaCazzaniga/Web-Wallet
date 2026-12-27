@@ -1,10 +1,14 @@
+/* eslint-disable react-refresh/only-export-components */
 // Componente: base da página inicial
-// Responsabilidade: a tipografia da página, a largura, os dois botões e a entrada ao rolar.
+// Responsabilidade: a tipografia da página, a largura, os dois botões e o valor que conta.
 // Depende de: components/base/Botao, motion, tokens (variáveis CSS)
 
-import styled, { css, keyframes } from 'styled-components';
+import React from 'react';
+import styled, { css } from 'styled-components';
 import Botao from '../base/Botao';
-import { EASE_CSS, REVEAL_Y } from '../../motion/tokens';
+import { SoLeitor } from '../base/Texto';
+import { fmtCurrency } from '../dashboard/dashboardUtils';
+import { EASE_CSS } from '../../motion/tokens';
 
 /** Raiz da página. Os elementos soltos usam `:where`, para qualquer componente poder mudá-los. */
 export const Pagina = styled.div`
@@ -42,12 +46,24 @@ export const Quieto = styled(Botao)`
   &::before { inset-inline: 12px; transform: scaleX(0.18); }
 `;
 
-const entrar = keyframes`from { opacity: 0; transform: translateY(${REVEAL_Y}px); }`;
-/** Entra conforme a rolagem. Sem suporte, ou com movimento reduzido, o bloco já está no lugar. */
-export const aoRolar = css`
-  @media (prefers-reduced-motion: no-preference) {
-    @supports (animation-timeline: view()) {
-      animation: ${entrar} ${EASE_CSS.out} both; animation-timeline: view(); animation-range: entry 0% entry 70%;
-    }
+/**
+ * Valor em reais. O leitor de tela ouve sempre o final; o que se vê pode contar até ele (`data-conta`, em useCinema).
+ * @param {{ valor: number, de?: number, ate?: number }} props - trecho da cena em que conta
+ */
+export const Conta = ({ valor, de, ate }) => (
+  <Numero>
+    <SoLeitor>{fmtCurrency(valor)}</SoLeitor>
+    <span aria-hidden="true" data-conta={valor} data-de={de} data-ate={ate}>{fmtCurrency(valor)}</span>
+  </Numero>
+);
+
+/** Resposta ao gesto (`data-mexe`): a animação só existe para quem aceita movimento. */
+export const aoMexer = (animacao, seletor = '') => css`
+  @media (prefers-reduced-motion: no-preference) { [data-mexendo] &${seletor} { animation: ${animacao}; } }
+`;
+/** Camada que acompanha o mouse. `x`/`y`: deslocamento máximo em pixels. */
+export const camada = (x, y = x) => css`
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    translate: calc(var(--mx, 0) * ${x}px) calc(var(--my, 0) * ${y}px); transition: translate 0.5s ${EASE_CSS.out};
   }
 `;

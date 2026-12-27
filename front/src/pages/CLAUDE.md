@@ -9,7 +9,8 @@ compõem componentes.
 
 A página pública. Quem já entrou vai direto ao Mês, sem vê-la (`ForaDaSessao`, em `App.jsx`). Só leva a `/login` e à
 explicação do convite: **nenhum caminho para cadastro aberto** (EC-12). Não chama o servidor. Blocos em
-`components/inicio`; cores em `styles/EstiloPublico`, sempre claras.
+`components/inicio`; cores em `styles/EstiloPublico`, sempre claras. A rolagem conta um dia da casa, da mesa do café à janela à
+noite (`useCinema`, ver `components/CLAUDE.md`); com movimento reduzido, a mesma página aparece parada e na ordem.
 
 ### `Mes.jsx` (`/mes`, a principal)
 

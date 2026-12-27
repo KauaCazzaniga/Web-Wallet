@@ -71,7 +71,7 @@ export const TINTA = { claro: '#2A3450', escuro: '#1A1F2B' };
 /**
  * Páginas públicas, vistas por quem ainda não entrou: beges quentes, sempre claras (sem par no escuro).
  * Só o que muda em relação ao claro; o resto vem de NEUTROS, PESSOAS e do jeito azul. A ação é a cor do título,
- * porque quem visita ainda não escolheu azul ou rosa. `areia` é faixa e mesa; `cafe*`, só da ilustração.
+ * porque quem visita ainda não escolheu azul ou rosa. `areia` é faixa e mesa; `cafe*` e `folha*`, só da ilustração.
  * O bege não puxa para o amarelo. `apagado` não vai sobre os tons `vivo`.
  */
 export const PUBLICO = {
@@ -79,6 +79,7 @@ export const PUBLICO = {
     fundo: '#F8F4F0', superficie: '#FFFDFB', areia: '#EBE2DA', trilho: '#E9E0D8', linha: '#DDD1C7', contorno: '#8A7D74',
     acao: '#2A3450', acaoTexto: '#FFFDFB',
     cafe: '#7B6257', cafeLuz: '#A48A7E', cafeComLeite: '#C9AFA0', cafeComLeiteLuz: '#E2D0C5', sombraDaMesa: '#5B4A40',
+    folha: '#9DB2A4', folhaLuz: '#BCCBC0',
   },
 };
 
