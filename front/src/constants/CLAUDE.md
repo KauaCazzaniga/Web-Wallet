@@ -43,7 +43,7 @@ Serviços conhecidos (`{ key, label, tipo }`): dão o nome sugerido, a categoria
 
 `APORTE_ATIVO_PAUSADO` e `MOTIVO_APORTE_PAUSADO`. Espelha `INVESTIMENTOS_CONGELADOS` de
 `back/src/config/investimentos.js` (RP-12). **A etapa 2 precisa desligar os dois**: só o do
-backend deixaria o botão "Aportar" desabilitado.
+backend deixaria a ação de aportar escondida.
 
 ## Regras
 

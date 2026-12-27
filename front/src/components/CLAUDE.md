@@ -34,19 +34,6 @@ Espera enquanto o código de uma rota é baixado (`role="status"`). Só aparece 
 Falha de carga com "Tentar de novo" (`role="alert"`). Props `{ children, onTentar, tentando }`. Herda a cor
 do texto. Usar sempre no lugar de zeros.
 
-### `dashboard/MetaInvestimentoCard.jsx`
-Indicador da meta de investimento mensal. Props `{ aportadoNoMes, sugestaoMensal, onConfigurarRenda }`.
-Semântica de cores **invertida** (RM-4): aportado `<` sugestão = vermelho ("faltam R$ X");
-`≥` = verde (meta batida); `sugestaoMensal === 0` (renda não configurada) = neutro com CTA
-"Informe sua renda"; qualquer dos dois valores `null` = não carregou (`falhou`, `onTentarDeNovo`). Moeda via `Intl` pt-BR com arredondamento; cores de status via variáveis
-locais que reusam `--dash-*` (positivo = `--dash-primary`, déficit = `--dash-danger-*`). Expõe
-`data-state` para testes. É o protagonista do `MetaInvestimentoPanel`, na aba Investimentos.
-
-A barra de progresso é `transform: scaleX()` com `transform-origin: left`, **nunca `width`**
-(regra de performance da fundação de movimento — `width` força layout a cada quadro), e a
-mensagem de meta batida entra com um pop curto (`$celebra`). Ambos são desligados sob
-`prefers-reduced-motion`. Curvas vêm de `motion/tokens.EASE_CSS`.
-
 ### `SeletorDestinoInvestimento.jsx`
 Destino de um aporte: tipo de ativo (`TIPOS_INVESTIMENTO`) + nome e taxa. Não busca nada na
 API. **Os cofrinhos foram descontinuados na interface** (2026-12): os dados seguem no banco,
@@ -112,33 +99,12 @@ Os ícones são do sistema: nenhuma logo é buscada em site de terceiros.
 
 ## `dashboard/`
 
-Nome antigo, mantido para não mexer em quem importa: `dashboardUtils.js` (categorias, orçamento, dinheiro e datas
-de todas as telas) e `MetaInvestimentoCard.jsx`.
+Nome antigo, mantido para não mexer em quem importa: só `dashboardUtils.js` (categorias, orçamento, dinheiro e datas de
+todas as telas).
 
 ## Subpastas com guia próprio
 
-- `relatorios/` — componentes exclusivos da página Relatórios (ver CLAUDE.md lá)
-- `investimentos/` — blocos da aba Investimentos (**ver `investimentos/CLAUDE.md`**):
-  `InvestimentosKpis` (hero + faixa), `MetaInvestimentoPanel`, `CarteiraPanel`/`AtivoRow`,
-  `Sparkline`, `EvolucaoPatrimonialChart`, `modals/` (casca + 3 modais), `investimentosStyles.js` e `investimentosUtils.js`
-
-### `investimentos/EvolucaoPatrimonialChart.jsx`
-Painel de evolução patrimonial. Props `{ dados, meses }` — `dados` é a série de
-`derivarEvolucaoAportes` (`[{ competencia, mes, aporte, patrimonio }]`, cronológica).
-
-Decisões que **não** devem ser desfeitas sem substituto:
-- **Eixo Y duplo.** Aporte (centenas) e patrimônio (milhares) num eixo só transformavam as
-  barras em lascas invisíveis. O `yAxisId="aporte"` é `hide` e existe só para dar escala,
-  com domínio `[0, maiorAporte × 2.4]` — confina as barras à faixa inferior, deixando o
-  traço do patrimônio como elemento principal.
-- **Leitura no lugar de tooltip flutuante.** O cabeçalho `Readout` (mês, patrimônio, aporte,
-  variação) reage ao hover via `onMouseMove`/`activeTooltipIndex`; o `Tooltip` do recharts
-  fica com `content={() => null}`, servindo só para desenhar o crosshair. Em repouso a
-  leitura mostra o mês mais recente. Tem `role="group"` + `aria-label="Leitura do mês"`,
-  necessários porque "Patrimônio" também é nome de botão do seletor.
-- **Cores só por variável local** (`--chart-*` no root do painel, derivadas das `--dash-*`).
-  A versão anterior tinha `#7F77DD` hardcoded, fora da paleta da marca.
-- Estado vazio próprio quando `dados` está vazio (não renderiza seletor nem gráfico).
+`relatorios/` e `investimentos/`.
 
 ## Regras
 

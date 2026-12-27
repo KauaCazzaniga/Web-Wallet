@@ -107,7 +107,7 @@ no frontend.
 | `aportarAtivo(id, valor, competencia?)` | `PATCH /investments/:id/aportar` |
 | `obterConfigInvestimento()` | `GET /investments/config` → `{ rendaMensal, percentualSugestao, sugestaoMensal }` |
 | `salvarConfigInvestimento(payload)` | `PUT /investments/config` (body `{ rendaMensal?, percentualSugestao? }`) |
-| `obterAportesPorCompetencia(competenciaFinal, meses?)` | `GET /wallet/extrato/:mes` (um por mês da janela) → `[{ competencia, aporte, falhou }]` cronológico |
+| `obterAportesPorCompetencia(competenciaFinal, meses?)` | `GET /wallet/extrato/:mes` (um por mês da janela) → `[{ competencia, aporte, porPessoa, falhou }]` cronológico |
 
 `obterAportesPorCompetencia` lê o **ledger** (transações `categoria: 'Investimentos'`) e
 soma via `utils/aportes`. Fica aqui, e não na página, para nenhuma tela precisar saber que

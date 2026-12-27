@@ -9,7 +9,7 @@ import { direcaoDe } from './movimentos';
 /** Categoria de primeira classe que marca uma transação como aporte de investimento. */
 export const CATEGORIA_INVESTIMENTO = 'Investimentos';
 
-/** Tamanho padrão da janela do gráfico de evolução patrimonial. */
+/** Quantos meses de aporte a tela Investimentos mostra. */
 export const MESES_EVOLUCAO = 6;
 
 const COMPETENCIA_REGEX = /^\d{4}-\d{2}$/;
@@ -85,35 +85,6 @@ export function rotularCompetencia(competencia) {
 }
 
 /**
- * Variação percentual do patrimônio entre dois pontos da série.
- *
- * Regra única do projeto: o gráfico de evolução e o hero da aba Investimentos exibem a
- * MESMA variação. Reimplementar em cada tela é como as duas passam a divergir.
- * Retorna `null` quando não há base de comparação (primeiro mês ou base zero), para a UI
- * mostrar um traço em vez de um "+∞%" sem sentido.
- *
- * @param {number} atual
- * @param {number} anterior
- * @returns {number|null}
- */
-export function variacaoPercentual(atual, anterior) {
-  const base = Number(anterior) || 0;
-  if (base <= 0) return null;
-  return ((Number(atual) || 0) - base) / base * 100;
-}
-
-/**
- * Variação do patrimônio do mês mais recente contra o mês anterior da série.
- *
- * @param {Array<{ patrimonio: number }>} serie - saída de `derivarEvolucaoAportes`
- * @returns {number|null} percentual, ou null sem base de comparação
- */
-export function variacaoUltimoMes(serie) {
-  if (!Array.isArray(serie) || serie.length < 2) return null;
-  return variacaoPercentual(serie[serie.length - 1].patrimonio, serie[serie.length - 2].patrimonio);
-}
-
-/**
  * Sequência de meses seguidos com aporte — o gancho de "voltar todo mês".
  *
  * Conta de trás para frente a partir do mês mais recente da janela. Se o mês corrente
@@ -156,38 +127,4 @@ export function sequenciaDeAportes(serie) {
     emRisco: meses > 0 && !mesCorrenteAportou && !mesCorrenteDesconhecido,
     incompleta,
   };
-}
-
-/**
- * Série do gráfico de evolução patrimonial a partir dos aportes do ledger.
- *
- * O patrimônio é reconstruído **de trás para frente** a partir do patrimônio atual
- * (`patrimônio do mês anterior = patrimônio do mês − aporte do mês`), de modo que o
- * último ponto sempre bate com o total exibido nos KPIs. Nunca produz patrimônio
- * negativo (histórico anterior à janela pode não estar no ledger). Um mês que não pôde ser lido
- * (`aporte: null`) encerra a série ali: sem ele, os meses anteriores sairiam errados.
- *
- * @param {Array<{ competencia: string, aporte: number }>} serie - ordem cronológica
- * @param {number} patrimonioAtual - patrimônio total hoje (ativos + rendimento)
- * @returns {Array<{ competencia: string, mes: string, aporte: number, patrimonio: number }>}
- */
-export function derivarEvolucaoAportes(serie, patrimonioAtual) {
-  if (!Array.isArray(serie) || serie.length === 0) return [];
-
-  const pontos = [];
-  let patrimonio = roundTo(patrimonioAtual);
-
-  for (let idx = serie.length - 1; idx >= 0; idx--) {
-    if (serie[idx].aporte === null) break;
-    const aporte = roundTo(serie[idx].aporte);
-    pontos.unshift({
-      competencia: serie[idx].competencia,
-      mes:         rotularCompetencia(serie[idx].competencia),
-      aporte,
-      patrimonio:  Math.max(0, patrimonio),
-    });
-    patrimonio = roundTo(patrimonio - aporte);
-  }
-
-  return pontos;
 }

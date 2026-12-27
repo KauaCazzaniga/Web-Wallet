@@ -100,15 +100,20 @@ export const aportarAtivo = async (id, valor, competencia) => {
  *
  * @param {string} competenciaFinal - competência mais recente da janela ("YYYY-MM")
  * @param {number} [meses]          - tamanho da janela
- * @returns {Promise<Array<{ competencia: string, aporte: number|null, falhou: boolean }>>} ordem cronológica
+ * @returns {Promise<Array<{ competencia: string, aporte: number|null, porPessoa: Record<string, number>, falhou: boolean }>>} ordem cronológica
  */
 export const obterAportesPorCompetencia = async (competenciaFinal, meses = MESES_EVOLUCAO) => {
   const competencias = competenciasRecentes(competenciaFinal, meses);
   if (competencias.length === 0) return [];
 
-  return (await carregarMeses(competencias)).map(({ competencia, extrato, falhou }) => ({
-    competencia, aporte: extrato ? somarAportes(extrato.transacoes) : null, falhou,
-  }));
+  return (await carregarMeses(competencias)).map(({ competencia, extrato, falhou }) => {
+    const transacoes = extrato?.transacoes || [];
+    const donos = [...new Set(transacoes.map((t) => t.usuario_id).filter(Boolean))];
+    return {
+      competencia, falhou, aporte: extrato ? somarAportes(transacoes) : null,
+      porPessoa: Object.fromEntries(donos.map((id) => [id, somarAportes(transacoes.filter((t) => t.usuario_id === id))])),
+    };
+  });
 };
 
 // ─────────────────────────────────────────────────────────────

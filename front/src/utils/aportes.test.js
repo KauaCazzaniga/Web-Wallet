@@ -10,9 +10,6 @@ import {
   somarAportes,
   competenciasRecentes,
   rotularCompetencia,
-  derivarEvolucaoAportes,
-  variacaoPercentual,
-  variacaoUltimoMes,
   sequenciaDeAportes,
 } from './aportes';
 
@@ -111,83 +108,6 @@ describe('rotularCompetencia', () => {
 
   it('devolve a entrada quando não é competência válida', () => {
     expect(rotularCompetencia('xx')).toBe('xx');
-  });
-});
-
-describe('derivarEvolucaoAportes — série do gráfico', () => {
-  const serie = [
-    { competencia: '2026-06', aporte: 100 },
-    { competencia: '2026-07', aporte: 200 },
-    { competencia: '2026-08', aporte: 300 },
-  ];
-
-  it('mantém um ponto por mês da janela, mesmo com aporte zero', () => {
-    // A regra antiga só criava ponto no mês de criação de um ativo, então meses em que
-    // se aportou num ativo já existente não apareciam no gráfico.
-    const pontos = derivarEvolucaoAportes(
-      [{ competencia: '2026-07', aporte: 0 }, { competencia: '2026-08', aporte: 50 }],
-      50,
-    );
-    expect(pontos).toHaveLength(2);
-    expect(pontos.map(p => p.aporte)).toEqual([0, 50]);
-  });
-
-  it('usa o aporte do ledger em cada mês', () => {
-    expect(derivarEvolucaoAportes(serie, 600).map(p => p.aporte)).toEqual([100, 200, 300]);
-  });
-
-  it('ancora o último ponto no patrimônio atual', () => {
-    const pontos = derivarEvolucaoAportes(serie, 600);
-    expect(pontos[pontos.length - 1].patrimonio).toBe(600);
-  });
-
-  it('reconstrói o patrimônio dos meses anteriores descontando os aportes', () => {
-    // 600 hoje; agosto aportou 300 → julho fechou em 300; julho aportou 200 → junho em 100.
-    expect(derivarEvolucaoAportes(serie, 600).map(p => p.patrimonio)).toEqual([100, 300, 600]);
-  });
-
-  it('nunca exibe patrimônio negativo', () => {
-    // Histórico anterior à janela pode não estar no ledger; o saldo não pode ficar negativo.
-    const pontos = derivarEvolucaoAportes(serie, 100);
-    expect(pontos.every(p => p.patrimonio >= 0)).toBe(true);
-  });
-
-  it('devolve série vazia sem dados', () => {
-    expect(derivarEvolucaoAportes([], 500)).toEqual([]);
-    expect(derivarEvolucaoAportes(undefined, 500)).toEqual([]);
-  });
-});
-
-describe('variacaoPercentual — base de comparação do patrimônio', () => {
-  it('calcula o crescimento contra o mês anterior', () => {
-    expect(variacaoPercentual(1500, 1200)).toBeCloseTo(25);
-  });
-
-  it('devolve negativo quando o patrimônio encolheu', () => {
-    expect(variacaoPercentual(900, 1000)).toBeCloseTo(-10);
-  });
-
-  it('devolve null sem base de comparação (evita "+∞%")', () => {
-    expect(variacaoPercentual(500, 0)).toBeNull();
-    expect(variacaoPercentual(500, -100)).toBeNull();
-  });
-});
-
-describe('variacaoUltimoMes — variação exibida no hero e no gráfico', () => {
-  const serieEvolucao = [
-    { competencia: '2026-06', aporte: 100, patrimonio: 1000 },
-    { competencia: '2026-07', aporte: 200, patrimonio: 1200 },
-    { competencia: '2026-08', aporte: 300, patrimonio: 1500 },
-  ];
-
-  it('compara o mês mais recente com o anterior', () => {
-    expect(variacaoUltimoMes(serieEvolucao)).toBeCloseTo(25);
-  });
-
-  it('devolve null com menos de dois meses de histórico', () => {
-    expect(variacaoUltimoMes([serieEvolucao[0]])).toBeNull();
-    expect(variacaoUltimoMes([])).toBeNull();
-    expect(variacaoUltimoMes(undefined)).toBeNull();
   });
 });
 

@@ -1,425 +1,232 @@
-// Testes: página Investimentos (integração dos blocos)
-// Domínio: Investment — o fio que liga interação → API → estado → números na tela.
-//
-// As suítes de `components/investimentos/*` cobrem cada bloco isolado com callbacks
-// dublados. Falta o que só existe na página: se o aporte realmente chama a API e se os
-// números **recalculam** depois. Foi essa fiação que o redesenho reescreveu por inteiro.
-// Rodar: vitest run (npm run test em front/)
+// Testes: página Investimentos
+// Domínio: Investment — patrimônio é a soma dos ativos, a dona aparece e só ela mexe, o aporte vem dos
+//   lançamentos e o que não carregou nunca vira zero. Só o HTTP é simulado.
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import { AuthContext } from '../contexts/AuthContext';
-import { ThemeContext } from '../contexts/ThemeContext';
+import api from '../services/api';
+import { esquecerExtratos } from '../services/extratos';
+import { ESPACO, SOZINHA, erroHttp, renderizar, simularApi } from '../testes/renderizar';
+import { competenciaHoje } from '../components/dashboard/dashboardUtils';
 import Investimentos from './Investimentos';
-import {
-  listarInvestimentos, obterConfigInvestimento,
-  obterAportesPorCompetencia, aportarAtivo, salvarConfigInvestimento,
-  criarInvestimento, atualizarInvestimento, removerInvestimento,
-} from '../services/investments';
 
-vi.mock('../components/base/Navegacao', () => ({ default: () => null }));
-vi.mock('../services/investments', () => ({
-  listarInvestimentos: vi.fn(),
-  obterConfigInvestimento: vi.fn(),
-  obterAportesPorCompetencia: vi.fn(),
-  aportarAtivo: vi.fn(),
-  salvarConfigInvestimento: vi.fn(),
-  criarInvestimento: vi.fn(),
-  atualizarInvestimento: vi.fn(),
-  removerInvestimento: vi.fn(),
-  TIPOS_INVESTIMENTO: ['CDB', 'LCI', 'LCA', 'Tesouro', 'Poupança', 'Ações', 'FII', 'Cripto', 'Outro'],
-}));
-
-// RP-12: a pausa de aportes em ativo é um interruptor. O padrão dos testes é o de produção
-// (pausado); a fiação do aporte segue coberta com ele desligado, para quando a etapa 2 chegar.
+vi.mock('../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
+// RP-12: o padrão dos testes é o de produção (pausado). O aporte segue coberto com a pausa desligada.
 const pausa = vi.hoisted(() => ({ ativa: true }));
 vi.mock('../constants/investimentos', () => ({
   get APORTE_ATIVO_PAUSADO() { return pausa.ativa; },
-  MOTIVO_APORTE_PAUSADO: 'Aportes em ativos estão pausados.',
-  MOTIVO_EVOLUCAO_OCULTA: 'A evolução volta depois.',
+  MOTIVO_APORTE_PAUSADO: 'Os valores ficam parados.',
 }));
 
-// A competência corrente é do relógio do sistema — o mês do fixture acompanha, senão o
-// "Aporte do Mês" nunca casaria com a série.
-const mesCorrente = (() => {
-  const hoje = new Date();
-  return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
-})();
+const mes = competenciaHoje();
+const CDB = { id: 'a1', usuario_id: 'ana', nome: 'CDB', tipo: 'CDB', taxa: '110% CDI', valor: 1000, rendimento: 50, rendimentoLiquido: 40, rendimentoCalculado: true, indexador: 'CDI', mesInicio: '2026-01' };
+const TESOURO = { id: 'b1', usuario_id: 'bia', nome: 'Tesouro Selic', tipo: 'Tesouro', taxa: '', valor: 400, rendimento: 0, rendimentoCalculado: false, mesInicio: '2026-02' };
+const aporte = (usuario_id, valor) => ({ usuario_id, valor, categoria: 'Investimentos', tipo: 'transferencia', direcao: 'saida' });
 
-// Espelha o contrato de `GET /investments` depois do motor de rendimento: com taxa
-// reconhecida o backend marca `rendimentoCalculado` e devolve o indexador (RR-1).
-const ATIVO = {
-  id: 'a1', nome: 'CDB Inter', tipo: 'CDB', taxa: '110% CDI', valor: 1000,
-  rendimento: 0, rendimentoLiquido: 0, rendimentoCalculado: true, indexador: 'CDI',
-  mesInicio: mesCorrente,
+const montar = (rotas = {}) => {
+  const uso = simularApi(api, {
+    'GET /espaco': ESPACO, 'GET /categorias': { categorias: [] },
+    'GET /investments': { investimentos: [CDB, TESOURO] },
+    'GET /investments/config': { rendaMensal: 5000, percentualSugestao: 0.1, sugestaoMensal: 500 },
+    'GET /wallet/extrato/*': (_, caminho) => ({ transacoes: caminho.endsWith(mes) ? [aporte('ana', 300), aporte('bia', 700)] : [], limites: {} }),
+    ...rotas,
+  });
+  renderizar(<Investimentos />, { rota: '/investimentos' });
+  return uso;
 };
+const secao = async (nome) => within(await screen.findByRole('region', { name: nome }));
+const limpo = (el) => el.textContent.replace(/\s/g, ' ');
 
-// O patrimônio aparece de propósito em dois lugares (hero e leitura do gráfico) — as
-// asserções escopam o bloco, senão o `getByText` acha os dois e falha por ambiguidade.
-const hero = () => within(document.querySelector('[data-variacao]'));
-const indicador = (rotulo) => within(screen.getByText(rotulo).parentElement);
+beforeEach(() => { vi.clearAllMocks(); esquecerExtratos(); localStorage.clear(); pausa.ativa = true; });
 
-function montar() {
-  return render(
-    <MemoryRouter initialEntries={['/investimentos']}>
-      <AuthContext.Provider value={{ logout: vi.fn(), authenticated: true }}>
-        <ThemeContext.Provider value={{ isDark: true, toggleTheme: vi.fn() }}>
-          <Investimentos />
-        </ThemeContext.Provider>
-      </AuthContext.Provider>
-    </MemoryRouter>,
-  );
-}
-
-beforeEach(() => {
-  pausa.ativa = true;
-  vi.clearAllMocks();
-  listarInvestimentos.mockResolvedValue({ investimentos: [ATIVO] });
-  obterConfigInvestimento.mockResolvedValue({ rendaMensal: 5000, percentualSugestao: 0.1, sugestaoMensal: 500 });
-  obterAportesPorCompetencia.mockResolvedValue([{ competencia: mesCorrente, aporte: 300 }]);
-});
-
-describe('Investimentos — carga inicial', () => {
-  it('soma só os ativos, com rendimento, no patrimônio total', async () => {
-    listarInvestimentos.mockResolvedValue({ investimentos: [
-      ATIVO, { ...ATIVO, id: 'a9', nome: 'Tesouro', valor: 400, rendimento: 50 },
-    ] });
-    montar();
-    // 1000 + (400 + 50 de rendimento) = 1450.
-    await screen.findByText('CDB Inter');
-    expect(hero().getByText('R$ 1.450,00')).toBeInTheDocument();
+describe('patrimônio e donas', () => {
+  it('soma os ativos com rendimento e diz quanto é de cada pessoa', async () => {
+    const { chamadas } = montar();
+    const topo = await secao('Patrimônio');
+    expect(topo.getByText('R$ 1.450,00')).toBeInTheDocument();
+    expect(topo.getByText('Ana').parentElement).toHaveTextContent('1.050,00');
+    expect(topo.getByText('Bia').parentElement).toHaveTextContent('400,00');
+    // Os cofrinhos foram descontinuados na interface.
+    expect(chamadas.some((c) => c.rota.includes('/goals'))).toBe(false);
   });
 
-  it('lê o aporte do mês do ledger, não do metadado do ativo', async () => {
+  it('mostra a dona de cada ativo e só deixa mexer nos próprios (EC-4)', async () => {
     montar();
-    await screen.findByText('CDB Inter');
-    expect(obterAportesPorCompetencia).toHaveBeenCalledWith(mesCorrente);
-    expect(indicador('Aporte do mês').getByText('R$ 300,00')).toBeInTheDocument();
+    const [cdb, tesouro] = (await secao('Ativos')).getAllByRole('listitem');
+    expect(limpo(cdb)).toContain('CDB, 110% CDI, 72% do totalR$ 1.050,00Rendeu R$ 50,00Líquido, R$ 40,00');
+    expect(within(cdb).getByRole('img', { name: /Ana/ })).toBeInTheDocument();
+    expect(within(cdb).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Editar CDB', 'Excluir CDB']);
+    expect(within(tesouro).getByRole('img', { name: /Bia/ })).toBeInTheDocument();
+    expect(within(tesouro).queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('mostra a carteira vinda da API', async () => {
+  it('filtra por pessoa, inclusive os aportes', async () => {
     montar();
-    expect(await screen.findByText('CDB Inter')).toBeInTheDocument();
+    await secao('Ativos');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Bia' }));
+    expect((await secao('Patrimônio')).getByText('R$ 400,00')).toBeInTheDocument();
+    expect((await secao('Aportes por mês')).getByText('R$ 700,00')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Sua meta do mês' })).not.toBeInTheDocument();
   });
 
-  it('carteira que não carrega não vira patrimônio zero e pode ser tentada de novo', async () => {
-    listarInvestimentos.mockRejectedValueOnce(new Error('rede'));
-    montar();
-    expect(await screen.findByText('Não foi possível carregar seus investimentos.')).toBeInTheDocument();
-    expect(screen.queryByText('Patrimônio total')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Nenhum investimento registrado/)).not.toBeInTheDocument();
-
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Tentar de novo' }));
-    expect(await screen.findByText('CDB Inter')).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  it('sozinha, não há filtro nem avatar', async () => {
+    montar({ 'GET /espaco': SOZINHA, 'GET /investments': { investimentos: [CDB] } });
+    expect((await secao('Patrimônio')).getByText('Você tem investido')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'De quem' })).not.toBeInTheDocument();
   });
 
-  it('meta que não carrega não aparece como renda por configurar', async () => {
-    obterConfigInvestimento.mockRejectedValue(new Error('rede'));
-    montar();
-    await screen.findByText('CDB Inter');
-    expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível atualizar todos os dados');
-    expect(screen.queryByRole('button', { name: /Editar meta/ })).not.toBeInTheDocument();
-  });
-
-  it('mês que falhou aparece como falha, não como aporte zero', async () => {
-    obterAportesPorCompetencia.mockResolvedValue([{ competencia: mesCorrente, aporte: null, falhou: true }]);
-    montar();
-    await screen.findByText('CDB Inter');
-    expect(indicador('Aporte do mês').getByText('não foi possível carregar')).toBeInTheDocument();
-    expect(screen.queryByText('R$ 0,00')).not.toBeInTheDocument();
-    expect(screen.getByText('Não foi possível carregar os aportes de todos os meses.')).toBeInTheDocument();
+  it('sem ativos, convida a cadastrar', async () => {
+    montar({ 'GET /investments': { investimentos: [] } });
+    expect(await screen.findByText(/Nenhum ativo ainda/)).toBeInTheDocument();
+    expect((await secao('Patrimônio')).getAllByText('R$ 0,00').length).toBeGreaterThan(0);
   });
 });
 
-describe('Investimentos — aportes em ativo pausados (RP-12)', () => {
-  it('troca o gráfico de evolução e a variação por um aviso', async () => {
+describe('ativos congelados (RP-12)', () => {
+  it('pausado, a ação de aportar não aparece e um aviso curto explica', async () => {
     montar();
-    await screen.findByText('CDB Inter');
-    expect(screen.getByText('A evolução volta depois.')).toBeInTheDocument();
-    expect(screen.queryByText(/vs\. mês anterior|sem base de comparação/)).not.toBeInTheDocument();
+    await secao('Ativos');
+    expect(screen.queryByRole('button', { name: /Aportar/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Os valores ficam parados.')).toBeInTheDocument();
   });
 
-  it('não abre o aporte em ativo e explica o motivo', async () => {
+  it('com a pausa desligada, o aporte recalcula o ativo e relê os lançamentos (RI-1)', async () => {
+    pausa.ativa = false;
     const user = userEvent.setup();
-    montar();
-    await screen.findByText('CDB Inter');
-
-    const aportar = screen.getByRole('button', { name: 'Aportar em CDB Inter' });
-    expect(aportar).toHaveAttribute('aria-disabled', 'true');
-    expect(aportar).toHaveAccessibleDescription('Aportes em ativos estão pausados.');
-
-    await user.click(aportar);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(aportarAtivo).not.toHaveBeenCalled();
+    const { chamadas } = montar({ 'PATCH /investments/a1/aportar': { investimento: { ...CDB, valor: 1500 } } });
+    await secao('Ativos');
+    await user.click(screen.getByRole('button', { name: 'Aportar em CDB' }));
+    await user.click(screen.getByRole('button', { name: 'Aportar' }));
+    expect(screen.getByText('Digite um valor maior que zero.')).toBeInTheDocument();
+    const antes = chamadas.filter((c) => c.rota.endsWith(mes)).length;
+    await user.type(screen.getByLabelText('Valor (R$)'), '500');
+    await user.click(screen.getByRole('button', { name: 'Aportar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(chamadas.find((c) => c.rota.startsWith('PATCH')).corpo).toEqual({ valor: 500 });
+    await waitFor(() => expect(chamadas.filter((c) => c.rota.endsWith(mes)).length).toBeGreaterThan(antes));
   });
 });
 
-describe('Investimentos — aporte em ativo (RI-1), com a pausa desligada, recalcula a tela', () => {
-  beforeEach(() => { pausa.ativa = false; });
+describe('meta do mês', () => {
+  it('conta só o que a própria pessoa aportou', async () => {
+    montar();
+    const meta = await secao('Sua meta do mês');
+    // A outra pessoa aportou 700: não entra.
+    expect(meta.getByText('R$ 300,00')).toBeInTheDocument();
+    expect(meta.getByText('Faltam R$ 200,00 para a meta.')).toBeInTheDocument();
+  });
 
-  it('envia o aporte para a API com o ativo e o valor informados', async () => {
+  it('salva a renda e o percentual como fração (RM-2)', async () => {
     const user = userEvent.setup();
-    aportarAtivo.mockResolvedValue({ ...ATIVO, valor: 1500 });
-    obterAportesPorCompetencia.mockResolvedValue([{ competencia: mesCorrente, aporte: 800 }]);
-
-    montar();
-    await screen.findByText('CDB Inter');
-
-    await user.click(screen.getByRole('button', { name: 'Aportar em CDB Inter' }));
-    await user.type(await screen.findByLabelText('Valor (R$)'), '500');
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-
-    await waitFor(() => expect(aportarAtivo).toHaveBeenCalledWith('a1', 500));
-  });
-
-  it('atualiza patrimônio e aporte do mês depois do aporte', async () => {
-    const user = userEvent.setup();
-    aportarAtivo.mockResolvedValue({ ...ATIVO, valor: 1500 });
-    // O ledger passa a devolver o novo aporte do mês (300 + 500).
-    obterAportesPorCompetencia
-      .mockResolvedValueOnce([{ competencia: mesCorrente, aporte: 300 }])
-      .mockResolvedValue([{ competencia: mesCorrente, aporte: 800 }]);
-
-    montar();
-    await screen.findByText('CDB Inter');
-    expect(hero().getByText('R$ 1.000,00')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Aportar em CDB Inter' }));
-    await user.type(await screen.findByLabelText('Valor (R$)'), '500');
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-
-    // Patrimônio: 1500 (ativo). Aporte do mês: 800.
-    await waitFor(() => expect(hero().getByText('R$ 1.500,00')).toBeInTheDocument());
-    expect(indicador('Aporte do mês').getByText('R$ 800,00')).toBeInTheDocument();
-  });
-
-  it('relê o ledger após o aporte — sem isso o mês e o gráfico ficam defasados', async () => {
-    const user = userEvent.setup();
-    aportarAtivo.mockResolvedValue({ ...ATIVO, valor: 1500 });
-
-    montar();
-    await screen.findByText('CDB Inter');
-    expect(obterAportesPorCompetencia).toHaveBeenCalledTimes(1);
-
-    await user.click(screen.getByRole('button', { name: 'Aportar em CDB Inter' }));
-    await user.type(await screen.findByLabelText('Valor (R$)'), '500');
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-
-    await waitFor(() => expect(obterAportesPorCompetencia).toHaveBeenCalledTimes(2));
-  });
-
-  it('recusa aporte sem valor sem chamar a API', async () => {
-    const user = userEvent.setup();
-    montar();
-    await screen.findByText('CDB Inter');
-
-    await user.click(screen.getByRole('button', { name: 'Aportar em CDB Inter' }));
-    await user.click(await screen.findByRole('button', { name: 'Confirmar' }));
-
-    expect(aportarAtivo).not.toHaveBeenCalled();
-    expect(await screen.findByText(/valor de aporte maior que zero/)).toBeInTheDocument();
-  });
-
-  it('mostra o erro do backend quando o aporte é rejeitado', async () => {
-    const user = userEvent.setup();
-    aportarAtivo.mockRejectedValue({ response: { data: { erro: 'Competência inválida.' } } });
-
-    montar();
-    await screen.findByText('CDB Inter');
-
-    await user.click(screen.getByRole('button', { name: 'Aportar em CDB Inter' }));
-    await user.type(await screen.findByLabelText('Valor (R$)'), '500');
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-
-    expect(await screen.findByText('Competência inválida.')).toBeInTheDocument();
-  });
-});
-
-describe('Investimentos — carregamento e estados vazios', () => {
-  it('mostra o indicador de carregamento antes dos dados chegarem', async () => {
-    // O ⏳ ficava parado: a página usava `style={{ animation: 'spin …' }}` apontando para um
-    // keyframe do styled-components, cujo nome é hasheado em build.
-    let liberar;
-    listarInvestimentos.mockReturnValue(new Promise(resolve => { liberar = resolve; }));
-
-    montar();
-
-    expect(screen.getByText(/Carregando seus dados/)).toBeInTheDocument();
-
-    liberar({ investimentos: [ATIVO] });
-    await screen.findByText('CDB Inter');
-    expect(screen.queryByText(/Carregando seus dados/)).not.toBeInTheDocument();
-  });
-
-  it('convida a começar quando não há ativo', async () => {
-    listarInvestimentos.mockResolvedValue({ investimentos: [] });
-    obterAportesPorCompetencia.mockResolvedValue([{ competencia: mesCorrente, aporte: 0 }]);
-
-    montar();
-
-    expect(await screen.findByText('Nenhum investimento registrado ainda.')).toBeInTheDocument();
-  });
-
-  it('não quebra o patrimônio com carteira vazia', async () => {
-    listarInvestimentos.mockResolvedValue({ investimentos: [] });
-    obterAportesPorCompetencia.mockResolvedValue([{ competencia: mesCorrente, aporte: 0 }]);
-
-    montar();
-    await screen.findByText('Nenhum investimento registrado ainda.');
-
-    expect(hero().getByText('R$ 0,00')).toBeInTheDocument();
-    expect(hero().queryByText(/∞|NaN/)).not.toBeInTheDocument();
-  });
-});
-
-describe('Investimentos — meta mensal (RM-1/RM-2)', () => {
-  it('persiste renda e percentual no formato do backend', async () => {
-    const user = userEvent.setup();
-    salvarConfigInvestimento.mockResolvedValue({ rendaMensal: 5000, percentualSugestao: 0.2, sugestaoMensal: 1000 });
-
-    montar();
-    await screen.findByText('CDB Inter');
-
-    await user.click(screen.getByRole('button', { name: /Editar meta/ }));
-    await screen.findByLabelText('Renda mensal (R$)');
-
-    await user.click(screen.getByRole('button', { name: 'Salvar meta' }));
-
-    // Percentual vai como fração (0..1), não como inteiro.
-    await waitFor(() => expect(salvarConfigInvestimento).toHaveBeenCalledWith({
-      rendaMensal: 5000,
-      percentualSugestao: 0.1,
-    }));
-  });
-
-  it('mantém o editor aberto quando o backend recusa a config', async () => {
-    const user = userEvent.setup();
-    salvarConfigInvestimento.mockRejectedValue({ response: { data: { erro: 'Percentual inválido.' } } });
-
-    montar();
-    await screen.findByText('CDB Inter');
-
-    await user.click(screen.getByRole('button', { name: /Editar meta/ }));
-    await user.click(await screen.findByRole('button', { name: 'Salvar meta' }));
-
-    expect(await screen.findByText('Percentual inválido.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Renda mensal (R$)')).toBeInTheDocument();
-  });
-});
-
-describe('Investimentos — CRUD de ativo', () => {
-  const NOVO_ATIVO = {
-    id: 'a2', nome: 'Tesouro Selic', tipo: 'CDB', taxa: '',
-    valor: 300, rendimento: 0, rendimentoLiquido: 0, rendimentoCalculado: false,
-    indexador: null, mesInicio: mesCorrente,
-  };
-
-  it('cria o ativo com o saldo pré-existente informado (RI-6 semeia saldoBase)', async () => {
-    const user = userEvent.setup();
-    criarInvestimento.mockResolvedValue(NOVO_ATIVO);
-
-    montar();
-    await screen.findByText('CDB Inter');
-
-    await user.click(screen.getByRole('button', { name: 'Investimento' }));
-    await user.type(await screen.findByLabelText('Nome / Descrição'), 'Tesouro Selic');
-    await user.type(screen.getByLabelText('Valor já aportado (R$)'), '300');
-    await user.click(screen.getByRole('button', { name: 'Registrar' }));
-
-    await waitFor(() => expect(criarInvestimento).toHaveBeenCalledWith(
-      expect.objectContaining({ nome: 'Tesouro Selic', valor: 300 }),
-    ));
-    expect(await screen.findByText('Tesouro Selic')).toBeInTheDocument();
-  });
-
-  it('soma o ativo criado ao patrimônio sem esperar novo carregamento', async () => {
-    const user = userEvent.setup();
-    criarInvestimento.mockResolvedValue(NOVO_ATIVO);
-
-    montar();
-    await screen.findByText('CDB Inter');
-
-    await user.click(screen.getByRole('button', { name: 'Investimento' }));
-    await user.type(await screen.findByLabelText('Nome / Descrição'), 'Tesouro Selic');
-    await user.type(screen.getByLabelText('Valor já aportado (R$)'), '300');
-    await user.click(screen.getByRole('button', { name: 'Registrar' }));
-
-    // 1000 + 300 = 1300.
-    await waitFor(() => expect(hero().getByText('R$ 1.300,00')).toBeInTheDocument());
-  });
-
-  it('recusa criação sem nome, sem chamar a API', async () => {
-    const user = userEvent.setup();
-    montar();
-    await screen.findByText('CDB Inter');
-
-    await user.click(screen.getByRole('button', { name: 'Investimento' }));
-    await user.click(await screen.findByRole('button', { name: 'Registrar' }));
-
-    expect(criarInvestimento).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Preencha o nome do ativo/)).toBeInTheDocument();
-  });
-
-  it('recusa criação sem valor aportado, sem chamar a API', async () => {
-    const user = userEvent.setup();
-    montar();
-    await screen.findByText('CDB Inter');
-
-    await user.click(screen.getByRole('button', { name: 'Investimento' }));
-    await user.type(await screen.findByLabelText('Nome / Descrição'), 'Tesouro Selic');
-    await user.click(screen.getByRole('button', { name: 'Registrar' }));
-
-    expect(criarInvestimento).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Informe o valor já aportado/)).toBeInTheDocument();
-  });
-
-  it('edita só metadados — RI-3 proíbe mandar valor no PUT', async () => {
-    const user = userEvent.setup();
-    atualizarInvestimento.mockResolvedValue({ ...ATIVO, nome: 'CDB Inter II' });
-
-    montar();
-    await screen.findByText('CDB Inter');
-
-    await user.click(screen.getByRole('button', { name: 'Editar CDB Inter' }));
-    const nome = await screen.findByLabelText('Nome / Descrição');
-    await user.clear(nome);
-    await user.type(nome, 'CDB Inter II');
+    const { chamadas } = montar({ 'PUT /investments/config': { rendaMensal: 3000, percentualSugestao: 0.1, sugestaoMensal: 300 } });
+    await user.click((await secao('Sua meta do mês')).getByRole('button', { name: 'Mudar a meta' }));
+    const renda = screen.getByLabelText('Sua renda por mês (R$)');
+    await user.clear(renda);
+    await user.type(renda, '3000');
+    expect(screen.getByText('Dá R$ 300,00 por mês.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
-
-    await waitFor(() => expect(atualizarInvestimento).toHaveBeenCalledWith('a1', {
-      tipo: 'CDB', nome: 'CDB Inter II', taxa: '110% CDI', mesInicio: mesCorrente,
-    }));
+    expect(await screen.findByText('Meta batida neste mês.')).toBeInTheDocument();
+    expect(chamadas.find((c) => c.rota.startsWith('PUT')).corpo).toEqual({ rendaMensal: 3000, percentualSugestao: 0.1 });
   });
 
-  it('exclui o ativo após confirmação e recalcula o patrimônio', async () => {
+  it('mantém o que foi digitado quando o servidor recusa', async () => {
     const user = userEvent.setup();
-    removerInvestimento.mockResolvedValue(undefined);
-
-    montar();
-    await screen.findByText('CDB Inter');
-
-    await user.click(screen.getByRole('button', { name: 'Excluir CDB Inter' }));
-    const dialogo = await screen.findByRole('dialog', { name: 'Excluir investimento' });
-    await user.click(within(dialogo).getByRole('button', { name: 'Excluir' }));
-
-    await waitFor(() => expect(removerInvestimento).toHaveBeenCalledWith('a1'));
-    await waitFor(() => expect(screen.queryByText('CDB Inter')).not.toBeInTheDocument());
-    expect(hero().getByText('R$ 0,00')).toBeInTheDocument();
+    montar({ 'PUT /investments/config': () => { throw erroHttp(400, 'Percentual inválido.'); } });
+    await user.click((await secao('Sua meta do mês')).getByRole('button', { name: 'Mudar a meta' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Percentual inválido.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Sua renda por mês (R$)')).toHaveValue(5000);
   });
 
-  it('não exclui o ativo se o usuário cancelar', async () => {
+  it('sem renda informada, pede a renda', async () => {
+    montar({ 'GET /investments/config': { rendaMensal: 0, percentualSugestao: 0.1, sugestaoMensal: 0 } });
+    expect((await secao('Sua meta do mês')).getByRole('button', { name: 'Informar a renda' })).toBeInTheDocument();
+  });
+});
+
+describe('cadastro de ativo', () => {
+  it('cria com o valor que já estava investido (RI-6)', async () => {
     const user = userEvent.setup();
-    montar();
-    await screen.findByText('CDB Inter');
+    const { chamadas } = montar({ 'POST /investments': (corpo) => ({ investimento: { ...corpo, id: 'n1', usuario_id: 'ana', rendimento: 0 } }) });
+    await secao('Ativos');
+    await user.click(screen.getByRole('button', { name: 'Novo ativo' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(screen.getByText('Dê um nome ao ativo.')).toBeInTheDocument();
+    expect(screen.getByText('Digite quanto já está investido.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Nome'), 'LCI');
+    await user.type(screen.getByLabelText('Quanto já está investido (R$)'), '250');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('LCI entrou na carteira.')).toBeInTheDocument();
+    expect(chamadas.find((c) => c.rota === 'POST /investments').corpo).toEqual({ tipo: 'CDB', nome: 'LCI', taxa: '', mesInicio: mes, valor: 250 });
+    expect((await secao('Patrimônio')).getByText('R$ 1.700,00')).toBeInTheDocument();
+  });
 
-    await user.click(screen.getByRole('button', { name: 'Excluir CDB Inter' }));
-    const dialogo = await screen.findByRole('dialog', { name: 'Excluir investimento' });
-    await user.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+  it('edita sem mandar o valor (RI-3) nem o rendimento calculado (RR-1)', async () => {
+    const user = userEvent.setup();
+    const { chamadas } = montar({ 'PUT /investments/a1': (corpo) => ({ investimento: { ...CDB, ...corpo } }) });
+    await secao('Ativos');
+    await user.click(screen.getByRole('button', { name: 'Editar CDB' }));
+    expect(screen.queryByLabelText(/Rendimento/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Nome'), ' novo');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('CDB novo')).toBeInTheDocument();
+    expect(chamadas.find((c) => c.rota.startsWith('PUT')).corpo).toEqual({ tipo: 'CDB', nome: 'CDB novo', taxa: '110% CDI', mesInicio: '2026-01' });
+  });
 
-    expect(removerInvestimento).not.toHaveBeenCalled();
-    expect(screen.getByText('CDB Inter')).toBeInTheDocument();
+  it('com taxa que o servidor não calcula, o rendimento é informado à mão', async () => {
+    const user = userEvent.setup();
+    const { chamadas } = montar({
+      'GET /investments': { investimentos: [{ ...TESOURO, usuario_id: 'ana' }] },
+      'PUT /investments/b1': (corpo) => ({ investimento: { ...TESOURO, usuario_id: 'ana', ...corpo } }),
+    });
+    await secao('Ativos');
+    await user.click(screen.getByRole('button', { name: 'Editar Tesouro Selic' }));
+    const campo = screen.getByLabelText('Rendimento até hoje (R$)');
+    await user.clear(campo);
+    await user.type(campo, '12.5');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(chamadas.find((c) => c.rota.startsWith('PUT'))?.corpo.rendimento).toBe(12.5));
+  });
+
+  it('só tira da lista depois de o servidor confirmar a exclusão', async () => {
+    const user = userEvent.setup();
+    let falhar = true;
+    montar({ 'DELETE /investments/a1': () => { if (falhar) throw erroHttp(500, 'x'); return {}; } });
+    await secao('Ativos');
+    await user.click(screen.getByRole('button', { name: 'Excluir CDB' }));
+    await user.click(screen.getByRole('button', { name: 'Excluir' }));
+    expect(await screen.findByText(/Não foi possível excluir CDB/)).toBeInTheDocument();
+    falhar = false;
+    await user.click(screen.getByRole('button', { name: 'Excluir' }));
+    expect(await screen.findByText('CDB excluído.')).toBeInTheDocument();
+    expect((await secao('Ativos')).getAllByRole('listitem')).toHaveLength(1);
+  });
+});
+
+describe('quando a API falha', () => {
+  it('ativos que não carregam não viram patrimônio zero e podem ser tentados de novo', async () => {
+    let fora = true;
+    montar({ 'GET /investments': () => { if (fora) throw erroHttp(500, 'x'); return { investimentos: [CDB] }; } });
+    expect(await screen.findByText('Não foi possível carregar os ativos.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Patrimônio' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Novo ativo' })).not.toBeInTheDocument();
+    fora = false;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await secao('Patrimônio')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(/Não foi possível/)).not.toBeInTheDocument());
+  });
+
+  it('meta que não carrega não aparece como renda por informar', async () => {
+    montar({ 'GET /investments/config': () => { throw erroHttp(500, 'x'); } });
+    expect(await screen.findByText('Não foi possível carregar a sua meta.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Informar a renda' })).not.toBeInTheDocument();
+  });
+
+  it('mês que falhou aparece como falha, e não como aporte zero', async () => {
+    montar({ 'GET /wallet/extrato/*': (_, caminho) => { if (caminho.endsWith(mes)) throw erroHttp(500, 'x'); return { transacoes: [aporte('ana', 10)], limites: {} }; } });
+    expect(await screen.findByText('Não foi possível carregar os aportes de todos os meses.')).toBeInTheDocument();
+    expect((await secao('Aportes por mês')).getByText('Não carregou')).toBeInTheDocument();
+    expect((await secao('Sua meta do mês')).getByText(/aportes deste mês não carregaram/)).toBeInTheDocument();
   });
 });

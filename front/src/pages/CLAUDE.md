@@ -41,70 +41,17 @@ Quanto custa por mês (anual dividido por 12), por pessoa, e a lista de ativas e
 cobrança chega pelo banco (RP-14). A dona aparece em cada linha e só ela edita, pausa ou exclui. Pausada sai do
 total e do que ainda vai cair em Mês. Excluir só tira da lista depois de o servidor confirmar.
 
-### `Investimentos.jsx`
-**Estado + composição.**
-Toda a apresentação vive em `components/investimentos/*` — ver o CLAUDE.md de lá. Antes o
-arquivo tinha 1603 linhas e nenhum teste; o redesenho
-(`docs/superpowers/specs/2026-08-17-investimentos-redesign-design.md`) quebrou em blocos com
-suíte própria.
+### `Investimentos.jsx` (`/investimentos`)
 
-**Falha:** cada parte (ativos, meta, aportes) carrega por si. A que nunca carregou não aparece (nem
-patrimônio zero, nem "renda não configurada"); `AvisoFalha` oferece tentar de novo. Aporte do mês que não
-carregou é `null`. Com `APORTE_ATIVO_PAUSADO` o gráfico de evolução dá lugar a `MOTIVO_EVOLUCAO_OCULTA`.
+Quanto a casa tem investido, de quem é cada ativo, a meta do mês de quem está usando e os aportes por mês. Blocos em
+`components/investimentos`.
 
-Ordem dos blocos (hierarquia decidida): `InvestimentosKpis` (hero + faixa) →
-`EvolucaoPatrimonialChart` → `MetaInvestimentoPanel` → `CarteiraPanel`.
-O gráfico **subiu** (era o último) e o formulário de renda **desceu** para trás de um botão
-"Editar meta" (era o topo da página).
-
-Bloco de meta: renda mensal + slider de percentual (default 10%), carregado via
-`obterConfigInvestimento()` no mount e salvo via
-`salvarConfigInvestimento({ rendaMensal, percentualSugestao })`. `sugestaoMensal = renda ×
-percentual` calculada em tempo real. Percentual validado em `(0, 1]`. **`salvarConfig` devolve
-`boolean`** — o `MetaInvestimentoPanel` só fecha o editor quando salvou.
-
-**O modal com alvo guarda `{ aberto, alvo }`** (`aporteModal`) e o fechamento
-altera **só** `aberto`. Os modais têm saída animada (`AnimatePresence`): zerar o alvo no
-fechamento faria o nome do ativo sumir no meio do fade.
-
-**Testes**: `Investimentos.test.jsx` cobre a fiação (interação → API → estado → números
-recalculados) para aporte, CRUD de ativo, meta mensal e
-estados de carregamento/vazio. As suítes de `components/investimentos/` cobrem cada bloco
-isolado; esta cobre o que só existe na composição. Asserção de patrimônio precisa ser
-escopada pelo hero (`[data-variacao]`) — o total aparece de propósito também na leitura do
-gráfico. `patrimonio.integracao.test.jsx` monta a página com os serviços reais
-(só o `api` é simulado) e garante que ela não chama `/investments/goals`.
-
-Blocos entram com `Reveal` (`motion/`). Removidos no redesenho por serem código morto:
-`invFiltro`/`FilterBar`/`FilterChip` (declarados e nunca renderizados) e os estilos de
-alocação por tipo (`AllocGrid`, `AllocDonut`, `AllocLegend`…), resquício de um donut que já
-não existia.
-
-**Aporte do Mês e Evolução Patrimonial vêm do ledger, não do ativo.** `carregarDados` busca
-`obterAportesPorCompetencia(mesAtual)` junto de investimentos/config e guarda em
-`aportesPorMes` (`[{ competencia, aporte }]`). Daí saem `aporteMes` (KPI + `aportadoNoMes` do
-`MetaInvestimentoCard`) e `evolucao` (`derivarEvolucaoAportes(aportesPorMes, patrimonioTotal)`).
-**Nunca derivar aporte de `mesInicio`/`valor`** do ativo: `mesInicio` é o mês de criação, então
-aporte em ativo antigo não conta. `patrimonioTotal` já
-inclui rendimento — não somar `rendimentoTotal` de novo ao ancorar o gráfico.
-
-`mesAtual` usa `competenciaHoje()` (hora local) — `toISOString()` é UTC e viraria o mês cedo
-demais no fuso do Brasil, desalinhando da competência que o backend grava.
-
-O gráfico vive em `components/investimentos/EvolucaoPatrimonialChart` (a página só passa
-`dados={evolucao}`). A página **não importa recharts** — se precisar de outro gráfico aqui,
-crie um componente em `components/investimentos/` em vez de trazer o recharts de volta.
-
-**Toda mutação que cria transação vinculada chama `recarregarAportes()`** (aporte em ativo); sem isso o KPI do mês e o gráfico ficam defasados até o próximo
-mount.
-
-**Aporte em ativo está pausado (RP-12)** por `constants/investimentos`: o botão explica o
-motivo e o modal não abre.
-
-**Ativo: `valor` é derivado.** Na edição o campo fica `readOnly` e o payload do `PUT` leva só
-metadados (`tipo`, `nome`, `taxa`, `mesInicio`) — mandar `valor` devolve `400` por RI-3. Para
-mudar o saldo existe a ação **Aportar** (`aportarAtivo` → `PATCH /investments/:id/aportar`), que
-cria a transação vinculada. Na criação o `valor` é o saldo pré-existente e vira `saldoBase`.
+- **Falha:** ativos, meta e aportes carregam cada um por si. O que nunca carregou não aparece (nem patrimônio zero, nem
+  "informe a renda"), e o aviso oferece tentar de novo.
+- **A outra pessoa vê, mas só a dona edita.** O filtro por pessoa vale também para os aportes; a meta só aparece para a
+  própria.
+- Suíte: `Investimentos.test.jsx`, só com o HTTP simulado. `constants/investimentos` é um mock mutável, para o aporte em
+  ativo continuar coberto com a pausa desligada.
 
 ### `Relatorios.jsx` (`/relatorios`)
 

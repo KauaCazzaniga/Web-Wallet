@@ -19,9 +19,14 @@ describe('Série de aportes', () => {
       return { data: { transacoes: [aporte(300)] } };
     });
     expect(await obterAportesPorCompetencia('2026-08', 2)).toEqual([
-      { competencia: '2026-07', aporte: null, falhou: true },
-      { competencia: '2026-08', aporte: 300, falhou: false },
+      { competencia: '2026-07', aporte: null, porPessoa: {}, falhou: true },
+      { competencia: '2026-08', aporte: 300, porPessoa: {}, falhou: false },
     ]);
+  });
+
+  it('separa o aporte de cada pessoa da casa', async () => {
+    api.get.mockResolvedValue({ data: { transacoes: [{ ...aporte(300), usuario_id: 'ana' }, { ...aporte(50), usuario_id: 'bia' }] } });
+    expect((await obterAportesPorCompetencia('2026-08', 1))[0]).toMatchObject({ aporte: 350, porPessoa: { ana: 300, bia: 50 } });
   });
 
   it('usa os meses já carregados e relê depois de um aporte', async () => {

@@ -157,6 +157,11 @@ axios quando houve resposta HTTP: ela esconde o motivo real. Suíte em `erroImpo
 | `gerarChaveTransacao({data, valor, descricao})` | Chave de deduplicação |
 | `prepararTransacoesImportadas(transacoes)` | Normaliza + sugere categoria + `incluir: true` |
 
+### `investimentos.js`
+
+`resumirCarteira` (total, rendimento e por pessoa), `totalDoAtivo` (valor + rendimento bruto), `parteNaCarteira`,
+`rendimentoLiquido` (só quando difere do bruto), `metaDoMes` e `nomeDoTipo`.
+
 ### `aportes.js`
 
 Regra de aporte derivada do **ledger** — fonte única no frontend. Todo consumidor que
@@ -170,14 +175,7 @@ precise saber "quanto foi aportado" tem de passar por aqui.
 | `somarAportes(transacoes)` | Aporte líquido de uma competência (depósitos − saques) |
 | `competenciasRecentes(competenciaFinal, n)` | Janela `"YYYY-MM"` em ordem cronológica |
 | `rotularCompetencia(competencia)` | `'2026-08'` → `'ago 26'` (tira ponto e ` de ` do ICU) |
-| `derivarEvolucaoAportes(serie, patrimonioAtual)` | Série `{ mes, aporte, patrimonio }` do gráfico |
-| `variacaoPercentual(atual, anterior)` | Variação %; `null` sem base de comparação (evita "+∞%") |
-| `variacaoUltimoMes(serie)` | Variação do último ponto contra o anterior |
 | `sequenciaDeAportes(serie)` | `{ meses, saturada, emRisco, incompleta }` — meses seguidos aportando; `incompleta` quando parou num mês que não carregou |
-
-**`variacaoPercentual` é compartilhada de propósito**: o `EvolucaoPatrimonialChart` e o hero
-de `InvestimentosKpis` exibem a MESMA variação. Ela era função local do gráfico; o hero
-reimplementar seria como as duas leituras passariam a divergir.
 
 `sequenciaDeAportes` conta de trás para frente a partir do mês mais recente. Se o mês corrente
 ainda não teve aporte, a sequência anterior **não** é zerada — vem com `emRisco: true`, porque
@@ -190,11 +188,6 @@ cliente.
 é o mês de *criação* do ativo, não do aporte — usá-lo faz aporte em ativo antigo sumir.
 Lançamento antigo vinculado a cofrinho continua contando como aporte. Espelha `contribuicao`
 (`utils/lancamentos.js`) do backend, então as duas pontas somam com o mesmo sinal.
-
-`derivarEvolucaoAportes` reconstrói o patrimônio **de trás para frente** a partir do
-patrimônio atual (`patrimônio do mês anterior = patrimônio do mês − aporte do mês`), de
-modo que o último ponto sempre bate com o KPI. Nunca produz patrimônio negativo. Para no mês que não
-carregou (`aporte: null`).
 
 ## Regras
 
