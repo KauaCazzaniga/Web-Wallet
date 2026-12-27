@@ -231,10 +231,18 @@ describe('sequenciaDeAportes — meses seguidos aportando', () => {
     expect(resultado.saturada).toBe(true);
   });
 
+  it('mês ilegível interrompe a contagem sem virar mês sem aporte', () => {
+    expect(sequenciaDeAportes([mes('2026-06', null), mes('2026-07', 100), mes('2026-08', 100)]))
+      .toMatchObject({ meses: 2, incompleta: true, emRisco: false });
+    // Mês corrente ilegível: não dá para dizer que a sequência está em risco.
+    expect(sequenciaDeAportes([mes('2026-07', 100), mes('2026-08', null)]))
+      .toMatchObject({ meses: 1, incompleta: true, emRisco: false });
+  });
+
   it('devolve sequência zerada sem histórico de aporte', () => {
-    expect(sequenciaDeAportes([mes('2026-08', 0)])).toEqual({ meses: 0, saturada: false, emRisco: false });
-    expect(sequenciaDeAportes([])).toEqual({ meses: 0, saturada: false, emRisco: false });
-    expect(sequenciaDeAportes(undefined)).toEqual({ meses: 0, saturada: false, emRisco: false });
+    expect(sequenciaDeAportes([mes('2026-08', 0)])).toEqual({ meses: 0, saturada: false, emRisco: false, incompleta: false });
+    expect(sequenciaDeAportes([])).toEqual({ meses: 0, saturada: false, emRisco: false, incompleta: false });
+    expect(sequenciaDeAportes(undefined)).toEqual({ meses: 0, saturada: false, emRisco: false, incompleta: false });
   });
 
   it('ignora saque líquido (aporte negativo) como mês sem aporte', () => {

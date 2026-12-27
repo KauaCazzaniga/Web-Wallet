@@ -223,8 +223,8 @@ export default function ImportModal({
           <div>
             <h3>Revisar transações do extrato</h3>
             <p>
-              Confirme as categorias, revise possíveis duplicatas e escolha quais lançamentos
-              devem entrar no dashboard.
+              Confirme as categorias e escolha o que importar. As possíveis duplicatas vêm
+              desmarcadas: toque em Manter se forem lançamentos diferentes.
             </p>
           </div>
           <CloseButton type="button" onClick={onClose} aria-label="Fechar">
@@ -237,8 +237,8 @@ export default function ImportModal({
           {temConexaoBancaria && (
             <AvisoDuplicidade role="note">
               <AlertTriangle size={16} aria-hidden="true" />
-              Você tem um banco conectado. Se este extrato for dele, as transações podem entrar
-              duas vezes. Desmarque as que já aparecem na sua lista.
+              Você tem um banco conectado. Se este extrato for dele, algumas transações podem entrar
+              duas vezes. As que reconhecemos vêm desmarcadas; confira as outras.
             </AvisoDuplicidade>
           )}
         </div>

@@ -146,7 +146,7 @@ export default function TransacaoCategorizavel({
   onChangeType,
   onToggleInclude,
 }) {
-  const { visibleGastosFix } = useFinance();
+  const { visibleGastosFix, customCats = [] } = useFinance();
   return (
     <Row $duplicate={transaction.duplicada} $included={transaction.incluir}>
       <DateText>{formatDate(transaction.data)}</DateText>
@@ -183,12 +183,20 @@ export default function TransacaoCategorizavel({
         onChange={(event) => onChangeCategory(transaction.idLocal, event.target.value)}
       >
         {categories
-          .filter((categoria) => !String(categoria).startsWith(GASTOS_FIXOS_PREFIX))
+          .filter((categoria) => !String(categoria).startsWith(GASTOS_FIXOS_PREFIX)
+            && !customCats.some(({ label }) => label === categoria))
           .map((categoria) => (
             <option key={categoria} value={categoria}>
               {categoria}
             </option>
           ))}
+        {customCats.length > 0 && (
+          <optgroup label="── Personalizadas ──">
+            {customCats.map(({ label, icon }) => (
+              <option key={label} value={label}>{icon} {label}</option>
+            ))}
+          </optgroup>
+        )}
         {visibleGastosFix.length > 0 && (
           <optgroup label="── Gastos Fixos ──">
             {visibleGastosFix.map((item) => (

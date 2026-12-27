@@ -10,14 +10,12 @@ Página principal. Estado local relevante:
 
 | Estado | Descrição |
 |--------|-----------|
-| `mesSelecionado` | "YYYY-MM" ativo; persiste em `webwallet_mes_selecionado` |
-| `transactions` | Transações do mês (do backend) |
-| `resumoMes` | Resumo do backend; a tela usa os totais de `calcularTotais` |
+| `mesSelecionado` | "YYYY-MM" ativo; começa sempre no mês atual, sem persistir |
+| `transacoesMes`, `limites`, `temDados`, `erro` | De `useTransactions` |
 | `mesesDisponiveis` | Array "YYYY-MM" com dados no backend |
 | `paginaAtual` | Página da tabela de transações (15 por página) |
-| `totalInvestido` | Patrimônio acumulado até `mesSelecionado` (fetch backend) |
 
-Dados derivados via `useMemo`: `transacoesMes`, `transacoesPaginadas`,
+Dados derivados via `useMemo`: `transacoesPaginadas`,
 `kpiReceitas`, `kpiDespesas`, `kpiResultado`, `gastosAtuais`, `limites`,
 `despesasOrcamento`, `aporteMesSelecionado`.
 
@@ -38,11 +36,14 @@ duplicação). Editar para ou de `Investimentos` também chama `refetchPatrimoni
 
 Fluxo de fetch:
 1. `fetchMesesDisponiveis` — GET /wallet/meses
-2. `fetchMesSelecionado` — GET /wallet/extrato/:competencia
-3. `totalInvestido` — GET /wallet/total-investido?ate=:competencia
+2. `fetchMesSelecionado` — extrato do mês, pelo cache de `services/extratos`
 
-Mês histórico = `mesSelecionado !== competenciaHoje()` → botões de ação
-desabilitados (sem add, sem import, sem aporte).
+Mês passado aceita lançamento, importação e aporte. Mês futuro aparece no grupo "Parcelas a vencer" e é
+só consulta. Nova Transação tem campo de data, e o mês do lançamento é o dela.
+
+**Falha de carga:** sem dados do mês (`temDados` false), `AvisoFalha` entra no lugar de KPIs, metas e
+lista; com dados anteriores, acompanha os valores e diz que podem estar desatualizados. Patrimônio e meta
+de investimento têm o próprio estado de falha.
 
 **Roteamento de aportes (decisão #5 / RW-1):** quando `categoria === 'Investimentos'` (modal
 Nova Transação) ou no modal Registrar Aporte, o `SeletorDestinoInvestimento` é renderizado e o
@@ -73,6 +74,10 @@ Toda a apresentação vive em `components/investimentos/*` — ver o CLAUDE.md d
 arquivo tinha 1603 linhas e nenhum teste; o redesenho
 (`docs/superpowers/specs/2026-08-17-investimentos-redesign-design.md`) quebrou em blocos com
 suíte própria.
+
+**Falha:** cada parte (ativos, meta, aportes) carrega por si. A que nunca carregou não aparece (nem
+patrimônio zero, nem "renda não configurada"); `AvisoFalha` oferece tentar de novo. Aporte do mês que não
+carregou é `null`. Com `APORTE_ATIVO_PAUSADO` o gráfico de evolução dá lugar a `MOTIVO_EVOLUCAO_OCULTA`.
 
 Ordem dos blocos (hierarquia decidida): `InvestimentosKpis` (hero + faixa) →
 `EvolucaoPatrimonialChart` → `MetaInvestimentoPanel` → `CarteiraPanel`.
@@ -129,13 +134,21 @@ mudar o saldo existe a ação **Aportar** (`aportarAtivo` → `PATCH /investment
 cria a transação vinculada. Na criação o `valor` é o saldo pré-existente e vira `saldoBase`.
 
 ### `Relatorios.jsx`
-Relatórios mensais. Busca todos os meses com dados e monta array
-`mesesProcessados` via `processarMeses()`. Compõe:
+Relatórios mensais. Busca os meses do período com `carregarMeses` e monta `mesesProcessados` via
+`processarMeses()`. Mês que não carregou é nomeado no `AvisoFalha`, fica fora de totais e médias e
+bloqueia o CSV; sem mês nenhum, o erro substitui os cartões. O período não passa do mês atual. Compõe:
 `FiltroMes`, `CardsResumo`, `GraficoBarrasMensal`, `GraficoSaldoAcumulado`,
 `CardTaxaPoupanca`, `TabelaComparativo`.
 
 Transferência fica fora de receita e despesa, e o mês é sempre o da `competencia`. O CSV usa
 `rotuloTipo`, assim como a exportação de `Configuracoes.jsx`.
+
+### `Configuracoes.jsx`
+- **Metas**: leitura e gravação no servidor, no mês atual (`services/metas`). Sem conseguir ler, não há
+  formulário: salvar por cima apagaria o que existe.
+- **Categorias personalizadas**: no servidor, pelo `FinanceContext`. Remover pede confirmação e leva os
+  lançamentos para `Outros`.
+- **Exportar**: não oferece mês futuro e não gera arquivo se algum mês falhar.
 
 ### `Login.jsx` / `Register.jsx`
 Formulários de autenticação. Chamam `login()` / `register()` do `AuthContext`.
@@ -146,8 +159,7 @@ Landing page pública (`/`). Sem estado, sem fetch.
 
 ## Regras
 
-- **Não subir estado do Dashboard para o contexto global** — `mesSelecionado`,
-  `transactions` e `resumoMes` são locais à página.
+- **Não subir estado do Dashboard para o contexto global** — `mesSelecionado` é local à página.
 - `ITEMS_POR_PAGINA = 15` — constante no topo do arquivo; não hardcodar em
   outro lugar.
 - `competenciaHoje()` retorna o mês atual em "YYYY-MM" — usar sempre que precisar

@@ -13,6 +13,7 @@ vi.mock('../services/investments', () => ({
 
 const financeValue = {
   visibleGastosFix: [],
+  customCats: [{ key: 'personalizada.pet', label: 'Pet', icon: '🐶' }],
 };
 
 const CATEGORIES = ['Alimentação', 'Transporte', 'Investimentos'];
@@ -74,6 +75,13 @@ describe('ImportModal — roteamento de aporte no import', () => {
       expect(screen.getByRole('button', { name: /confirmar/i })).toBeEnabled();
     });
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('ImportModal — categorias', () => {
+  it('oferece as categorias personalizadas', () => {
+    renderModal({ parsedData: { transacoes: [{ ...linhaInvestimento, categoria: 'Alimentação' }] } });
+    expect(screen.getByRole('option', { name: /Pet/ })).toBeInTheDocument();
   });
 });
 

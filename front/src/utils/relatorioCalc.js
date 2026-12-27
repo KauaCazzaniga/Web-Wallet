@@ -51,6 +51,10 @@ const formatMonthLong = (monthKey) => {
   return formatted.replace(/^./, (letter) => letter.toUpperCase());
 };
 
+/** Lista de meses para uma frase: "Janeiro de 2026 e Março de 2026". */
+export const listarNomesDeMeses = (meses = []) =>
+  new Intl.ListFormat('pt-BR', { type: 'conjunction' }).format(meses.map((mes) => formatMonthLong(mes).toLowerCase()));
+
 export const formatCurrencyBRL = (value) => currencyFormatter.format(roundTo(value));
 
 export const formatCompactCurrency = (value) => {
@@ -113,8 +117,16 @@ const getVariation = (currentValue, previousValue) => {
   return roundTo(((currentValue - previousValue) / previousValue) * 100, 1);
 };
 
-export const processarMeses = (transacoes = [], dataInicio, dataFim) => {
-  const meses = listMonthsBetween(dataInicio, dataFim);
+/**
+ * Receitas, despesas e resultado de cada mês do período.
+ * @param {object[]} transacoes
+ * @param {string} dataInicio - "YYYY-MM"
+ * @param {string} dataFim    - "YYYY-MM"
+ * @param {string[]} [semDados] - meses que não carregaram: ficam fora, em vez de entrar como zero na
+ *   média e na comparação do mês seguinte
+ */
+export const processarMeses = (transacoes = [], dataInicio, dataFim, semDados = []) => {
+  const meses = listMonthsBetween(dataInicio, dataFim).filter((mes) => !semDados.includes(mes));
   const agregados = new Map();
 
   meses.forEach((mes) => {
@@ -149,7 +161,8 @@ export const processarMeses = (transacoes = [], dataInicio, dataFim) => {
   let saldoAcumulado = 0;
 
   return lista.map((item, index) => {
-    const anterior = index > 0 ? lista[index - 1] : null;
+    const vizinho = index > 0 ? lista[index - 1] : null;
+    const anterior = vizinho?.mes === shiftMonthKey(item.mes, -1) ? vizinho : null;
     const saldo = roundTo(item.receita - item.despesa);
     saldoAcumulado = roundTo(saldoAcumulado + saldo);
 

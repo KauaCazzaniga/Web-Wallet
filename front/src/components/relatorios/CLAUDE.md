@@ -6,7 +6,7 @@ Todos recebem dados já processados — nenhum faz chamada à API diretamente.
 ## Arquivos
 
 ### `FiltroMes.jsx`
-Dois inputs `type="month"` (De / Até). Emite `onChangeFiltro({ inicio, fim })`.
+Dois inputs `type="month"` (De / Até), até `max` (mês atual).
 Valores padrão: últimos 6 meses até o mês atual (`getDefaultReportRange()`).
 
 ### `CardsResumo.jsx`
@@ -22,7 +22,8 @@ Recharts `ComposedChart` com linha + área preenchida mostrando o **resultado ac
 a mês. Não é saldo de conta, e a descrição do gráfico diz isso. Props: `{ data }`.
 
 ### `GraficoInvestimentos.jsx`
-Aportes e resgates por mês, com sinal de `utils/aportes` (saída soma, entrada subtrai).
+Aportes e resgates por mês, com sinal de `utils/aportes` (saída soma, entrada subtrai). Com os ativos
+congelados (RP-12) a curva some e fica só a lista.
 
 ### `TabelaComparativo.jsx`
 Tabela mensal com colunas: mês, receita, despesa, saldo, variação % receita,

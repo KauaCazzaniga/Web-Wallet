@@ -134,9 +134,11 @@ const IndicadorSub = styled.span`
  * Hero patrimonial + faixa de indicadores da aba Investimentos.
  *
  * @param {number} patrimonioTotal - soma dos ativos, com rendimento
- * @param {number} aporteMes       - aporte líquido da competência corrente (ledger)
+ * @param {number|null} aporteMes  - aporte líquido da competência corrente (ledger); null = não carregou
  * @param {number} rendimentoTotal - rendimento acumulado dos ativos
  * @param {Array}  evolucao        - série de `derivarEvolucaoAportes` (variação + silhueta)
+ * @param {boolean} semHistorico   - ativos congelados (RP-12): sem variação nem silhueta, que sairiam
+ *   de uma carteira parada no tempo
  * @param {Array}  aportesPorMes   - série do ledger `[{ competencia, aporte }]` (sequência)
  */
 export default function InvestimentosKpis({
@@ -145,6 +147,7 @@ export default function InvestimentosKpis({
   rendimentoTotal = 0,
   evolucao = [],
   aportesPorMes = [],
+  semHistorico = false,
 }) {
   const reduzido = useReducedMotion();
   const { ref, visivel, animavel } = useEntradaNoViewport({ amount: 0.25 });
@@ -159,14 +162,14 @@ export default function InvestimentosKpis({
   // mostra dinheiro, e um valor intermediário (ou não-finito) aqui é defeito visível.
   const valorExibido = contarNaEntrada ? animado : patrimonioTotal;
 
-  const variacao = variacaoUltimoMes(evolucao);
+  const variacao = semHistorico ? null : variacaoUltimoMes(evolucao);
   const direcao = variacao == null ? 'flat' : variacao > 0 ? 'up' : variacao < 0 ? 'down' : 'flat';
   const IconeVariacao = direcao === 'up' ? TrendingUp : direcao === 'down' ? TrendingDown : Minus;
 
   const sequencia = sequenciaDeAportes(aportesPorMes);
   const rotuloSequencia = sequencia.meses === 0
-    ? 'Comece sua sequência'
-    : `${sequencia.meses}${sequencia.saturada ? '+' : ''} ${sequencia.meses === 1 ? 'mês' : 'meses'} seguidos`;
+    ? (sequencia.incompleta ? 'Sequência indisponível agora' : 'Comece sua sequência')
+    : `${sequencia.meses}${sequencia.saturada || sequencia.incompleta ? '+' : ''} ${sequencia.meses === 1 ? 'mês' : 'meses'} seguidos`;
 
   const silhueta = evolucao.map(ponto => ponto.patrimonio);
 
@@ -179,12 +182,14 @@ export default function InvestimentosKpis({
             <HeroValor>{fmt(valorExibido)}</HeroValor>
 
             <Chips>
-              <Chip $dir={direcao}>
-                <IconeVariacao size={13} aria-hidden="true" />
-                {variacao == null
-                  ? 'sem base de comparação'
-                  : `${variacao > 0 ? '+' : ''}${variacao.toFixed(1).replace('.', ',')}% vs. mês anterior`}
-              </Chip>
+              {!semHistorico && (
+                <Chip $dir={direcao}>
+                  <IconeVariacao size={13} aria-hidden="true" />
+                  {variacao == null
+                    ? 'sem base de comparação'
+                    : `${variacao > 0 ? '+' : ''}${variacao.toFixed(1).replace('.', ',')}% vs. mês anterior`}
+                </Chip>
+              )}
               <Chip>
                 <Flame size={13} aria-hidden="true" />
                 {rotuloSequencia}
@@ -196,9 +201,11 @@ export default function InvestimentosKpis({
             )}
           </div>
 
-          <HeroGrafico>
-            <Sparkline valores={silhueta} largura={220} altura={56} />
-          </HeroGrafico>
+          {!semHistorico && (
+            <HeroGrafico>
+              <Sparkline valores={silhueta} largura={220} altura={56} />
+            </HeroGrafico>
+          )}
         </Hero>
       </Reveal>
 
@@ -210,7 +217,7 @@ export default function InvestimentosKpis({
               <IndicadorIcone><ArrowUpCircle size={15} aria-hidden="true" /></IndicadorIcone>
             </IndicadorLabel>
             <IndicadorValor>{aporteMes > 0 ? fmt(aporteMes) : '—'}</IndicadorValor>
-            <IndicadorSub>{fmtMesAno()}</IndicadorSub>
+            <IndicadorSub>{aporteMes === null ? 'não foi possível carregar' : fmtMesAno()}</IndicadorSub>
           </Indicador>
         </Reveal>
 

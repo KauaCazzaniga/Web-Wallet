@@ -15,6 +15,7 @@ import {
   YAxis,
 } from 'recharts';
 import { formatCurrencyBRL, formatCompactCurrency } from '../../utils/relatorioCalc';
+import { APORTE_ATIVO_PAUSADO, MOTIVO_EVOLUCAO_OCULTA } from '../../constants/investimentos';
 import { contribuicaoAporte, somarAportes } from '../../utils/aportes';
 
 // ── Styled ────────────────────────────────────────────────────────────────────
@@ -111,6 +112,8 @@ export default function GraficoInvestimentos({ transacoes = [], meses = [] }) {
   }, [transacoes]);
 
   const totalPeriodo = somarAportes(transacoesPeriodo);
+  // Com os ativos congelados (RP-12) a curva some; os aportes do extrato continuam listados.
+  const mostrarCurva = !APORTE_ATIVO_PAUSADO;
 
   if (chartData.every((d) => d.acumulado === 0 && d.aporte === 0)) {
     return (
@@ -128,10 +131,10 @@ export default function GraficoInvestimentos({ transacoes = [], meses = [] }) {
     <Card>
       <Head>
         <h3>Evolução patrimonial</h3>
-        <p>Patrimônio acumulado em investimentos ao longo do período.</p>
+        <p>{mostrarCurva ? 'Patrimônio acumulado em investimentos ao longo do período.' : MOTIVO_EVOLUCAO_OCULTA}</p>
       </Head>
 
-      <ResponsiveContainer width="100%" height={280}>
+      {mostrarCurva && <ResponsiveContainer width="100%" height={280}>
         <ComposedChart data={chartData}>
           <defs>
             <linearGradient id="invArea" x1="0" y1="0" x2="0" y2="1">
@@ -152,7 +155,7 @@ export default function GraficoInvestimentos({ transacoes = [], meses = [] }) {
             dot={{ r: 4, strokeWidth: 2, fill: '#fff' }} activeDot={{ r: 5 }}
           />
         </ComposedChart>
-      </ResponsiveContainer>
+      </ResponsiveContainer>}
 
       {transacoesPeriodo.length > 0 && (
         <>

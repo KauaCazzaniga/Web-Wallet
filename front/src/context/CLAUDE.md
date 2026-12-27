@@ -1,7 +1,7 @@
 # context/
 
-Responsabilidade: estado global persistido no localStorage, compartilhado entre
-páginas (Dashboard ↔ Relatórios).
+Responsabilidade: estado compartilhado entre páginas: categorias (as personalizadas vêm do servidor;
+as ocultas, do localStorage) e controle de importação.
 
 ## Arquivos
 
@@ -19,8 +19,9 @@ Hook de acesso: `useFinance()` — lança erro se usado fora do provider.
 | `importedTransactions` | Array | localStorage | Transações importadas via PDF (legado) |
 | `investimentos` | Array | localStorage | Aportes manuais (legado — não afetam saldo) |
 | `highlightedIds` | Array | memória | IDs com highlight temporário (3 s) |
-| `metas` | Object | localStorage | `{ categoria: number }` — metas normais |
-| `gastosFixosMetas` | Object | localStorage | `{ key: number }` — metas de gastos fixos |
+| `customCats` | Array | servidor | Categorias personalizadas `{ key, label, icon }` |
+| `categoriasFalharam` | boolean | memória | A lista não veio do servidor: não permitir criar, renomear ou remover |
+| `hiddenCatLabels` / `hiddenGfKeys` | Array | localStorage | Categorias e gastos fixos ocultos |
 
 **Funções expostas:**
 
@@ -29,7 +30,8 @@ Hook de acesso: `useFinance()` — lança erro se usado fora do provider.
 | `importTransactionsBatch(txs[])` | array | Normaliza, gera `_id`, aciona highlight |
 | `removeImportedTransaction(id)` | string | Remove por `_id` |
 | `adicionarAporte(mes, valor, desc?)` | — | Adiciona aporte (localStorage only, legado) |
-| `salvarMetas(novasMetas, novosGfMetas)` | objects | Atualiza ambos os estados de meta |
+| `criarCategoria` / `renomearCategoria` / `removerCategoria` | — | Só mudam a lista depois de o servidor confirmar; lançam o erro para a tela |
+| `recarregarCategorias()` | — | Relê do servidor |
 
 **Chaves do localStorage:**
 
@@ -37,11 +39,12 @@ Hook de acesso: `useFinance()` — lança erro se usado fora do provider.
 |-------|----------|
 | `@WebWallet:imports:${userKey}` | Transações importadas (legado) |
 | `webwallet_investimentos` | Aportes manuais (legado) |
-| `webwallet_metas:${userKey}` | Metas normais |
-| `webwallet_gastos_fixos_metas:${userKey}` | Metas de gastos fixos |
+| `webwallet_hidden_cats:${userKey}` / `webwallet_hidden_gf:${userKey}` | Categorias ocultas |
+| `webwallet_metas`, `webwallet_gastos_fixos_metas`, `webwallet_custom_cats` (`:${userKey}`) | Legado: enviados ao servidor uma vez e apagados só depois de ele confirmar |
 
 ## Regras
 
+- **Metas não moram aqui**: o servidor é a única fonte (`services/metas`, lidas junto do extrato).
 - **Padrão de hydration**: leitura em `useEffect([userKey])` com try/catch +
   flag `*Hydrated`; escrita só após `*Hydrated === true`.
 - **Não salvar `mesSelecionado` aqui** — é estado local do Dashboard.

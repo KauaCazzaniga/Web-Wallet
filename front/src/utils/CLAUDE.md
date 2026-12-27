@@ -25,6 +25,11 @@ Regras do modal de edição: `tiposPermitidos` (o sentido do dinheiro de lançam
 fixo), `aplicarTipo`/`aplicarCategoria` (tipo e categoria se acompanham, RP-10) e
 `montarAlteracoes` (só os campos que mudaram, RP-7).
 
+### `duplicatas.js`
+
+`marcarDuplicatas(doPdf, jaLancadas, chavesImportadas)`: dia, valor e direção iguais, contando um para um
+contra lançamentos de qualquer origem. Dois cafés de mesmo valor no dia, com um já lançado, marcam um só.
+
 ### `contas.js`
 
 `rotuloConta` ("Nome ••1234"), `separarContas`, `formatarMomento` e `resumirSincronizacao`
@@ -47,7 +52,8 @@ Cálculos e formatação usados na página Relatórios.
 | `shiftMonthKey(monthKey, offset)` | Desloca N meses |
 | `getDefaultReportRange()` | `{ inicio, fim }` — últimos 6 meses |
 | `listMonthsBetween(inicio, fim)` | Array "YYYY-MM" no intervalo |
-| `processarMeses(transacoes, inicio, fim)` | Array com receita, despesa, saldo, variações % |
+| `processarMeses(transacoes, inicio, fim, semDados?)` | Array com receita, despesa, saldo, variações %; `semDados` são os meses que não carregaram, que ficam fora |
+| `listarNomesDeMeses(meses)` | "janeiro de 2026 e março de 2026" |
 
 `processarMeses` retorna objetos com:
 `{ mes, label, labelCompleto, receita, despesa, saldo, saldoAcumulado, varReceita, varDespesa, mesAnteriorLabel }`
@@ -132,7 +138,7 @@ precise saber "quanto foi aportado" tem de passar por aqui.
 | `derivarEvolucaoAportes(serie, patrimonioAtual)` | Série `{ mes, aporte, patrimonio }` do gráfico |
 | `variacaoPercentual(atual, anterior)` | Variação %; `null` sem base de comparação (evita "+∞%") |
 | `variacaoUltimoMes(serie)` | Variação do último ponto contra o anterior |
-| `sequenciaDeAportes(serie)` | `{ meses, saturada, emRisco }` — meses seguidos aportando |
+| `sequenciaDeAportes(serie)` | `{ meses, saturada, emRisco, incompleta }` — meses seguidos aportando; `incompleta` quando parou num mês que não carregou |
 
 **`variacaoPercentual` é compartilhada de propósito**: o `EvolucaoPatrimonialChart` e o hero
 de `InvestimentosKpis` exibem a MESMA variação. Ela era função local do gráfico; o hero
@@ -152,7 +158,8 @@ Lançamento antigo vinculado a cofrinho continua contando como aporte. Espelha `
 
 `derivarEvolucaoAportes` reconstrói o patrimônio **de trás para frente** a partir do
 patrimônio atual (`patrimônio do mês anterior = patrimônio do mês − aporte do mês`), de
-modo que o último ponto sempre bate com o KPI. Nunca produz patrimônio negativo.
+modo que o último ponto sempre bate com o KPI. Nunca produz patrimônio negativo. Para no mês que não
+carregou (`aporte: null`).
 
 ## Regras
 

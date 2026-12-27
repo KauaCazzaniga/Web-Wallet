@@ -27,6 +27,13 @@ describe('SubscriptionCard', () => {
     expect(screen.getByText(/10\/01\/2027/)).toBeInTheDocument();
   });
 
+  it('pode ser excluída', async () => {
+    const onDelete = vi.fn();
+    render(<SubscriptionCard subscription={assinatura} onEdit={vi.fn()} onDelete={onDelete} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Excluir Netflix' }));
+    expect(onDelete).toHaveBeenCalledWith(assinatura);
+  });
+
   it('continua editável', async () => {
     const onEdit = vi.fn();
     render(<SubscriptionCard subscription={assinatura} onEdit={onEdit} />);

@@ -179,11 +179,11 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   tempo**. A guarda de frescor faz disso 1× por dia por ativo, e a varredura de carteiras só
   acontece se algum ativo estiver desatualizado — uma vez para todos os destinos
   (`coletarParcelasPorDestino`), não uma por ativo. Ver `controllers/CLAUDE.md`.
-- **Frontend cache** (`useTransactions`): in-memory `Map` (useRef, 5-min TTL) keyed by competence.
-  **Every mutation must call `cacheRef.current.clear()`** (exported as `clearCache()`) — not
-  `delete(mes)`, because editing the date moves the transaction to another month and a bank sync writes to several months. After a mutation:
-  `clearCache(); await fetchMesSelecionado({ silent: true, skipCache: true });`. Cache is per hook
-  instance (intra-page only).
+- **Cache de extratos no front** (`services/extratos`): um só, por mês, para todas as telas (Dashboard,
+  Relatórios, série de aportes, Configurações), com validade de 5 min e pedidos iguais compartilhados.
+  **Toda mutação chama `limparExtratos()`** (no Dashboard, `clearCache()`), nunca só o mês da tela:
+  editar a data, sincronizar ou renomear categoria mexe em vários meses. As telas abertas recarregam
+  sozinhas por `aoLimparExtratos`. Login, logout e troca de token descartam tudo.
 
 ---
 
@@ -198,6 +198,11 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `transform-origin: left`, **nunca `width`**. Todo bloco animado respeita
   `prefers-reduced-motion` (via `motion/useReducedMotion` ou `@media`), e sob ela o conteúdo
   aparece **visível e estático**, nunca em branco. Ver `front/src/motion/CLAUDE.md`.
+- **Falha de API nunca vira zero nem "nenhuma transação".** Mostrar `components/ui/AvisoFalha` ("Tentar
+  de novo"), com o último dado carregado quando houver. Mês que falhou é nomeado e fica fora de totais e
+  médias; exportação incompleta não é gerada. Falha ao salvar nunca aparece como sucesso.
+- **Mês futuro é só consulta de parcelas a vencer**: o Dashboard abre sempre no mês atual, mês passado
+  aceita lançamento, e o mês do lançamento é o da data informada.
 - **Theme**: dark/light via `$dark={isDark}` on the root; colors are CSS variables (`--dash-*`,
   `--rel-*`) declared on `AppContainer`. Never hardcode colors outside variable declarations.
 - **Components**: functional + hooks only (zero class components, except `ErrorBoundary`).
@@ -256,6 +261,12 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   de ser selecionável na Nova Transação e o `SeletorDestinoInvestimento` some.
 - **Patrimônio = soma dos ativos (valor + rendimento)**, no Dashboard e na aba Investimentos.
   `pages/patrimonio.integracao.test.jsx` trava a regra e a ausência de chamadas a `/investments/goals`.
+- **A quebra por categoria fecha com o total de despesas**: o que não tem linha própria (oculta, removida,
+  antiga) é somado em "Ocultas e outras" (`montarQuebra`, `dashboardUtils`).
+- **Possível duplicata na importação** (`utils/duplicatas`): dia, valor e direção iguais aos de um
+  lançamento de qualquer origem, contando um para um. Vem desmarcada; a descrição só desempata.
+- **Ativos congelados (RP-12) escondem as curvas de patrimônio** na aba Investimentos e em Relatórios, com
+  `MOTIVO_EVOLUCAO_OCULTA`; variação e silhueta do hero também somem.
 - **Resultado do mês, não saldo.** KPIs saem de `calcularTotais` (`front/src/utils/movimentos.js`).
   Saldo real só no cartão Contas (`ContasPanel`), onde o disponível e o devido nos cartões nunca são
   somados. Não usar `saldo_inicial`/`saldo_atual` em tela nova.

@@ -1,11 +1,12 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FileText, Home, LogOut, Menu, Moon, Settings, SunMedium, Wallet, TrendingUp, Download } from 'lucide-react';
 
-import api from '../services/api';
+import { carregarMeses } from '../services/extratos';
 import { AuthContext } from '../contexts/AuthContext';
 import { ThemeContext } from '../contexts/ThemeContext';
+import AvisoFalha from '../components/ui/AvisoFalha';
 import FiltroMes from '../components/relatorios/FiltroMes';
 import CardsResumo from '../components/relatorios/CardsResumo';
 import GraficoBarrasMensal from '../components/relatorios/GraficoBarrasMensal';
@@ -15,7 +16,9 @@ import CardTaxaPoupanca from '../components/relatorios/CardTaxaPoupanca';
 import GraficoInvestimentos from '../components/relatorios/GraficoInvestimentos';
 import {
   formatCurrencyBRL,
+  getCurrentMonthKey,
   getDefaultReportRange,
+  listarNomesDeMeses,
   listMonthsBetween,
   processarMeses,
 } from '../utils/relatorioCalc';
@@ -275,6 +278,7 @@ const ExportBtn = styled.button`
   border: 1px solid var(--rel-border-strong); color: var(--rel-primary);
   background: transparent; cursor: pointer; transition: all 0.15s;
   &:hover { background: var(--rel-surface-muted); border-color: var(--rel-primary); }
+  &:disabled { opacity: 0.55; cursor: not-allowed; }
 `;
 
 const ChartsGrid = styled.div`
@@ -347,70 +351,57 @@ export default function Relatorios() {
     return 'dashboard';
   }, [location.pathname]);
   const [periodo, setPeriodo] = useState(getDefaultReportRange);
-  const [serverTransactions, setServerTransactions] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Guarda o período a que os meses pertencem: enquanto for outro, a tela está carregando.
+  const [carga, setCarga] = useState({ periodo: null, meses: [] });
+  const loading = carga.periodo !== periodo;
+  const carregados = carga.meses;
+  const [tentando, setTentando] = useState(false);
+  // Trocar o período rápido dispara duas cargas: só a última vale.
+  const pedidoRef = useRef(0);
 
-  const carregarPeriodo = useCallback(async (inicio, fim) => {
-    const meses = listMonthsBetween(inicio, fim);
-
-    if (!meses.length) {
-      setServerTransactions([]);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const results = await Promise.allSettled(meses.map(async (mes) => {
-        const { data } = await api.get(`/wallet/extrato/${mes}`);
-        const lista = Array.isArray(data?.transacoes) ? data.transacoes : [];
-        // O extrato pedido é o mês em que a transação conta, mesmo quando a data é de outro.
-        return lista.map((transacao) => ({ competencia: mes, ...transacao }));
-      }));
-
-      const falhas = results.filter(r => r.status === 'rejected' && r.reason?.response?.status !== 404).length;
-      const transacoes = results
-        .filter(r => r.status === 'fulfilled')
-        .flatMap(r => r.value);
-
-      const normalizadas = transacoes
-        .map(normalizeTransaction)
-        .filter((transaction) => transaction.data && transaction.descricao);
-
-      setServerTransactions(normalizadas);
-
-      if (falhas > 0) {
-        console.warn(`[Relatórios] ${falhas} mês(es) não puderam ser carregados.`);
-      }
-    } catch {
-      setServerTransactions([]);
-    } finally {
-      setLoading(false);
-    }
+  const carregarPeriodo = useCallback(async (alvo) => {
+    const pedido = ++pedidoRef.current;
+    const meses = await carregarMeses(listMonthsBetween(alvo.inicio, alvo.fim));
+    if (pedido !== pedidoRef.current) return;
+    setCarga({ periodo: alvo, meses });
+    setTentando(false);
   }, []);
 
-  useEffect(() => {
-    carregarPeriodo(periodo.inicio, periodo.fim);
-  }, [carregarPeriodo, periodo.fim, periodo.inicio]);
+  useEffect(() => { carregarPeriodo(periodo); }, [carregarPeriodo, periodo]);
 
-  const handleChangeInicio = (value) => {
-    setPeriodo((current) => ({
-      inicio: value,
-      fim: value > current.fim ? value : current.fim,
-    }));
+  const tentarDeNovo = () => {
+    setTentando(true);
+    carregarPeriodo(periodo);
   };
 
-  const handleChangeFim = (value) => {
+  const { serverTransactions, mesesComDados, semDados, desatualizados } = useMemo(() => ({
+    serverTransactions: carregados
+      // O extrato pedido é o mês em que a transação conta, mesmo quando a data é de outro.
+      .flatMap(({ competencia, extrato }) => (extrato?.transacoes || []).map((tx) => ({ competencia, ...tx })))
+      .map(normalizeTransaction)
+      .filter((transaction) => transaction.data && transaction.descricao),
+    mesesComDados: carregados.filter((m) => m.extrato).map((m) => m.competencia),
+    semDados: carregados.filter((m) => !m.extrato).map((m) => m.competencia),
+    desatualizados: carregados.filter((m) => m.falhou && m.extrato).map((m) => m.competencia),
+  }), [carregados]);
+
+  const nadaCarregou = semDados.length > 0 && mesesComDados.length === 0;
+  const temFalha = semDados.length > 0 || desatualizados.length > 0;
+
+  // Mês futuro só tem parcela a vencer: fora dos relatórios. Campo limpo mantém o período atual.
+  const mesAtual = getCurrentMonthKey();
+  const mudarPeriodo = (campo, value) => {
+    if (!value) return;
+    const mes = value > mesAtual ? mesAtual : value;
     setPeriodo((current) => ({
-      inicio: value < current.inicio ? value : current.inicio,
-      fim: value,
+      inicio: campo === 'inicio' || mes < current.inicio ? mes : current.inicio,
+      fim: campo === 'fim' || mes > current.fim ? mes : current.fim,
     }));
   };
 
   const mesesProcessados = useMemo(
-    () => processarMeses(serverTransactions, periodo.inicio, periodo.fim),
-    [periodo.fim, periodo.inicio, serverTransactions],
+    () => processarMeses(serverTransactions, periodo.inicio, periodo.fim, semDados),
+    [periodo.fim, periodo.inicio, semDados, serverTransactions],
   );
 
   const resumo = useMemo(() => {
@@ -428,11 +419,6 @@ export default function Relatorios() {
   }, [mesesProcessados]);
 
   const hasTransactions = serverTransactions.length > 0;
-
-  const mesesPeriodo = useMemo(
-    () => listMonthsBetween(periodo.inicio, periodo.fim),
-    [periodo.inicio, periodo.fim],
-  );
 
   const investimentosTransacoes = useMemo(
     () => serverTransactions.filter((tx) => tx.categoria === 'Investimentos'),
@@ -514,7 +500,9 @@ export default function Relatorios() {
             <Menu size={18} />
           </HamburgerBtn>
           <HeaderTitle>Relatórios</HeaderTitle>
-          <HeaderMeta>{formatCurrencyBRL(resumo.totalDespesas)} em gastos no período atual</HeaderMeta>
+          {!loading && !nadaCarregou && (
+            <HeaderMeta>{formatCurrencyBRL(resumo.totalDespesas)} em gastos no período</HeaderMeta>
+          )}
         </Header>
 
         <ContentArea>
@@ -526,7 +514,11 @@ export default function Relatorios() {
                   <p>Analise receitas, despesas e o resultado de cada mês do intervalo. Transferências não entram.</p>
                 </div>
                 {hasTransactions && (
-                  <ExportBtn type="button" onClick={exportarCSV} aria-label="Exportar transações como CSV">
+                  <ExportBtn
+                    type="button" onClick={exportarCSV} disabled={temFalha || loading}
+                    aria-label="Exportar transações como CSV"
+                    title={temFalha ? 'Disponível quando todos os meses carregarem' : undefined}
+                  >
                     <Download size={14} /> Exportar CSV
                   </ExportBtn>
                 )}
@@ -535,21 +527,33 @@ export default function Relatorios() {
               <FiltroMes
                 inicio={periodo.inicio}
                 fim={periodo.fim}
-                onChangeInicio={handleChangeInicio}
-                onChangeFim={handleChangeFim}
+                max={mesAtual}
+                onChangeInicio={(value) => mudarPeriodo('inicio', value)}
+                onChangeFim={(value) => mudarPeriodo('fim', value)}
               />
             </SectionCard>
 
-            <CardsResumo resumo={resumo} />
+            {!loading && temFalha && (
+              <AvisoFalha onTentar={tentarDeNovo} tentando={tentando}>
+                {nadaCarregou ? 'Não foi possível carregar os dados do período.' : (
+                  <>
+                    {semDados.length > 0 && `Não foi possível carregar ${listarNomesDeMeses(semDados)}. Os totais abaixo não incluem ${semDados.length > 1 ? 'esses meses' : 'esse mês'}. `}
+                    {desatualizados.length > 0 && `Não foi possível atualizar ${listarNomesDeMeses(desatualizados)}: você está vendo os últimos dados carregados.`}
+                  </>
+                )}
+              </AvisoFalha>
+            )}
+
+            {!loading && !nadaCarregou && <CardsResumo resumo={resumo} />}
 
             {loading ? (
               <SectionCard>
                 <LoadingState>Carregando dados do período selecionado...</LoadingState>
               </SectionCard>
-            ) : !hasTransactions ? (
+            ) : nadaCarregou ? null : !hasTransactions ? (
               <SectionCard>
                 <EmptyState>
-                  <strong>Nenhuma transação encontrada neste período</strong>
+                  <strong>{temFalha ? 'Nenhuma transação nos meses que carregaram' : 'Nenhuma transação encontrada neste período'}</strong>
                   Ajuste o filtro de datas para visualizar outros meses.
                 </EmptyState>
               </SectionCard>
@@ -566,7 +570,9 @@ export default function Relatorios() {
               </>
             )}
 
-            <GraficoInvestimentos transacoes={investimentosTransacoes} meses={mesesPeriodo} />
+            {!loading && !nadaCarregou && (
+              <GraficoInvestimentos transacoes={investimentosTransacoes} meses={mesesComDados} />
+            )}
           </ContentWrapper>
         </ContentArea>
       </MainContent>

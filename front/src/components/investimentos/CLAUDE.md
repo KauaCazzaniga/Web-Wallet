@@ -50,7 +50,8 @@ styled-components, cujo nome real é hasheado: o ⏳ nunca girava.
 
 ### `InvestimentosKpis.jsx`
 Hero + faixa. Props `{ patrimonioTotal, aporteMes, rendimentoTotal, evolucao,
-aportesPorMes }`.
+aportesPorMes, semHistorico }`. `semHistorico` (ativos congelados, RP-12) tira variação e silhueta;
+`aporteMes: null` é mês que não carregou.
 
 - Contagem de entrada com `useCountUp`. O alvo é **derivado** de `visivel`
   (`visivel ? patrimonioTotal : 0`), sem efeito — sem `IntersectionObserver` o número entra

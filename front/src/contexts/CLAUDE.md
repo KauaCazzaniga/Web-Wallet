@@ -17,7 +17,7 @@ Hook de acesso: `useAuth()`
 | `authenticated` | boolean | true se há token válido |
 | `loading` | boolean | true enquanto verifica token no mount |
 | `login(email, password)` | async fn | POST /auth/login, salva token + user |
-| `logout()` | fn | Limpa localStorage, zera estado |
+| `logout()` | fn | Limpa localStorage, zera estado e descarta o cache de extratos (o login também) |
 | `register(name, email, password)` | async fn | POST /auth/register |
 | `forgotPassword(email)` | async fn | POST /auth/forgot-password — dispara o envio do código |
 | `resetPassword(email, code, newPassword)` | async fn | POST /auth/reset-password — redefine com o código |

@@ -97,10 +97,11 @@ const NeutralHint = styled.p`
 export default function MetaInvestimentoCard({
   aportadoNoMes = 0, sugestaoMensal = 0, onConfigurarRenda, falhou = false, onTentarDeNovo,
 }) {
+  const semDados = sugestaoMensal === null || aportadoNoMes === null;
   const aportado = Number(aportadoNoMes) || 0;
   const sugestao = Number(sugestaoMensal) || 0;
 
-  const configurada = sugestao > 0;
+  const configurada = !semDados && sugestao > 0;
   const atingiu = configurada && aportado >= sugestao;
   const state = !configurada ? 'neutro' : atingiu ? 'verde' : 'vermelho';
   const pct = configurada ? (aportado / sugestao) * 100 : 0;
@@ -110,8 +111,8 @@ export default function MetaInvestimentoCard({
     <Card $state={state} data-state={state}>
       <PanelHeader><h3>Meta de Investimento</h3></PanelHeader>
 
-      {sugestaoMensal === null ? (
-        // Sem a resposta do servidor não dá para dizer que a renda não foi informada.
+      {semDados ? (
+        // Sem a resposta do servidor não dá para dizer que a renda não foi informada nem que o aporte é zero.
         falhou
           ? <AvisoFalha onTentar={onTentarDeNovo}>Não foi possível carregar sua meta.</AvisoFalha>
           : <NeutralHint>Carregando sua meta…</NeutralHint>

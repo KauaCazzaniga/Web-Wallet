@@ -37,6 +37,7 @@ const pausa = vi.hoisted(() => ({ ativa: true }));
 vi.mock('../constants/investimentos', () => ({
   get APORTE_ATIVO_PAUSADO() { return pausa.ativa; },
   MOTIVO_APORTE_PAUSADO: 'Aportes em ativos estão pausados.',
+  MOTIVO_EVOLUCAO_OCULTA: 'A evolução volta depois.',
 }));
 
 // A competência corrente é do relógio do sistema — o mês do fixture acompanha, senão o
@@ -102,14 +103,44 @@ describe('Investimentos — carga inicial', () => {
     expect(await screen.findByText('CDB Inter')).toBeInTheDocument();
   });
 
-  it('avisa quando a carga falha em vez de mostrar tela vazia sem explicação', async () => {
-    listarInvestimentos.mockRejectedValue(new Error('rede'));
+  it('carteira que não carrega não vira patrimônio zero e pode ser tentada de novo', async () => {
+    listarInvestimentos.mockRejectedValueOnce(new Error('rede'));
     montar();
-    expect(await screen.findByText(/Erro ao carregar dados/)).toBeInTheDocument();
+    expect(await screen.findByText('Não foi possível carregar seus investimentos.')).toBeInTheDocument();
+    expect(screen.queryByText('Patrimônio total')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nenhum investimento registrado/)).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText('CDB Inter')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('meta que não carrega não aparece como renda por configurar', async () => {
+    obterConfigInvestimento.mockRejectedValue(new Error('rede'));
+    montar();
+    await screen.findByText('CDB Inter');
+    expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível atualizar todos os dados');
+    expect(screen.queryByRole('button', { name: /Editar meta/ })).not.toBeInTheDocument();
+  });
+
+  it('mês que falhou aparece como falha, não como aporte zero', async () => {
+    obterAportesPorCompetencia.mockResolvedValue([{ competencia: mesCorrente, aporte: null, falhou: true }]);
+    montar();
+    await screen.findByText('CDB Inter');
+    expect(indicador('Aporte do mês').getByText('não foi possível carregar')).toBeInTheDocument();
+    expect(screen.queryByText('R$ 0,00')).not.toBeInTheDocument();
+    expect(screen.getByText('Não foi possível carregar os aportes de todos os meses.')).toBeInTheDocument();
   });
 });
 
 describe('Investimentos — aportes em ativo pausados (RP-12)', () => {
+  it('troca o gráfico de evolução e a variação por um aviso', async () => {
+    montar();
+    await screen.findByText('CDB Inter');
+    expect(screen.getByText('A evolução volta depois.')).toBeInTheDocument();
+    expect(screen.queryByText(/vs\. mês anterior|sem base de comparação/)).not.toBeInTheDocument();
+  });
+
   it('não abre o aporte em ativo e explica o motivo', async () => {
     const user = userEvent.setup();
     montar();

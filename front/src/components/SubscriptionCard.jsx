@@ -131,6 +131,15 @@ const BtnEdit = styled.button`
   }
 `;
 
+const BtnDelete = styled(BtnEdit)`
+  flex: 0 0 auto;
+
+  &:hover {
+    border-color: #ef4444;
+    color: #ef4444;
+  }
+`;
+
 function formatNextDate(date) {
   // A cobrança é gravada à meia-noite UTC: no fuso do Brasil ela apareceria um dia antes.
   const dia = dataCivil(date);
@@ -143,7 +152,7 @@ function isComingSoon(date) {
   return diff >= 0 && diff <= 7 * 24 * 60 * 60 * 1000;
 }
 
-export default function SubscriptionCard({ subscription, onEdit }) {
+export default function SubscriptionCard({ subscription, onEdit, onDelete }) {
   const { nome, categoria, valor, billing_cycle, next_charge_date, status } = subscription;
   const iconUrl = iconeUrlAssinatura(categoria);
   const fallback = iconeFallbackAssinatura(categoria);
@@ -185,6 +194,9 @@ export default function SubscriptionCard({ subscription, onEdit }) {
         <BtnEdit type="button" onClick={() => onEdit(subscription)} aria-label={`Editar ${nome}`}>
           Editar
         </BtnEdit>
+        <BtnDelete type="button" onClick={() => onDelete(subscription)} aria-label={`Excluir ${nome}`}>
+          Excluir
+        </BtnDelete>
       </Actions>
     </Card>
   );

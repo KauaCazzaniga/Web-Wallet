@@ -4,6 +4,13 @@
 import { render, screen } from '@testing-library/react';
 import GraficoInvestimentos from './GraficoInvestimentos';
 
+// A curva depende do congelamento dos ativos (RP-12): os testes dela rodam com ele desligado.
+const pausa = vi.hoisted(() => ({ ativa: false }));
+vi.mock('../../constants/investimentos', () => ({
+  get APORTE_ATIVO_PAUSADO() { return pausa.ativa; },
+  MOTIVO_EVOLUCAO_OCULTA: 'A evolução volta depois.',
+}));
+
 vi.mock('recharts', () => ({
   ResponsiveContainer: ({ children }) => <div data-testid="responsive-container">{children}</div>,
   ComposedChart:       ({ children, data }) => (
@@ -123,6 +130,18 @@ describe('GraficoInvestimentos — com investimentos', () => {
     render(<GraficoInvestimentos transacoes={transacoes} meses={meses} />);
     const chart = screen.getByTestId('composed-chart');
     expect(Number(chart.getAttribute('data-count'))).toBe(meses.length);
+  });
+});
+
+describe('GraficoInvestimentos — ativos congelados (RP-12)', () => {
+  afterEach(() => { pausa.ativa = false; });
+
+  it('esconde a curva, explica e continua listando os aportes do extrato', () => {
+    pausa.ativa = true;
+    render(<GraficoInvestimentos transacoes={[makeTx('2026-01-10', 500)]} meses={['2026-01']} />);
+    expect(screen.queryByTestId('composed-chart')).toBeNull();
+    expect(screen.getByText('A evolução volta depois.')).toBeInTheDocument();
+    expect(screen.getByText('Aporte CDB')).toBeInTheDocument();
   });
 });
 

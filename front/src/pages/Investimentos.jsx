@@ -19,8 +19,9 @@ import {
   aportarAtivo, obterAportesPorCompetencia,
 } from '../services/investments';
 import { derivarEvolucaoAportes, MESES_EVOLUCAO } from '../utils/aportes';
-import { APORTE_ATIVO_PAUSADO, MOTIVO_APORTE_PAUSADO } from '../constants/investimentos';
+import { APORTE_ATIVO_PAUSADO, MOTIVO_APORTE_PAUSADO, MOTIVO_EVOLUCAO_OCULTA } from '../constants/investimentos';
 import { competenciaHoje } from '../components/dashboard/dashboardUtils';
+import AvisoFalha from '../components/ui/AvisoFalha';
 import Reveal from '../motion/Reveal';
 import { DUR_CSS, EASE_CSS } from '../motion/tokens';
 import EvolucaoPatrimonialChart from '../components/investimentos/EvolucaoPatrimonialChart';
@@ -35,6 +36,12 @@ import { Spinner, LoadingBox } from '../components/investimentos/investimentosSt
 // ─────────────────────────────────────────────────────────────
 // APP CONTAINER + CSS VARIABLES
 // ─────────────────────────────────────────────────────────────
+
+const NotaEvolucao = styled.p`
+  margin: 0; padding: 0.85rem 1rem; border-radius: 0.75rem;
+  border: 1px solid var(--dash-border); color: var(--dash-muted);
+  font-size: 0.875rem; line-height: 1.5;
+`;
 
 const AppContainer = styled.div`
   min-height: 100vh; display: flex;
@@ -274,6 +281,10 @@ export default function Investimentos() {
   // Série de aportes lida do ledger: [{ competencia, aporte }] em ordem cronológica.
   const [aportesPorMes, setAportesPorMes] = useState([]);
   const [loading, setLoading]             = useState(true);
+  // O que já foi lido pelo menos uma vez. Sem isso não há o que mostrar no lugar da falha.
+  const [lido, setLido]                   = useState({ ativos: false, config: false });
+  const [falhou, setFalhou]               = useState(false);
+  const [tentando, setTentando]           = useState(false);
   const [saving, setSaving]               = useState(false);
 
   // ── UI ────────────────────────────────────────────────────
@@ -304,26 +315,31 @@ export default function Investimentos() {
   }, []);
 
   // ── Carga inicial via API ─────────────────────────────────
+  // Cada parte é independente: a que falha é avisada e mantém o último dado, sem derrubar as outras.
   const carregarDados = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [resInv, resCfg, resAportes] = await Promise.all([
-        listarInvestimentos(),
-        obterConfigInvestimento(),
-        obterAportesPorCompetencia(mesAtual),
-      ]);
-      setInvestimentos(resInv.investimentos || []);
-      setAportesPorMes(resAportes || []);
-      if (resCfg) {
-        setRendaInput(resCfg.rendaMensal > 0 ? String(resCfg.rendaMensal) : '');
-        setPercentInt(Math.round((resCfg.percentualSugestao ?? 0.10) * 100));
-      }
-    } catch {
-      notify('Erro ao carregar dados. Tente recarregar a página.', 'error');
-    } finally {
-      setLoading(false);
+    setTentando(true);
+    const [resInv, resCfg, resAportes] = await Promise.allSettled([
+      listarInvestimentos(),
+      obterConfigInvestimento(),
+      obterAportesPorCompetencia(mesAtual),
+    ]);
+    if (resInv.status === 'fulfilled') {
+      setInvestimentos(resInv.value?.investimentos || []);
+      setLido(l => ({ ...l, ativos: true }));
     }
-  }, [notify, mesAtual]);
+    if (resCfg.status === 'fulfilled') {
+      const cfg = resCfg.value;
+      if (cfg) {
+        setRendaInput(cfg.rendaMensal > 0 ? String(cfg.rendaMensal) : '');
+        setPercentInt(Math.round((cfg.percentualSugestao ?? 0.10) * 100));
+      }
+      setLido(l => ({ ...l, config: true }));
+    }
+    if (resAportes.status === 'fulfilled') setAportesPorMes(resAportes.value || []);
+    setFalhou([resInv, resCfg].some(r => r.status === 'rejected'));
+    setTentando(false);
+    setLoading(false);
+  }, [mesAtual]);
 
   useEffect(() => { carregarDados(); }, [carregarDados]);
 
@@ -347,7 +363,9 @@ export default function Investimentos() {
   // Aporte do mês corrente lido do LEDGER (transações 'Investimentos' da competência).
   // Não derivar de `mesInicio`: esse campo é o mês de criação do ativo, então aporte em
   // ativo antigo não contaria.
-  const aporteMes = aportesPorMes.find(a => a.competencia === mesAtual)?.aporte ?? 0;
+  // Mês que não carregou vem null e aparece como falha, nunca como zero.
+  const aporteMes = aportesPorMes.find(a => a.competencia === mesAtual)?.aporte ?? null;
+  const aportesFalharam = aportesPorMes.length === 0 || aportesPorMes.some(a => a.falhou);
 
   // Evolução patrimonial derivada da mesma série do ledger, ancorada no patrimônio atual.
   const evolucao = derivarEvolucaoAportes(aportesPorMes, patrimonioTotal);
@@ -548,24 +566,40 @@ export default function Investimentos() {
               </LoadingBox>
             ) : (
               <>
+                {(falhou || aportesFalharam) && (
+                  <AvisoFalha onTentar={carregarDados} tentando={tentando}>
+                    {!lido.ativos
+                      ? 'Não foi possível carregar seus investimentos.'
+                      : falhou
+                        ? 'Não foi possível atualizar todos os dados. O que aparece abaixo pode estar desatualizado.'
+                        : 'Não foi possível carregar os aportes de todos os meses.'}
+                  </AvisoFalha>
+                )}
+
                 {/* 1 e 2 — hero patrimonial e faixa de indicadores */}
-                <InvestimentosKpis
+                {lido.ativos && <InvestimentosKpis
                   patrimonioTotal={patrimonioTotal}
                   aporteMes={aporteMes}
                   rendimentoTotal={rendimentoTotal}
                   evolucao={evolucao}
                   aportesPorMes={aportesPorMes}
-                />
+                  semHistorico={APORTE_ATIVO_PAUSADO}
+                />}
 
                 {/* 3 — a peça que conta a história de crescimento vem logo abaixo do hero */}
-                <Reveal>
-                  <EvolucaoPatrimonialChart dados={evolucao} meses={MESES_EVOLUCAO} />
-                </Reveal>
+                {lido.ativos && (APORTE_ATIVO_PAUSADO
+                  ? <NotaEvolucao>{MOTIVO_EVOLUCAO_OCULTA}</NotaEvolucao>
+                  : (
+                    <Reveal>
+                      <EvolucaoPatrimonialChart dados={evolucao} meses={MESES_EVOLUCAO} />
+                    </Reveal>
+                  ))}
 
                 {/* 4 — meta do mês; a configuração fica atrás do botão editar */}
-                <Reveal>
+                {lido.config && <Reveal>
                   <MetaInvestimentoPanel
                     aportadoNoMes={aporteMes}
+                    onTentarDeNovo={carregarDados}
                     sugestaoMensal={sugestaoMensal}
                     rendaInput={rendaInput}
                     percentInt={percentInt}
@@ -574,10 +608,10 @@ export default function Investimentos() {
                     onChangePercent={setPercentInt}
                     onSalvar={salvarConfig}
                   />
-                </Reveal>
+                </Reveal>}
 
                 {/* 5 — carteira */}
-                <CarteiraPanel
+                {lido.ativos && <CarteiraPanel
                   investimentos={investimentos}
                   total={patrimonioTotal}
                   motivoAportePausado={APORTE_ATIVO_PAUSADO ? MOTIVO_APORTE_PAUSADO : undefined}
@@ -585,7 +619,7 @@ export default function Investimentos() {
                   onAportar={(inv) => { setAporteModal({ aberto: true, alvo: { id: inv.id, nome: inv.nome } }); setAporteValor(''); }}
                   onEditar={(inv) => abrirInvModal(inv)}
                   onExcluir={(inv) => setInvDelId(inv.id)}
-                />
+                />}
               </>
             )}
 
