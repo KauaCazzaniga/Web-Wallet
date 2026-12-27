@@ -17,7 +17,7 @@ const encher = keyframes`from { transform: scaleY(0.4); opacity: 0; }`;
 const alongar = keyframes`from { transform: scaleX(0.4); opacity: 0; }`;
 const semMovimento = css`@media (prefers-reduced-motion: reduce) { animation: none; }`;
 
-/** O ícone numa ficha. Sob o mouse, na linha ou no bloco, ela vira para a cor de contraste. */
+/** O ícone numa ficha. Sob o mouse, na linha ou no bloco, ela vira com as duas cores. */
 const Ficha = styled.span`
   display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 11px;
   background: var(--acao-suave); color: var(--acao);
@@ -25,7 +25,7 @@ const Ficha = styled.span`
 `;
 const fichaAcesa = css`
   @media (hover: hover) {
-    &:hover ${Ficha} { background: var(--destaque); color: var(--destaque-texto); }
+    &:hover ${Ficha} { background: var(--mistura); color: var(--tinta); }
     @media (prefers-reduced-motion: no-preference) { &:hover ${Ficha} { transform: rotate(-8deg) scale(1.1); } }
   }
 `;
@@ -41,17 +41,17 @@ const Bloco = styled(Link)`
   > * { position: relative; }
   &::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--linha); pointer-events: none; }
   transition: transform ${DUR_CSS.base} ${EASE_CSS.mola}, box-shadow ${DUR_CSS.base}; -webkit-tap-highlight-color: transparent;
-  /* Luz que segue o mouse; ao apertar, vira a cor de contraste. */
+  /* Luz neutra que segue o mouse: luz colorida sobre a cor da outra pessoa daria roxo. */
   &::before {
     content: ''; position: absolute; z-index: 0; inset: 0; opacity: 0; transition: opacity ${DUR_CSS.base};
-    background: radial-gradient(150px circle at var(--x, 50%) var(--y, 50%), color-mix(in srgb, var(--destaque) 42%, transparent), transparent);
+    background: radial-gradient(130px circle at var(--x, 50%) var(--y, 50%), var(--luz), transparent);
   }
   &:active::before { opacity: 1; }
   ${fichaAcesa}
   @media (hover: hover) {
     &:hover::before { opacity: 1; }
     &:hover::after { box-shadow: inset 0 0 0 2px var(--acao); }
-    &:hover { box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--acao) 55%, transparent); }
+    &:hover { background: var(--acao-suave); box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--acao) 55%, transparent); }
     @media (prefers-reduced-motion: no-preference) { &:hover { transform: translateY(-4px); } &:hover ${() => Nivel} { transform: scaleY(1.06); } }
   }
   @media (prefers-reduced-motion: no-preference) { &:active { transform: scale(0.98); } }
@@ -99,10 +99,10 @@ const situacao = ({ limite, resta }, comLimite) => {
   return resta < 0 ? `Passou ${fmtCurrency(-resta)}` : `Resta ${fmtCurrency(resta)}`;
 };
 
-/** Faixas na cor de cada pessoa, na proporção do que ela pagou. */
+/** Faixas na cor de cada pessoa, na proporção do que ela pagou. No bloco, a linha viva fica na base: no topo do nível riscaria o valor. */
 const Faixas = ({ linha, pessoas, tom }) => pessoas
   .filter((p) => linha.porPessoa[p.id] > 0)
-  .map((p) => <i key={p.id} style={{ flex: `${linha.porPessoa[p.id]} 0 0`, background: corDe(p, tom) }} />);
+  .map((p) => <i key={p.id} style={{ flex: `${linha.porPessoa[p.id]} 0 0`, background: corDe(p, tom), boxShadow: tom === 'suave' ? `inset 0 -4px 0 ${corDe(p, 'vivo')}` : 'none' }} />);
 
 /** Lido por leitor de tela no lugar das cores: quem pagou quanto, quando foram as duas. */
 const QuemPagou = ({ linha, pessoas }) => {

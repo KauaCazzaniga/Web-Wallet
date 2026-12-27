@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 // Componente: Botao
-// Responsabilidade: ação do app. `destaque` só para o Lançar; `principal` uma vez por tela; `contorno` para as demais; `texto` para
+// Responsabilidade: ação do app. `destaque` (a mistura das duas cores) só para o Lançar; `principal` uma vez por tela; `contorno` para as demais; `texto` para
 //   ação dentro de uma linha; `perigo` só para excluir.
 // Depende de: tokens (variáveis CSS), motion/tokens, motion/efeitos
 
@@ -16,9 +16,11 @@ const cheio = (cor) => comMouse`
 `;
 const VARIANTES = {
   destaque: css`
-    background: var(--destaque); color: var(--destaque-texto);
-    ${cheio('var(--destaque)')}
-    ${comMouse`&:hover${VIVO} { background: color-mix(in srgb, var(--destaque) 88%, white); }`}
+    background: var(--mistura) 50% 0 / 125% 100%; color: var(--tinta);
+    transition-property: transform, background-position, box-shadow;
+    ${cheio('transparent')}
+    /* A luz corre do azul para o rosa, e cada lado projeta a sua sombra. */
+    ${comMouse`&:hover${VIVO} { background-position: 100% 0; box-shadow: -8px 9px 20px -9px var(--p-azul-forte), 8px 9px 20px -9px var(--p-rosa-forte); }`}
   `,
   principal: css`
     background: var(--acao); color: var(--acao-texto);
@@ -31,9 +33,9 @@ const VARIANTES = {
   `,
   texto: css`
     color: var(--acao); padding-inline: var(--e2);
-    /* Sublinhado grosso na cor de contraste, que cresce a partir da esquerda. */
+    /* Sublinhado nas duas cores, que cresce a partir da esquerda. */
     &::before {
-      content: ''; position: absolute; inset: auto var(--e2) 7px; height: 3px; border-radius: 2px; background: var(--destaque);
+      content: ''; position: absolute; inset: auto var(--e2) 7px; height: 3px; border-radius: 2px; background: var(--mistura-fina);
       transform: scaleX(0); transform-origin: left; transition: transform ${DUR_CSS.base} ${EASE_CSS.out};
     }
     ${comMouse`&:hover${VIVO}::before { transform: none; }`}

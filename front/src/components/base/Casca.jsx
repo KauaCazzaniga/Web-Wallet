@@ -13,7 +13,7 @@ const Fundo = styled.div`
   background:
     radial-gradient(46rem 26rem at 100% -4rem, var(--p-rosa-fundo), transparent 72%),
     radial-gradient(46rem 26rem at 0 -4rem, var(--p-azul-fundo), transparent 72%), var(--fundo);
-  ::selection { background: var(--destaque); color: var(--destaque-texto); }
+  ::selection { background: var(--acao); color: var(--acao-texto); }
   font: 400 var(--t-corpo) / 1.5 var(--f-texto); font-variant-numeric: tabular-nums;
   padding-bottom: 96px;
   @media (max-width: 760px) { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }

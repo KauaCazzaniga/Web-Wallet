@@ -15,7 +15,7 @@ import { useEspaco } from '../../contexts/EspacoContext';
 import { corDe } from '../../utils/pessoas';
 
 const Amostra = styled.i`
-  width: 18px; height: 18px; border-radius: 50%; background: ${(p) => corDe({ tom: p.$cor })};
+  width: 18px; height: 18px; border-radius: 50%; background: ${(p) => corDe({ tom: p.$cor }, 'vivo')};
   box-shadow: inset 0 0 0 1px ${(p) => corDe({ tom: p.$cor }, 'forte')};
 `;
 const Escolhas = styled.div`display: flex; flex-wrap: wrap; gap: var(--e4) var(--e6); margin-top: var(--e4);`;
