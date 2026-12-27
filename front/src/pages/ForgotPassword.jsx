@@ -1,200 +1,77 @@
-// Componente: ForgotPassword
-// Responsabilidade: fluxo de redefinição de senha por código em duas etapas
-//   (1) digitar e-mail → recebe código; (2) digitar código + nova senha
-// Depende de: AuthContext (forgotPassword, resetPassword), ThemeContext, AuthForm styled-components
-import React, { useState, useContext } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Wallet, Mail, Lock, KeyRound, Loader2, Moon, SunMedium } from 'lucide-react';
+// Página: ForgotPassword (rota /forgot-password)
+// Responsabilidade: trocar a senha com um código enviado por e-mail. Serve a quem esqueceu a senha e a
+//   quem quer trocá-la com a sessão aberta (Configurações).
+// Depende de: AuthContext, AvisoContext, components/entrada
 
+import React, { useContext, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import Botao from '../components/base/Botao';
+import { Erro, TituloTela } from '../components/base/Texto';
+import { CampoCodigo, CampoEmail, CampoSenha } from '../components/entrada/campos';
+import Moldura, { Rodape } from '../components/entrada/Moldura';
 import { AuthContext } from '../contexts/AuthContext';
-import { ThemeContext } from '../contexts/ThemeContext';
-import {
-  Container, AuthBox, IconHeader, Title, Subtitle,
-  Form, InputGroup, IconWrapper, Input, Button,
-  ErrorMessage, Footer, ThemeButton, BackLink,
-} from '@/components/ui/AuthForm/index.js';
+import { useAviso } from '../contexts/AvisoContext';
+import { MIN_SENHA } from '../utils/senha';
+
+const TROCADA = 'Senha trocada.';
 
 export default function ForgotPassword() {
-  const navigate = useNavigate();
-  const { forgotPassword, resetPassword } = useContext(AuthContext);
-  const { isDark, toggleTheme } = useContext(ThemeContext);
+  const navegar = useNavigate();
+  const { state } = useLocation();
+  const { forgotPassword, resetPassword, authenticated } = useContext(AuthContext);
+  const { avisar } = useAviso();
+  const [email, setEmail] = useState(state?.email || '');
+  const [enviado, setEnviado] = useState(false);
+  const [codigo, setCodigo] = useState('');
+  const [senha, setSenha] = useState('');
+  const [falha, setFalha] = useState('');
+  const [ocupado, setOcupado] = useState(false);
 
-  const [step, setStep] = useState('email'); // 'email' | 'code'
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-
-  // Etapa 1 — solicita o envio do código de verificação
-  const handleRequestCode = async (e) => {
+  const executar = (tarefa) => async (e) => {
     e.preventDefault();
-    setError('');
-    setInfo('');
-    setIsLoading(true);
-    try {
-      await forgotPassword(email);
-      setStep('code');
-      setInfo('Se o e-mail estiver cadastrado, enviamos um código de 6 dígitos. Verifique sua caixa de entrada.');
-    } catch {
-      setError('Ocorreu um erro no servidor. Tente mais tarde.');
-    } finally {
-      setIsLoading(false);
-    }
+    setFalha('');
+    setOcupado(true);
+    try { await tarefa(); } catch (erro) {
+      setFalha(erro?.response?.data?.error || 'Não deu certo. Confira a internet e tente de novo.');
+    } finally { setOcupado(false); }
   };
-
-  // Etapa 2 — valida o código e redefine a senha
-  const handleResetPassword = async (e) => {
-    e.preventDefault();
-    setError('');
-
-    if (!/^\d{6}$/.test(code.trim())) {
-      setError('O código deve ter 6 dígitos.');
-      return;
-    }
-    if (newPassword.length < 6) {
-      setError('A senha deve ter pelo menos 6 caracteres.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError('As senhas não coincidem.');
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      await resetPassword(email, code.trim(), newPassword);
-      navigate('/login', { replace: true, state: { message: 'Senha redefinida com sucesso! Faça login.' } });
-    } catch (err) {
-      const msg = err?.response?.data?.error;
-      setError(msg || 'Código inválido ou expirado. Solicite um novo código.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Reenviar código (volta a chamar forgotPassword sem trocar de etapa)
-  const handleResend = async () => {
-    setError('');
-    setInfo('');
-    setIsLoading(true);
-    try {
-      await forgotPassword(email);
-      setInfo('Reenviamos o código para o seu e-mail.');
-    } catch {
-      setError('Não foi possível reenviar o código. Tente mais tarde.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const enviar = executar(async () => { await forgotPassword(email.trim()); setEnviado(true); });
+  const trocar = executar(async () => {
+    await resetPassword(email.trim(), codigo, senha);
+    if (authenticated) { avisar(TROCADA); navegar('/configuracoes', { replace: true }); }
+    else navegar('/login', { replace: true, state: { email: email.trim(), message: `${TROCADA} Entre com a senha nova.` } });
+  });
 
   return (
-    <Container $dark={isDark}>
-      <BackLink to="/login" $dark={isDark}>
-        <ArrowLeft size={16} />
-        Login
-      </BackLink>
-      <ThemeButton type="button" onClick={toggleTheme} $dark={isDark}>
-        {isDark ? <SunMedium size={18} /> : <Moon size={18} />}
-      </ThemeButton>
-      <AuthBox $dark={isDark}>
-        <IconHeader $dark={isDark}>
-          <Wallet size={40} color="#a855f7" />
-        </IconHeader>
-        <Title>Waltrix</Title>
-        <Subtitle $dark={isDark}>
-          {step === 'email' ? 'Redefinição de senha' : 'Digite o código enviado'}
-        </Subtitle>
-
-        {step === 'email' ? (
-          <Form onSubmit={handleRequestCode}>
-            <InputGroup>
-              <IconWrapper><Mail size={20} /></IconWrapper>
-              <Input
-                $dark={isDark}
-                type="email"
-                placeholder="Seu e-mail cadastrado"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                disabled={isLoading}
-                required
-              />
-            </InputGroup>
-            {error && <ErrorMessage>{error}</ErrorMessage>}
-            <Button type="submit" disabled={isLoading}>
-              {isLoading
-                ? <><Loader2 size={20} className="animate-spin" />Enviando...</>
-                : 'Enviar código'}
-            </Button>
-          </Form>
-        ) : (
-          <Form onSubmit={handleResetPassword}>
-            {info && (
-              <Footer $dark={isDark} style={{ marginTop: 0, textAlign: 'center' }}>
-                {info}
-              </Footer>
-            )}
-            <InputGroup>
-              <IconWrapper><KeyRound size={20} /></IconWrapper>
-              <Input
-                $dark={isDark}
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="Código de 6 dígitos"
-                value={code}
-                onChange={e => setCode(e.target.value.replace(/\D/g, ''))}
-                disabled={isLoading}
-                style={{ letterSpacing: '0.4em', textAlign: 'center' }}
-                required
-              />
-            </InputGroup>
-            <InputGroup>
-              <IconWrapper><Lock size={20} /></IconWrapper>
-              <Input
-                $dark={isDark}
-                type="password"
-                placeholder="Nova senha (mín. 6 caracteres)"
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
-                disabled={isLoading}
-                required
-              />
-            </InputGroup>
-            <InputGroup>
-              <IconWrapper><Lock size={20} /></IconWrapper>
-              <Input
-                $dark={isDark}
-                type="password"
-                placeholder="Confirmar nova senha"
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-                disabled={isLoading}
-                required
-              />
-            </InputGroup>
-            {error && <ErrorMessage>{error}</ErrorMessage>}
-            <Button type="submit" disabled={isLoading}>
-              {isLoading
-                ? <><Loader2 size={20} className="animate-spin" />Redefinindo...</>
-                : 'Redefinir senha'}
-            </Button>
-            <Footer $dark={isDark} style={{ marginTop: '0.5rem', textAlign: 'center' }}>
-              Não recebeu?
-              <a href="#" onClick={(e) => { e.preventDefault(); if (!isLoading) handleResend(); }}>
-                Reenviar código
-              </a>
-            </Footer>
-          </Form>
-        )}
-
-        <Footer $dark={isDark}>
-          Lembrou a senha?
-          <a href="/login">Voltar ao login</a>
-        </Footer>
-      </AuthBox>
-    </Container>
+    <Moldura titulo="Trocar a senha">
+      <TituloTela>Trocar a senha</TituloTela>
+      {enviado ? (
+        <>
+          <p>Se <strong>{email}</strong> tem uma conta, o código chega em instantes. Olhe também o spam.</p>
+          <form onSubmit={trocar}>
+            <CampoCodigo valor={codigo} aoMudar={setCodigo} dica="Vale por 15 minutos." />
+            <CampoSenha
+              rotulo="Senha nova" valor={senha} aoMudar={setSenha} autoComplete="new-password" minLength={MIN_SENHA}
+              dica={`Pelo menos ${MIN_SENHA} caracteres.`}
+            />
+            {falha && <Erro role="alert">{falha}</Erro>}
+            <Botao type="submit" $variante="principal" disabled={ocupado}>{ocupado ? 'Trocando…' : 'Trocar a senha'}</Botao>
+          </form>
+        </>
+      ) : (
+        <form onSubmit={enviar}>
+          <p>Vamos enviar um código de 6 dígitos para o seu e-mail.</p>
+          <CampoEmail valor={email} aoMudar={setEmail} />
+          {falha && <Erro role="alert">{falha}</Erro>}
+          <Botao type="submit" $variante="principal" disabled={ocupado}>{ocupado ? 'Enviando…' : 'Enviar código'}</Botao>
+        </form>
+      )}
+      <Rodape>
+        {enviado && <Botao $variante="texto" onClick={() => { setEnviado(false); setCodigo(''); setFalha(''); }}>Não chegou? Pedir de novo</Botao>}
+        {authenticated
+          ? <Botao as={Link} to="/configuracoes" $variante="texto">Voltar para Configurações</Botao>
+          : <Botao as={Link} to="/login" state={{ email: email.trim() }} $variante="texto">Voltar para Entrar</Botao>}
+      </Rodape>
+    </Moldura>
   );
 }

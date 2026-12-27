@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import api from './api';
 import { esquecerExtratos } from './extratos';
-import { gravarImportacao, migrarImportacoesLocais, semDestino } from './importacao';
+import { aplicarAprendidas, gravarImportacao, migrarImportacoesLocais, semDestino } from './importacao';
 
 vi.mock('./api', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 
@@ -35,6 +35,26 @@ describe('Importar um extrato', () => {
   it('destino só acompanha linha que continua sendo aporte', async () => {
     await gravarImportacao([linha()], { l1: { novoDestino: { nome: 'CDB' } } });
     expect(enviadas()[0]).not.toHaveProperty('novoDestino');
+  });
+});
+
+describe('Categoria aprendida no extrato (EC-10)', () => {
+  const linhas = [linha({ descricao: 'Padaria Aurora' }), linha({ idLocal: 'l2', descricao: 'Pix Carlos Lima', categoria: 'Outros' })];
+
+  it('entra no lugar da deduzida, só nas linhas que a casa já ensinou', async () => {
+    api.post.mockResolvedValue({ data: { sugestoes: [null, 'Saúde'] } });
+    const [padaria, pix] = await aplicarAprendidas(linhas);
+    expect(padaria).toEqual(linhas[0]);
+    expect(pix).toMatchObject({ categoria: 'Saúde', aprendida: true });
+    // Só o necessário para achar a regra sai daqui.
+    expect(api.post).toHaveBeenCalledWith('/regras-categoria/sugerir', { lancamentos: [
+      { descricao: 'Padaria Aurora', tipo: 'despesa' }, { descricao: 'Pix Carlos Lima', tipo: 'despesa' },
+    ] });
+  });
+
+  it('sem resposta do servidor, a importação segue com a categoria deduzida', async () => {
+    api.post.mockRejectedValue(new Error('rede'));
+    expect(await aplicarAprendidas(linhas)).toEqual(linhas);
   });
 });
 

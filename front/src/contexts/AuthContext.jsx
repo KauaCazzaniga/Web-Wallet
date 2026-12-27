@@ -27,22 +27,25 @@ export const AuthProvider = ({ children }) => {
             setUser(userData);
             return { success: true };
         } catch (error) {
-            console.error("Erro no login:", error);
+            // Sem registrar o erro no console: o do axios carrega o corpo enviado, com a senha.
             return {
                 success: false,
-                error: error.response?.data?.error || 'Erro ao realizar login.',
+                error: error.response?.data?.error || 'Não foi possível entrar. Confira a internet e tente de novo.',
+                needsVerification: error.response?.data?.needsVerification === true,
             };
         }
     };
 
-    const register = async (name, email, password) => {
+    /** `convite` é o token do link (EC-12): vai só no corpo, e o erro não é registrado por carregá-lo junto. */
+    const register = async (name, email, password, convite) => {
         try {
-            const response = await api.post('/auth/register', { name, email, password });
-            // 201 (conta criada) ou 200 (já existia e não verificada → código reenviado)
-            return { success: true, ...response.data };
+            await api.post('/auth/register', { name, email, password, convite });
+            return { success: true };
         } catch (error) {
-            console.error("Erro no registro:", error);
-            return { success: false, error: error.response?.data?.error };
+            return {
+                success: false,
+                error: error.response?.data?.error || 'Não foi possível criar a conta. Confira a internet e tente de novo.',
+            };
         }
     };
 

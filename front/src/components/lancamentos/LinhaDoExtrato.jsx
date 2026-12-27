@@ -38,7 +38,7 @@ const Incluir = styled.label`
  */
 export default function LinhaDoExtrato({ transacao, aoMudar, aoEscolherDestino }) {
   const { hiddenCatLabels = [] } = useFinance();
-  const { descricao, tipo, categoria, data, valor, incluir, duplicada } = transacao;
+  const { descricao, tipo, categoria, data, valor, incluir, duplicada, aprendida } = transacao;
   const categorias = CATEGORIAS_IMPORTACAO.filter((c) => !hiddenCatLabels.includes(c));
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(data || '') ? diaPorExtenso(data, diaHoje()) : 'sem data';
 
@@ -51,6 +51,7 @@ export default function LinhaDoExtrato({ transacao, aoMudar, aoEscolherDestino }
           <small>
             {tipo === 'receita' ? '+' : '−'} {fmtCurrency(valor)}, {dia}
             {duplicada && <em>. Parece repetido</em>}
+            {aprendida && '. Categoria aprendida'}
           </small>
         </span>
       </Incluir>
@@ -58,7 +59,7 @@ export default function LinhaDoExtrato({ transacao, aoMudar, aoEscolherDestino }
         <option value="despesa">Saiu</option>
         <option value="receita">Entrou</option>
       </select>
-      <select aria-label={`Categoria de ${descricao}`} value={categoria} onChange={(e) => aoMudar({ categoria: e.target.value })}>
+      <select aria-label={`Categoria de ${descricao}`} value={categoria} onChange={(e) => aoMudar({ categoria: e.target.value, aprendida: false })}>
         <OpcoesDeCategoria atual={categoria} lista={categorias} />
       </select>
       {categoria === CATEGORIA_INVESTIMENTO && <div><SeletorDestinoInvestimento onChange={aoEscolherDestino} /></div>}

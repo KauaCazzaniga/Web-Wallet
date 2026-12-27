@@ -14,7 +14,6 @@ import CarregandoPagina from './components/CarregandoPagina';
 import { carregarPagina } from './utils/carregarPagina';
 
 // Cada página é um pedaço próprio, baixado ao entrar na rota.
-const Index = lazy(carregarPagina(() => import('./pages/Index')));
 const Login = lazy(carregarPagina(() => import('./pages/Login')));
 const Register = lazy(carregarPagina(() => import('./pages/Register')));
 const ForgotPassword = lazy(carregarPagina(() => import('./pages/ForgotPassword')));
@@ -47,6 +46,13 @@ function FinanceGate({ children }) {
     );
 }
 
+/** "/" não é uma tela: leva ao Mês, ou a entrar. */
+function Inicio() {
+    const { authenticated, loading } = useContext(AuthContext);
+    if (loading) return <CarregandoPagina />;
+    return <Navigate to={authenticated ? '/mes' : '/login'} replace />;
+}
+
 export default function App() {
     return (
         <BrowserRouter>
@@ -58,7 +64,7 @@ export default function App() {
                     <AvisoProvider>
                         <ErrorBoundary>
                         <Routes>
-                            <Route path="/" element={tela('Index', <Index />)} />
+                            <Route path="/" element={<Inicio />} />
                             <Route path="/login" element={tela('Login', <Login />)} />
                             <Route path="/register" element={tela('Register', <Register />)} />
                             <Route path="/forgot-password" element={tela('ForgotPassword', <ForgotPassword />)} />

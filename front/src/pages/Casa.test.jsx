@@ -163,6 +163,42 @@ describe('Conectar bancos', () => {
   });
 });
 
+describe('Sair da casa (EC-13)', () => {
+  it('explica o efeito, só sai depois de confirmar, e a tela volta a ser de uma pessoa', async () => {
+    const { chamadas, user } = montar({ 'POST /espaco/sair': SOZINHA });
+    await user.click(await screen.findByRole('button', { name: 'Sair da casa' }));
+    const janela = within(screen.getByRole('dialog', { name: 'Deixar de dividir a casa com Bia?' }));
+    expect(janela.getByText(/Nada é apagado/)).toBeInTheDocument();
+    expect(janela.getByText('Os limites do mês ficam com você, que fez o convite.')).toBeInTheDocument();
+    expect(janela.getByText(/Conta conjunta passa a aparecer só para quem a conectou/)).toBeInTheDocument();
+    expect(de(chamadas, 'POST')).toHaveLength(0);
+    await user.click(janela.getByRole('button', { name: 'Sair da casa' }));
+    expect(await screen.findByText(/Por enquanto só você está aqui/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sair da casa' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('para quem aceitou o convite, os limites ficam com a outra pessoa', async () => {
+    const { user } = montar({ 'GET /espaco': { ...ESPACO, membros: [{ ...BIA, voce: false }, ANA] } });
+    await user.click(await screen.findByRole('button', { name: 'Sair da casa' }));
+    expect(screen.getByText('Os limites do mês ficam com Bia, que fez o convite.')).toBeInTheDocument();
+  });
+
+  it('se falhar, a casa continua e a pessoa é avisada', async () => {
+    const { user } = montar({ 'POST /espaco/sair': erroHttp(500) });
+    await user.click(await screen.findByRole('button', { name: 'Sair da casa' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sair da casa' }));
+    expect(await screen.findByText('Não foi possível sair agora. Tente de novo.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Contas de Bia' })).toBeInTheDocument();
+  });
+
+  it('quem usa sozinho não vê a opção', async () => {
+    montar({ 'GET /espaco': SOZINHA });
+    expect(await screen.findByText(/Por enquanto só você está aqui/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sair da casa' })).not.toBeInTheDocument();
+  });
+});
+
 describe('O jeito de cada um', () => {
   it('muda só o de quem está usando, e a aparência acompanha', async () => {
     const { chamadas, user } = montar({

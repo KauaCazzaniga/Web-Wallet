@@ -34,4 +34,11 @@ export const ensinarCategoria = (transacaoId, categoria) =>
 
 export const listarRegras = async () => (await api.get('/regras-categoria')).data?.regras || [];
 
+/**
+ * Categoria aprendida de cada lançamento lido de um PDF, na mesma ordem; null quando não há.
+ * @param {Array<{ descricao: string, tipo: string }>} lancamentos
+ */
+export const sugerirCategorias = async (lancamentos) =>
+  (await api.post('/regras-categoria/sugerir', { lancamentos })).data?.sugestoes || [];
+
 export const esquecerRegra = (id) => mudar(api.delete(`/regras-categoria/${id}`));

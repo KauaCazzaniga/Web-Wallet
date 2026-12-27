@@ -27,8 +27,8 @@ abriga a importação de PDF e as categorias aprendidas.
 
 ### `Casa.jsx` (`/casa`, "Nossa casa")
 
-Quem está na casa, contas e cartões de cada um, convite, conexão com o banco e o jeito de cada um. Blocos em
-`components/casa`.
+Quem está na casa, contas e cartões de cada um, convite, conexão com o banco, o jeito de cada um e sair da casa
+(EC-13, com o efeito explicado antes). Blocos em `components/casa`.
 
 ### `AceitarConvite.jsx` (`/convite`)
 
@@ -122,12 +122,20 @@ Transferência fica fora de receita e despesa, e o mês é sempre o da `competen
 - **Exportar**: não oferece mês futuro e não gera arquivo se algum mês falhar. No backup, o limite único do mês
   sai em `limiteDoMes`, fora de `metas`.
 
-### `Login.jsx` / `Register.jsx`
-Formulários de autenticação. Chamam `login()` / `register()` do `AuthContext`.
-O login volta à rota pedida ou ao convite em aberto (`destinoAposEntrar`); sem nenhum dos dois, `/mes`.
+### `Login.jsx`, `Register.jsx`, `VerifyEmail.jsx`, `ForgotPassword.jsx`
 
-### `Index.jsx`
-Landing page pública (`/`). Sem estado, sem fetch.
+Telas de fora do app, montadas com `components/entrada` (`Moldura` e os campos de e-mail, senha e código). **Não existe
+página pública:** `/` leva ao Mês com sessão aberta e a Entrar sem ela.
+
+- **Entrar** volta à rota pedida ou ao convite em aberto (`destinoAposEntrar`). `needsVerification` da resposta, e não
+  o texto do erro, é o que oferece confirmar o e-mail.
+- **Criar conta só com convite (EC-12):** sem token guardado nesta aba não há formulário. O token vai no corpo do
+  `register` e continua guardado até o aceite. A resposta não diz se o e-mail já tem conta, então a tela do código
+  sempre oferece "Já tem conta confirmada? Entrar".
+- **Trocar a senha** serve a quem esqueceu e a quem está dentro (vem de Configurações com o e-mail preenchido).
+- `AuthContext` não registra erro no console: o do axios carrega o corpo, com senha e token.
+
+Suíte: `entrada.test.jsx`, com o `App` inteiro e só a API simulada, do link do convite até a casa.
 
 ## Regras
 

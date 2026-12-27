@@ -12,6 +12,7 @@ import ConectarBanco from '../components/casa/ConectarBanco';
 import Convite from '../components/casa/Convite';
 import JeitoDeCadaUm from '../components/casa/JeitoDeCadaUm';
 import PainelDaPessoa from '../components/casa/PainelDaPessoa';
+import SairDaCasa from '../components/casa/SairDaCasa';
 import { useEspaco } from '../contexts/EspacoContext';
 import { useSincronizacaoBancaria } from '../hooks/useSincronizacaoBancaria';
 import { limparExtratos } from '../services/extratos';
@@ -53,6 +54,7 @@ export default function Casa() {
           {!temEspaco && podeConvidar && <div className="larga"><Convite /></div>}
           <div className="larga"><ConectarBanco banco={banco} temEspaco={temEspaco} /></div>
           <div className="larga"><JeitoDeCadaUm /></div>
+          {temEspaco && <div className="larga"><SairDaCasa aoSair={banco.recarregarContas} /></div>}
         </Grade>
       )}
     </Casca>

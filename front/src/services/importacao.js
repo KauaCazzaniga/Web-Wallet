@@ -5,11 +5,15 @@
 
 import api from './api';
 import { carregarMeses, limparExtratos } from './extratos';
+import { sugerirCategorias } from './lancamentos';
 import { gerarChaveTransacao, prepararTransacoesImportadas } from '../utils/categorizador';
 import { marcarDuplicatas } from '../utils/duplicatas';
 import { dataCivil } from '../utils/transaction';
 import { CATEGORIA_INVESTIMENTO } from '../utils/aportes';
 import { competenciaHoje, getTransactionCompetencia, getTransactionRawDate } from '../components/dashboard/dashboardUtils';
+
+/** O mesmo limite da rota. */
+const MAXIMO_DE_SUGESTOES = 1000;
 
 /**
  * O que já está lançado nos meses. Falha interrompe: sem saber o que existe, importar poderia lançar
@@ -31,6 +35,17 @@ const gravar = async (transacoes) => {
 };
 
 /**
+ * Troca a categoria deduzida do texto pela que a casa já ensinou (EC-10). É só uma ajuda: sem resposta do
+ * servidor, a importação segue com a deduzida.
+ */
+export const aplicarAprendidas = async (transacoes) => {
+  const sugestoes = await sugerirCategorias(transacoes.slice(0, MAXIMO_DE_SUGESTOES).map(({ descricao, tipo }) => ({
+    descricao: String(descricao || '').slice(0, 500), tipo,
+  }))).catch(() => []);
+  return transacoes.map((t, i) => (sugestoes[i] ? { ...t, categoria: sugestoes[i], aprendida: true } : t));
+};
+
+/**
  * Lê o PDF e devolve o que revisar, com as possíveis duplicatas desmarcadas.
  * @param {File} arquivo
  * @param {Set<string>} importadas - chaves do que já foi importado neste navegador
@@ -48,7 +63,7 @@ export const lerExtrato = async (arquivo, importadas) => {
   if (!preparadas.length) throw new Error('Nenhuma transação identificada neste extrato');
 
   const lancadas = await lancadosEm(preparadas.map((t) => t.data?.slice(0, 7)));
-  const transacoes = marcarDuplicatas(preparadas, lancadas, importadas);
+  const transacoes = marcarDuplicatas(await aplicarAprendidas(preparadas), lancadas, importadas);
   return { ...lido, transacoes, total_transacoes: transacoes.length };
 };
 

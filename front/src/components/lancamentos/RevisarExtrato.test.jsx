@@ -56,6 +56,13 @@ describe('RevisarExtrato', () => {
     expect(importar()).toBeDisabled();
   });
 
+  it('categoria aprendida é indicada, e deixa de ser ao ser trocada', async () => {
+    const { user } = montar([{ ...mercado, categoria: 'Saúde', aprendida: true }]);
+    expect(screen.getByText(/Categoria aprendida/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Categoria de Mercado'), 'Alimentação');
+    expect(screen.queryByText(/Categoria aprendida/)).not.toBeInTheDocument();
+  });
+
   it('o que parece repetido vem desmarcado e pode ser incluído', async () => {
     const { user } = montar([mercado, { ...mercado, idLocal: 'L3', descricao: 'Feira', incluir: false, duplicada: true }]);
     expect(screen.getByText(/Parece repetido/)).toBeInTheDocument();

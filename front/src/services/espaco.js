@@ -19,6 +19,9 @@ export const cancelarConvite = (id) => api.delete(`/espaco/convites/${id}`).then
 export const consultarConvite = (token) => api.post('/espaco/convites/consultar', { token }).then(dados);
 export const aceitarConvite = (token) => api.post('/espaco/convites/aceitar', { token }).then(dados);
 
+/** Desfaz a casa para as duas pessoas. @returns o espaço de quem saiu, já sozinha */
+export const sairDoEspaco = () => api.post('/espaco/sair').then(dados);
+
 export const marcarConjunta = (contaId, conjunta) => api.patch(`/contas/${contaId}`, { conjunta }).then(dados);
 
 /** Situação do cadastro. Nenhuma resposta traz chave ou segredo. */

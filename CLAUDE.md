@@ -75,7 +75,7 @@ Web-Wallet/
 │   ├── App.jsx                  # Router + providers (Theme > Auth > FinanceGate > Espaco > Aviso)
 │   ├── pages/                   # Mes, Lancamentos, Casa, AceitarConvite, Assinaturas, Relatorios,
 │   │                            #   Investimentos, Configuracoes, Login, Register, ForgotPassword,
-│   │                            #   VerifyEmail, Index
+│   │                            #   VerifyEmail ("/" leva a Mês ou a Login)
 │   ├── components/              # base/ (sistema visual), mes/, lancamentos/, casa/, investimentos/, relatorios/
 │   ├── styles/                  # tokens.js (cores, raios, espaços, tipografia), EstiloGlobal.jsx
 │   ├── context/FinanceContext.jsx   # Imported transactions + investimentos (per-user localStorage)
