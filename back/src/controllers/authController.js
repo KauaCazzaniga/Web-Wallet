@@ -15,6 +15,10 @@ const MAX_CODE_ATTEMPTS = 5;
 const MAX_ENVIOS_VERIFICACAO = 5;
 const JANELA_ENVIOS_MS = 24 * 60 * 60 * 1000;
 
+// O mesmo para os códigos de redefinição de senha. Mais folgado: quem atinge o teto fica sem recuperar
+// a conta até a janela virar.
+const MAX_ENVIOS_SENHA = 10;
+
 // Validade dos códigos
 const RESET_CODE_TTL_MS = 15 * 60 * 1000;       // 15 min — reset de senha
 const VERIFY_CODE_TTL_MS = 24 * 60 * 60 * 1000; // 24 h — verificação de e-mail no cadastro
@@ -25,40 +29,69 @@ const gerarCodigoVerificacao = () => String(crypto.randomInt(0, 1000000)).padSta
 const hashCodigo = (codigo) => crypto.createHash('sha256').update(String(codigo)).digest('hex');
 
 /**
- * Grava um código novo de verificação, se a conta ainda tiver envios na janela. Cada tentativa é uma
- * operação atômica com o limite no filtro: pedidos simultâneos não passam do teto.
+ * Grava um código novo, se a conta ainda tiver envios na janela. Cada tentativa é uma operação
+ * atômica com o limite no filtro: pedidos simultâneos não passam do teto.
+ * @param {object} filtro - a conta
+ * @param {object} campos - o que gravar junto do código
+ * @param {'emailVerification'|'resetPassword'} prefixo - dos campos `<prefixo>Envios` e `<prefixo>JanelaEm`
+ * @param {number} maximo
+ * @returns {Promise<boolean>} false quando o teto foi atingido
+ */
+const gravarCodigoNoTeto = async (filtro, campos, prefixo, maximo) => {
+    const agora = new Date();
+    const envios = `${prefixo}Envios`;
+    const janela = `${prefixo}JanelaEm`;
+    const primeiroDaJanela = await User.findOneAndUpdate(
+        { ...filtro, $or: [{ [janela]: null }, { [janela]: { $lte: new Date(agora.getTime() - JANELA_ENVIOS_MS) } }] },
+        { $set: { ...campos, [envios]: 1, [janela]: agora } },
+    );
+    if (primeiroDaJanela) return true;
+    const dentroDoTeto = await User.findOneAndUpdate(
+        { ...filtro, [envios]: { $lt: maximo } },
+        { $set: campos, $inc: { [envios]: 1 } },
+    );
+    return Boolean(dentroDoTeto);
+};
+
+/**
  * @param {object} user
  * @param {object} [cadastro] - nome e senha (já em hash) do cadastro repetido, gravados junto
  * @returns {Promise<string|null>} o código, ou null quando o teto foi atingido
  */
 const renovarCodigoDeVerificacao = async (user, cadastro = {}) => {
-    const agora = new Date();
     const codigo = gerarCodigoVerificacao();
-    const novo = {
+    const gravado = await gravarCodigoNoTeto({ _id: user._id, emailVerified: { $ne: true } }, {
         ...cadastro,
         emailVerificationToken: hashCodigo(codigo),
-        emailVerificationExpires: new Date(agora.getTime() + VERIFY_CODE_TTL_MS),
+        emailVerificationExpires: new Date(Date.now() + VERIFY_CODE_TTL_MS),
         emailVerificationAttempts: 0,
-    };
-    const naoVerificada = { _id: user._id, emailVerified: { $ne: true } };
+    }, 'emailVerification', MAX_ENVIOS_VERIFICACAO);
+    return gravado ? codigo : null;
+};
 
-    const primeiroDaJanela = await User.findOneAndUpdate(
-        {
-            ...naoVerificada,
-            $or: [
-                { emailVerificationJanelaEm: null },
-                { emailVerificationJanelaEm: { $lte: new Date(agora.getTime() - JANELA_ENVIOS_MS) } },
-            ],
-        },
-        { $set: { ...novo, emailVerificationEnvios: 1, emailVerificationJanelaEm: agora } },
-    );
-    if (primeiroDaJanela) return codigo;
+/** @returns {Promise<string|null>} o código, ou null quando o teto foi atingido */
+const renovarCodigoDeSenha = async (user) => {
+    const codigo = gerarCodigoVerificacao();
+    const gravado = await gravarCodigoNoTeto({ _id: user._id }, {
+        resetPasswordToken: hashCodigo(codigo),
+        resetPasswordExpires: new Date(Date.now() + RESET_CODE_TTL_MS),
+        resetPasswordAttempts: 0,
+    }, 'resetPassword', MAX_ENVIOS_SENHA);
+    return gravado ? codigo : null;
+};
 
-    const dentroDoTeto = await User.findOneAndUpdate(
-        { ...naoVerificada, emailVerificationEnvios: { $lt: MAX_ENVIOS_VERIFICACAO } },
-        { $set: novo, $inc: { emailVerificationEnvios: 1 } },
-    );
-    return dentroDoTeto ? codigo : null;
+/**
+ * Conta a tentativa antes da comparação e com o limite no filtro: palpites simultâneos não passam
+ * do teto, e um código renovado no meio não herda a contagem.
+ * @returns {Promise<boolean>} false quando o código já esgotou as tentativas
+ */
+const contarTentativa = async (user, prefixo) => {
+    const token = `${prefixo}Token`;
+    const tentativas = `${prefixo}Attempts`;
+    return Boolean(await User.findOneAndUpdate(
+        { _id: user._id, [token]: user[token], $or: [{ [tentativas]: null }, { [tentativas]: { $lt: MAX_CODE_ATTEMPTS } }] },
+        { $inc: { [tentativas]: 1 } },
+    ));
 };
 
 const generateToken = (id) => {
@@ -219,17 +252,7 @@ exports.verifyEmail = async (req, res) => {
             return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
         }
 
-        // A tentativa é contada antes da comparação e com o limite no filtro: palpites simultâneos
-        // não passam do teto. Excedeu → exige novo envio.
-        const contada = await User.findOneAndUpdate(
-            {
-                _id: user._id,
-                emailVerificationToken: user.emailVerificationToken,
-                $or: [{ emailVerificationAttempts: null }, { emailVerificationAttempts: { $lt: MAX_CODE_ATTEMPTS } }],
-            },
-            { $inc: { emailVerificationAttempts: 1 } },
-        );
-        if (!contada) {
+        if (!await contarTentativa(user, 'emailVerification')) {
             return res.status(429).json({ error: 'Muitas tentativas. Solicite um novo codigo.' });
         }
 
@@ -297,12 +320,9 @@ exports.forgotPassword = async (req, res) => {
             return res.json(respostaGenerica);
         }
 
-        const codigo = gerarCodigoVerificacao();
-
-        user.resetPasswordToken = hashCodigo(codigo);
-        user.resetPasswordExpires = new Date(Date.now() + RESET_CODE_TTL_MS);
-        user.resetPasswordAttempts = 0;
-        await user.save({ validateBeforeSave: false });
+        // Teto atingido → a mesma resposta, sem envio: revelar o limite revelaria a conta.
+        const codigo = await renovarCodigoDeSenha(user);
+        if (!codigo) return res.json(respostaGenerica);
 
         await emailService.sendPasswordResetEmail({ to: user.email, name: user.name, code: codigo });
 
@@ -340,8 +360,7 @@ exports.resetPassword = async (req, res) => {
             return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
         }
 
-        // Excedeu o limite de tentativas → exige novo envio
-        if ((user.resetPasswordAttempts || 0) >= MAX_CODE_ATTEMPTS) {
+        if (!await contarTentativa(user, 'resetPassword')) {
             return res.status(429).json({ error: 'Muitas tentativas. Solicite um novo codigo.' });
         }
 
@@ -352,8 +371,6 @@ exports.resetPassword = async (req, res) => {
             && crypto.timingSafeEqual(fornecido, armazenado);
 
         if (!confere) {
-            user.resetPasswordAttempts = (user.resetPasswordAttempts || 0) + 1;
-            await user.save({ validateBeforeSave: false });
             return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
         }
 

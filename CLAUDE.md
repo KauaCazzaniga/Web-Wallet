@@ -177,7 +177,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `_id`, `name` e `email`: o documento criado traz o hash do código, quebrável por tentativa. Email verification
   and password reset both use a 6-digit numeric code, stored as sha256 hash, with expiry, max 5
   attempts (`429`) and constant-time compare (`crypto.timingSafeEqual`). O código de verificação tem
-  ainda teto **por conta**: 5 envios em 24 h, somando cadastro repetido e reenvio, e cada tentativa é
+  ainda teto **por conta**: 5 envios em 24 h, somando cadastro repetido e reenvio (redefinição de senha:
+  10), e cada tentativa é
   contada antes da comparação. Limite por IP só vale com `trust proxy`, ligado **apenas na Vercel**
   (`process.env.VERCEL`, 1 salto): fora dela o `X-Forwarded-For` é forjável. Email via Resend
   (`utils/emailService.js`, lazy client `getResend()` so tests don't need the key).
@@ -395,7 +396,6 @@ convenção de 252 quebrar, ele acusa) e o que trava a **base do IR ser o pós-I
 - [ ] Pix entre o casal quando só uma pessoa conectou banco: cada uma informar o próprio CPF nas
       Configurações, guardado como HMAC (EC-8).
 - [ ] Conta conjunta conectada pelas duas pessoas conta em dobro: hoje só o aviso `repetida` em `/contas`.
-- [ ] `resetPassword`: contar a tentativa antes de comparar e dar teto por conta, como na verificação.
 - [ ] Pluggy etapa 2: posições reais dos investimentos e fim do congelamento.
 - [ ] Pluggy etapa 3: faturas, assinaturas detectadas e remoção do que perder sentido.
 - [ ] Aprender a categoria por destinatário: Pix para pessoas ainda cai em `Outros`.

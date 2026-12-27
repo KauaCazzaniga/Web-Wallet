@@ -52,23 +52,6 @@ describe('forgotPassword', () => {
     expect(emailService.sendPasswordResetEmail).not.toHaveBeenCalled();
   });
 
-  it('salva hash do código, zera tentativas e envia e-mail quando e-mail existe', async () => {
-    const saveMock = vi.fn().mockResolvedValue(true);
-    const fakeUser = { email: 'user@test.com', name: 'Usuário', save: saveMock };
-    User.findOne.mockResolvedValue(fakeUser);
-
-    const res = mockRes();
-    await forgotPassword(mockReq({ email: 'user@test.com' }), res);
-
-    expect(fakeUser.resetPasswordToken).toMatch(/^[a-f0-9]{64}$/); // sha256 hex
-    expect(fakeUser.resetPasswordExpires).toBeInstanceOf(Date);
-    expect(fakeUser.resetPasswordAttempts).toBe(0);
-    expect(saveMock).toHaveBeenCalled();
-    expect(emailService.sendPasswordResetEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: 'user@test.com', code: expect.stringMatching(/^\d{6}$/) })
-    );
-  });
-
   it('retorna 500 se o envio de e-mail lançar erro', async () => {
     const fakeUser = { email: 'user@test.com', name: 'Usuário', save: vi.fn().mockResolvedValue(true) };
     User.findOne.mockResolvedValue(fakeUser);
@@ -121,62 +104,6 @@ describe('resetPassword', () => {
     expect(saveMock).toHaveBeenCalled();
   });
 
-  it('incrementa tentativas e retorna 400 quando o código está errado', async () => {
-    const saveMock = vi.fn().mockResolvedValue(true);
-    const fakeUser = {
-      resetPasswordToken: sha256('123456'),
-      resetPasswordExpires: new Date(Date.now() + 999999),
-      resetPasswordAttempts: 0,
-      save: saveMock,
-    };
-    User.findOne.mockReturnValue({ select: vi.fn().mockResolvedValue(fakeUser) });
-    const res = mockRes();
-
-    await resetPassword(mockReq({ email: 'user@test.com', code: '000000', newPassword: 'testpass123' }), res);
-
-    expect(res.status).toHaveBeenCalledWith(400);
-    expect(fakeUser.resetPasswordAttempts).toBe(1);
-    expect(saveMock).toHaveBeenCalled();
-  });
-
-  it('retorna 429 quando excede o limite de tentativas', async () => {
-    const fakeUser = {
-      resetPasswordToken: sha256('123456'),
-      resetPasswordExpires: new Date(Date.now() + 999999),
-      resetPasswordAttempts: 5,
-      save: vi.fn().mockResolvedValue(true),
-    };
-    User.findOne.mockReturnValue({ select: vi.fn().mockResolvedValue(fakeUser) });
-    const res = mockRes();
-
-    await resetPassword(mockReq({ email: 'user@test.com', code: '123456', newPassword: 'testpass123' }), res);
-
-    expect(res.status).toHaveBeenCalledWith(429);
-  });
-
-  it('atualiza a senha e limpa o código quando válido', async () => {
-    const saveMock = vi.fn().mockResolvedValue(true);
-    const fakeUser = {
-      password: 'old-hash-value',
-      resetPasswordToken: sha256('123456'),
-      resetPasswordExpires: new Date(Date.now() + 999999),
-      resetPasswordAttempts: 0,
-      save: saveMock,
-    };
-    User.findOne.mockReturnValue({ select: vi.fn().mockResolvedValue(fakeUser) });
-
-    const res = mockRes();
-    await resetPassword(mockReq({ email: 'user@test.com', code: '123456', newPassword: 'testpass123' }), res);
-
-    expect(fakeUser.password).toBe('testpass123');
-    expect(fakeUser.resetPasswordToken).toBeUndefined();
-    expect(fakeUser.resetPasswordExpires).toBeUndefined();
-    expect(fakeUser.resetPasswordAttempts).toBeUndefined();
-    expect(saveMock).toHaveBeenCalled();
-    expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('sucesso') })
-    );
-  });
 });
 
 // --- register (envio do código de verificação) ---

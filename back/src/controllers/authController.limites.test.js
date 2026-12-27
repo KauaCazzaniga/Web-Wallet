@@ -6,10 +6,10 @@ import bcrypt from 'bcryptjs';
 import User from '../models/User';
 import { instalarBanco, semConexao, makeRes } from '../testes/bancoFalso';
 import emailService from './authController.testdeps.js';
-import { register, resendVerification, verifyEmail } from './authController.js';
+import { register, resendVerification, verifyEmail, forgotPassword, resetPassword } from './authController.js';
 
 semConexao();
-const EMAIL = 'laura@teste.com';
+const EMAIL = 'ana@teste.com';
 const HORA = 3600000;
 let banco;
 let enviados;
@@ -23,7 +23,7 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const chamar = async (fn, body) => { const res = makeRes(); await fn({ body }, res); return res; };
-const cadastrar = () => chamar(register, { name: 'Laura', email: EMAIL, password: 'segredo123' });
+const cadastrar = () => chamar(register, { name: 'Ana', email: EMAIL, password: 'segredo123' });
 const reenviar = () => chamar(resendVerification, { email: EMAIL });
 const conferir = (code) => chamar(verifyEmail, { email: EMAIL, code });
 const conta = () => banco.docs(User)[0];
@@ -69,7 +69,7 @@ describe('e-mail cadastrado antes por outra pessoa', () => {
     await cadastrar();
     expect((await conferir(enviados[0]))._status).toBe(400); // o código antigo deixou de valer
     expect((await conferir(enviados[1]))._status).toBe(200);
-    expect(conta().name).toBe('Laura');
+    expect(conta().name).toBe('Ana');
     expect(await bcrypt.compare('segredo123', conta().password)).toBe(true);
     expect(await bcrypt.compare('senha-do-intruso', conta().password)).toBe(false);
   });
@@ -105,5 +105,54 @@ describe('teto de tentativas por código', () => {
     await conferir(errado());
     expect((await conferir(enviados[0]))._status).toBe(200);
     expect(conta().emailVerified).toBe(true);
+  });
+});
+
+describe('campos dos tetos', () => {
+  // O Mongoose descarta em silêncio o que não está no modelo, e o teto deixaria de existir.
+  it.each(['emailVerification', 'resetPassword'])('%s: existem no modelo e não saem nas consultas', (prefixo) => {
+    for (const campo of ['Token', 'Expires', 'Attempts', 'Envios', 'JanelaEm']) {
+      expect(User.schema.path(`${prefixo}${campo}`)?.options.select).toBe(false);
+    }
+  });
+});
+
+describe('redefinição de senha', () => {
+  const pedir = () => chamar(forgotPassword, { email: EMAIL });
+  const redefinir = (code, newPassword = 'senha-nova-1') => chamar(resetPassword, { email: EMAIL, code, newPassword });
+  beforeEach(() => {
+    banco.semear(User, { name: 'Ana', email: EMAIL, password: 'antiga', emailVerified: true });
+    vi.spyOn(emailService, 'sendPasswordResetEmail').mockImplementation(async ({ code }) => { enviados.push(code); });
+  });
+
+  it('o código certo troca a senha e só vale uma vez', async () => {
+    await pedir();
+    expect(conta().resetPasswordToken).toMatch(/^[a-f0-9]{64}$/);
+    expect((await redefinir(enviados[0]))._status).toBe(200);
+    expect(conta().password).not.toBe('antiga');
+    expect((await redefinir(enviados[0]))._status).toBe(400);
+  });
+
+  it('depois de 5 erros nem o código certo vale', async () => {
+    await pedir();
+    for (let i = 0; i < 5; i += 1) expect((await redefinir(errado()))._status).toBe(400);
+    expect((await redefinir(enviados[0]))._status).toBe(429);
+    expect(conta().password).toBe('antiga');
+  });
+
+  it('palpites simultâneos não passam de 5 tentativas', async () => {
+    await pedir();
+    const status = (await Promise.all(Array.from({ length: 20 }, () => redefinir(errado())))).map((r) => r._status);
+    expect(status.filter((s) => s === 400)).toHaveLength(5);
+    expect(status.filter((s) => s === 429)).toHaveLength(15);
+  });
+
+  it('são no máximo 10 códigos em 24 h, com a mesma resposta, e depois volta', async () => {
+    const normal = (await pedir())._body;
+    for (let i = 0; i < 12; i += 1) expect((await pedir())._body).toEqual(normal);
+    expect(enviados).toHaveLength(10);
+    vi.setSystemTime(Date.now() + 24 * HORA + 1);
+    await pedir();
+    expect(enviados).toHaveLength(11);
   });
 });

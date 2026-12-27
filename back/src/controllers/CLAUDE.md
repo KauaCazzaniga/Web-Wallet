@@ -10,7 +10,7 @@ modelos, retorna JSON.
   verificação por e-mail (não falha o cadastro se o e-mail não sair). Repetido em conta não verificada, grava
   nome e senha **junto** com o código novo, senão valeria a senha de quem cadastrou o e-mail antes. No teto de
   envios responde igual, sem gravar nem enviar
-- **Teto de códigos (por conta)** — 5 envios em 24 h somando `register` e `resend-verification`, e 5 tentativas
+- **Teto de códigos (por conta)** — 5 envios em 24 h somando `register` e `resend-verification` (10 no `forgot-password`), e 5 tentativas
   por código. Os dois contadores são `findOneAndUpdate` com o limite no filtro, então requisições simultâneas
   não passam juntas
 - `login` — valida credenciais e retorna JWT assinado com `JWT_SECRET`; **403** se `emailVerified` false

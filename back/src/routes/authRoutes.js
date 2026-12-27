@@ -51,6 +51,6 @@ router.post('/resend-verification', emailCodeLimiter, authController.resendVerif
 router.post('/forgot-password', emailCodeLimiter, authController.forgotPassword);
 
 // Rota para redefinir a senha com código: POST /api/auth/reset-password
-router.post('/reset-password', authController.resetPassword);
+router.post('/reset-password', cadastroLimiter, authController.resetPassword);
 
 module.exports = router;

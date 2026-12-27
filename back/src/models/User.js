@@ -50,6 +50,9 @@ const userSchema = new mongoose.Schema({
     // Envios do código de verificação na janela atual (24 h). Opcionais: conta antiga não tem.
     emailVerificationEnvios: { type: Number, select: false },
     emailVerificationJanelaEm: { type: Date, select: false },
+    // O mesmo, para os códigos de redefinição de senha.
+    resetPasswordEnvios: { type: Number, select: false },
+    resetPasswordJanelaEm: { type: Date, select: false },
     // Config de investimento de nível usuário (valor único, vale para todos os meses).
     // sugestaoMensal é derivado (não armazenado): rendaMensal × percentualSugestao.
     configInvestimento: {
