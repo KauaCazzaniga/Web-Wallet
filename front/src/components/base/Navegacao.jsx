@@ -1,11 +1,12 @@
 // Componente: Navegacao
 // Responsabilidade: a única navegação do app, com o "Lançar", que funciona em qualquer tela. No
 //   computador fica no topo; no celular, as três telas principais e o "Mais" vão para a barra inferior.
-// Depende de: react-router-dom, AuthContext, ThemeContext, EspacoContext, components/base, NovoLancamento
+// Depende de: react-router-dom, AuthContext, ThemeContext, EspacoContext, components/base, NovoLancamento,
+//   motion/efeitos
 
 import React, { createElement, useContext, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate, useSearchParams } from 'react-router-dom';
-import styled, { css } from 'styled-components';
+import styled, { css, keyframes } from 'styled-components';
 import {
   CalendarDays, ChartColumn, Ellipsis, List, LogOut, Moon, Plus, Repeat, Settings, Sun, TrendingUp, Users,
 } from 'lucide-react';
@@ -15,6 +16,8 @@ import { useEspaco } from '../../contexts/EspacoContext';
 import Avatar from './Avatar';
 import Botao from './Botao';
 import NovoLancamento from '../lancamentos/NovoLancamento';
+import { comMouse, onda, riscar } from '../../motion/efeitos';
+import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
 import { dataSugerida } from '../dashboard/dashboardUtils';
 
 const PRINCIPAIS = [
@@ -41,6 +44,12 @@ const Barra = styled.header`
 const Marca = styled(Link)`
   display: flex; align-items: center; min-height: 44px; text-decoration: none;
   font: 600 23px var(--f-titulo); color: var(--titulo);
+  /* O ponto da marca: a terceira cor, sempre à vista. */
+  &::after {
+    content: ''; align-self: flex-end; width: 8px; height: 8px; margin: 0 0 14px 4px; border-radius: 50%; background: var(--destaque);
+    transition: transform ${DUR_CSS.base} ${EASE_CSS.mola};
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) { &:hover::after { transform: scale(1.6); } }
 `;
 const Telas = styled.nav`
   display: flex; gap: 6px; flex: 1; min-width: 0;
@@ -54,10 +63,20 @@ const item = css`
   display: flex; align-items: center; justify-content: center; gap: var(--e2); min-height: 44px; padding: 8px 14px;
   border: 0; border-radius: var(--raio); background: none; color: var(--texto); text-decoration: none; cursor: pointer;
   font: 600 var(--t-corpo) / 1.25 var(--f-texto); white-space: nowrap;
+  transition: color ${DUR_CSS.fast}, background ${DUR_CSS.fast}; -webkit-tap-highlight-color: transparent;
+  ${onda('var(--acao)')}
   > svg { display: none; }
-  &:hover { color: var(--acao); }
+  /* Onde a pessoa está: barra na cor de contraste. Sob o mouse, a mesma barra se anuncia, menor. */
+  &::before {
+    content: ''; position: absolute; inset: auto 14px 4px; height: 3px; border-radius: 2px; background: var(--destaque);
+    transform: scaleX(0); transition: transform ${DUR_CSS.base} ${EASE_CSS.out};
+  }
+  ${comMouse`&:hover { color: var(--acao); } &:hover::before { transform: scaleX(0.4); }`}
   &[aria-current='page'] { background: var(--acao-suave); color: var(--acao); }
+  &[aria-current='page']::before { transform: none; animation: ${riscar} ${DUR_CSS.slow} ${EASE_CSS.out}; }
+  @media (prefers-reduced-motion: reduce) { &::before, &[aria-current='page']::before { transition: none; animation: none; } }
   @media (max-width: 760px) {
+    &::before { inset: 0 28% auto; }
     flex: 1; flex-direction: column; gap: 2px; min-height: 52px; padding: 6px 2px; font-size: 12px;
     > svg { display: block; }
   }
@@ -71,7 +90,10 @@ const Conta = styled.button`
   display: grid; place-items: center; width: 44px; height: 44px; margin-left: -8px; padding: 0; border: 0;
   border-radius: 50%; background: none; cursor: pointer;
 `;
+const abrir = keyframes`from { opacity: 0; transform: translateY(-6px) scale(0.96); }`;
 const Menu = styled.div`
+  transform-origin: top right; animation: ${abrir} ${DUR_CSS.fast} ${EASE_CSS.out};
+  @media (prefers-reduced-motion: reduce) { animation: none; }
   position: absolute; top: calc(100% - 8px); right: 32px; width: 264px; padding: var(--e2);
   border-radius: var(--raio-maior); background: var(--superficie); box-shadow: var(--sombra), inset 0 0 0 1px var(--linha);
   > p { margin: 0; padding: 10px 14px; color: var(--apagado); font-size: var(--t-mini); overflow-wrap: anywhere;
@@ -84,14 +106,21 @@ const itemDoMenu = css`
   display: flex; align-items: center; gap: var(--e3); width: 100%; min-height: 48px; padding: 8px 14px; border: 0;
   border-radius: var(--raio); background: none; color: var(--texto); text-decoration: none; text-align: left; cursor: pointer;
   font: 600 var(--t-corpo) / 1.25 var(--f-texto);
-  &:hover { background: var(--acao-suave); color: var(--acao); }
-  &[aria-current='page'] { background: var(--acao-suave); color: var(--acao); }
+  ${onda('var(--acao)')}
+  svg { transition: transform ${DUR_CSS.base} ${EASE_CSS.mola}; }
+  ${comMouse`&:hover { background: var(--acao-suave); color: var(--acao); }`}
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) { &:hover svg { transform: translateX(3px); } }
+  &[aria-current='page'] { background: var(--acao-suave); color: var(--acao); box-shadow: inset 3px 0 0 var(--destaque); }
 `;
 const LinkDoMenu = styled(NavLink)`
   ${itemDoMenu}
   ${(p) => p.$topo && css`@media (min-width: 1000px) { display: none; }`}
 `;
 const BotaoDoMenu = styled.button`${itemDoMenu}`;
+/** A ação do app. O "+" gira ao passar o mouse. */
+const Lancar = styled(Botao)`
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) { &:hover svg { transform: rotate(90deg) scale(1.1); } }
+`;
 const Pular = styled.a`
   position: absolute; left: var(--e4); top: -100px; z-index: 900; padding: 12px 18px; border-radius: var(--raio-menor);
   background: var(--titulo); color: var(--fundo); font: 700 var(--t-corpo) var(--f-texto);
@@ -147,9 +176,9 @@ export default function Navegacao() {
             {desenhar(Ellipsis)}Mais
           </Mais>
         </Telas>
-        <Botao $variante="principal" onClick={() => setLancando(true)}>
+        <Lancar $variante="destaque" onClick={() => setLancando(true)}>
           <Plus size={20} aria-hidden="true" />Lançar
-        </Botao>
+        </Lancar>
         <Conta type="button" aria-label="Sua conta" aria-expanded={aberto} onClick={alternar}>
           <Avatar pessoa={eu} decorativo />
         </Conta>

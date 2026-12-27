@@ -11,6 +11,8 @@ import { fmtCurrency, ehCategoriaDeGasto, resolveCatDisplay } from '../dashboard
 import { GASTOS_FIXOS_PREFIX } from '../../constants/gastosFixos';
 import { useFinance } from '../../context/FinanceContext';
 import { useEspaco } from '../../contexts/EspacoContext';
+import { comMouse, onda } from '../../motion/efeitos';
+import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
 
 const Grade = styled.div`
   display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--e2); margin-top: var(--e3);
@@ -19,9 +21,15 @@ const Opcao = styled.button`
   display: flex; align-items: center; gap: var(--e2); min-height: 48px; padding: 6px 14px; border: 0;
   border-radius: var(--raio); background: var(--acao-suave); color: var(--acao); text-align: left; cursor: pointer;
   font: 600 var(--t-mini) / 1.3 var(--f-texto); overflow-wrap: anywhere;
-  > :first-child { flex: none; }
-  &:hover { box-shadow: inset 0 0 0 1px var(--acao); }
+  > :first-child { flex: none; transition: transform ${DUR_CSS.base} ${EASE_CSS.mola}; }
+  transition: background ${DUR_CSS.fast}, color ${DUR_CSS.fast}, transform ${DUR_CSS.fast} ${EASE_CSS.out}; -webkit-tap-highlight-color: transparent;
+  ${onda()}
   &[aria-pressed='true'] { background: var(--acao); color: var(--acao-texto); }
+  ${comMouse`&:hover:not([aria-pressed='true']) { background: var(--destaque); color: var(--destaque-texto); }`}
+  @media (prefers-reduced-motion: no-preference) {
+    &:active { transform: scale(0.96); }
+    @media (hover: hover) { &:hover > :first-child { transform: rotate(-10deg) scale(1.18); } }
+  }
 `;
 const Grupo = styled.h3`margin: var(--e5) 0 0; font: 700 var(--t-mini) var(--f-texto); color: var(--apagado);`;
 const Detalhe = styled.p`margin: 0; overflow-wrap: anywhere;`;

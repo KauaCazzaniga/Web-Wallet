@@ -72,3 +72,13 @@ a tela em branco esperando um gatilho que não vai animar.
 - `will-change` só durante a animação, nunca permanente (o Motion já gerencia; não fixar
   `will-change` em CSS).
 - Todo bloco com transição CSS tem `@media (prefers-reduced-motion: reduce)` desligando-a.
+
+## Efeitos de mouse e toque
+
+- `efeitos.js` (CSS puro, para styled-components): `onda(cor)` nasce no ponto tocado e ocupa o `::after`;
+  `linhaViva({ clicavel })` acende a linha sob o mouse e ocupa o `::before`; `marcaTexto` é o traço atrás de um valor,
+  um por tela; `comMouse` e `comMovimento` envolvem a regra na media query certa.
+- `ponteiro.js` publica a posição em `--x`/`--y`: ao tocar, em todo `button` e `a`; ao mover, só em `[data-brilho]`.
+  Um ouvinte para o app, ligado em `main.jsx`. Sem ele (testes), o CSS cai no centro do elemento.
+- `useDeslizar.js`: a marca do `Segmento` desliza da opção anterior até a nova (FLIP com Web Animations).
+- Hover sempre dentro de `(hover: hover)`: no celular ele gruda depois do toque. `EASE_CSS.mola` só em peça pequena.

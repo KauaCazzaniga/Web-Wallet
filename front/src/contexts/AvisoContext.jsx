@@ -23,7 +23,7 @@ const Regiao = styled.div`
 const Caixa = styled.div`
   pointer-events: auto; display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap;
   max-width: min(680px, 100%); padding: 6px 6px 6px 18px; border-radius: var(--raio-menor);
-  background: var(--titulo); color: var(--fundo); box-shadow: var(--sombra);
+  background: var(--titulo); color: var(--fundo); box-shadow: var(--sombra), inset 5px 0 0 ${(p) => (p.$erro ? 'var(--p-rosa-forte)' : 'var(--destaque)')};
   font: 400 var(--t-corpo) / 1.4 var(--f-texto);
   animation: ${subir} ${DUR_CSS.base} ${EASE_CSS.out};
   @media (prefers-reduced-motion: reduce) { animation: none; }
@@ -31,7 +31,10 @@ const Caixa = styled.div`
   button {
     min-height: 44px; min-width: 44px; padding: 6px 10px; border: 0; border-radius: var(--raio-menor);
     background: none; color: inherit; font: 700 var(--t-corpo) / 1.25 var(--f-texto); cursor: pointer;
-    text-decoration: underline; text-underline-offset: 3px;
+    text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--destaque); text-decoration-thickness: 3px;
+    transition: background ${DUR_CSS.fast}, transform ${DUR_CSS.fast};
+    &:active { transform: scale(0.96); }
+    @media (hover: hover) { &:hover { background: color-mix(in srgb, var(--fundo) 16%, transparent); } }
   }
   > :last-child { margin-left: auto; }
   button svg { display: block; margin: auto; }
@@ -75,7 +78,7 @@ export function AvisoProvider({ children }) {
           <div key={tipo} role={tipo === 'erro' ? 'alert' : 'status'}>
             {aviso?.tipo === tipo && (
               <Caixa
-                key={aviso.numero}
+                key={aviso.numero} $erro={tipo === 'erro'}
                 onMouseEnter={() => setParado(true)} onMouseLeave={() => setParado(false)}
                 onFocus={() => setParado(true)} onBlur={() => setParado(false)}
               >

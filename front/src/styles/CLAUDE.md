@@ -26,6 +26,11 @@ Três escolhas independentes, cada uma num lugar:
   (divisória), `--contorno` (borda de campo, 3:1), `--veu`, `--sombra` (só no que flutua).
 - Texto: `--titulo`, `--texto`, `--apagado` (o mais claro permitido para texto).
 - Ação e estado: `--acao`, `--acao-texto` (sobre `--acao`), `--acao-suave`, `--positivo`, `--negativo`.
+- Contraste: `--destaque` (amarelo sol), `--destaque-texto` (sobre ele), `--destaque-suave` (fundo claro),
+  `--destaque-forte` (texto e marca fina). É a terceira cor, igual para os dois, e **não é de ninguém**. Marca só: a ação
+  principal do app (Lançar), a tela e a linha em que a pessoa está, o que é de hoje, o que ainda vai cair, o encontro
+  dos dois e o valor por dia. Não usar para pessoa, erro nem enfeite: se tudo destaca, nada destaca. Sobre branco o
+  amarelo não tem 3:1; onde ele for a única pista, juntar traço de `--destaque-texto`, como na hachura.
 - Pessoas: `--p-<azul|rosa|azul2|rosa2>-<suave|fundo|forte|texto|linha>` e `--casa` (a interseção). `suave` preenche
   área grande, `fundo` é painel, `forte` é marca fina, `texto` é texto sobre `fundo`.
 - Cantos: `--raio-menor`, `--raio`, `--raio-maior`. Espaço: `--e1` a `--e8` (4, 8, 12, 16, 24, 32, 44, 56 px).
@@ -40,6 +45,8 @@ Três escolhas independentes, cada uma num lugar:
 - Texto usa tinta de texto, não a cor da pessoa. A cor fica na marca ao lado.
 - Larguras: 760 px (barra inferior, uma coluna) e 1000 px (Investimentos e Relatórios no topo).
 - Alvo de toque: 44 px. Animar só `transform` e `opacity`; barra é `scaleX`.
+- Resposta ao mouse e ao toque vem de `motion/efeitos.js` (`onda`, `linhaViva`, `comMouse`); não recriar por tela.
+  Dentro de painel colorido, a linha acesa usa `--realce`, que o `Painel` define.
 - Tailwind está instalado e não é usado. Props de estilo são transientes (`$aberto`).
 
 ## Migrar uma tela antiga

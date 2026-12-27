@@ -27,6 +27,10 @@ describe.each(combinacoes)('tokens — tema %s, jeito %s', (tema, jeito) => {
     ['acao', 'fundo', j.acao, j.fundo], ['acao', 'superficie', j.acao, n.superficie],
     ['acao', 'acaoSuave', j.acao, j.acaoSuave], ['acaoTexto', 'acao', j.acaoTexto, j.acao],
     ['fundo', 'titulo', j.fundo, n.titulo], // aviso, em cores trocadas
+    ['destaqueTexto', 'destaque', n.destaqueTexto, n.destaque], ['destaqueForte', 'destaqueSuave', n.destaqueForte, n.destaqueSuave],
+    ['destaqueForte', 'superficie', n.destaqueForte, n.superficie], ['destaqueForte', 'fundo', n.destaqueForte, j.fundo],
+    ['titulo', 'destaqueSuave', n.titulo, n.destaqueSuave], ['texto', 'destaqueSuave', n.texto, n.destaqueSuave],
+    ['apagado', 'acaoSuave', n.apagado, j.acaoSuave], ['negativo', 'acaoSuave', n.negativo, j.acaoSuave], // linha acesa
   ];
   it.each(pares)('texto %s sobre %s tem 4,5:1', (_cor, _base, cor, base) => {
     expect(contraste(cor, base)).toBeGreaterThanOrEqual(4.5);

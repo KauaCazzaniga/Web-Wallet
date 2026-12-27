@@ -1,13 +1,14 @@
 // Componente: ParaOndeFoi
 // Responsabilidade: o gasto por categoria, em blocos que enchem até o limite ou em linhas, conforme o
 //   jeito de quem está usando. Cada categoria leva aos lançamentos dela.
-// Depende de: utils/mes (montarCategorias), utils/pessoas, components/base
+// Depende de: utils/mes (montarCategorias), utils/pessoas, components/base, motion/efeitos, motion/ponteiro (luz)
 
 import React from 'react';
 import { Link } from 'react-router-dom';
 import styled, { css, keyframes } from 'styled-components';
 import IconeCategoria from '../base/IconeCategoria';
 import { SoLeitor, Valor } from '../base/Texto';
+import { linhaViva } from '../../motion/efeitos';
 import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
 import { fmtCurrency } from '../dashboard/dashboardUtils';
 import { corDe } from '../../utils/pessoas';
@@ -16,27 +17,54 @@ const encher = keyframes`from { transform: scaleY(0.4); opacity: 0; }`;
 const alongar = keyframes`from { transform: scaleX(0.4); opacity: 0; }`;
 const semMovimento = css`@media (prefers-reduced-motion: reduce) { animation: none; }`;
 
+/** O ícone numa ficha. Sob o mouse, na linha ou no bloco, ela vira para a cor de contraste. */
+const Ficha = styled.span`
+  display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 11px;
+  background: var(--acao-suave); color: var(--acao);
+  transition: transform ${DUR_CSS.base} ${EASE_CSS.mola}, background ${DUR_CSS.fast}, color ${DUR_CSS.fast};
+`;
+const fichaAcesa = css`
+  @media (hover: hover) {
+    &:hover ${Ficha} { background: var(--destaque); color: var(--destaque-texto); }
+    @media (prefers-reduced-motion: no-preference) { &:hover ${Ficha} { transform: rotate(-8deg) scale(1.1); } }
+  }
+`;
+
 const Blocos = styled.ul`
   display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none;
   @media (max-width: 760px) { grid-template-columns: 1fr 1fr; gap: 10px; }
   @media (max-width: 340px) { grid-template-columns: 1fr; }
 `;
 const Bloco = styled(Link)`
-  position: relative; display: flex; flex-direction: column; min-height: 140px; height: 100%; padding: var(--e4); overflow: hidden;
+  position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 140px; height: 100%; padding: var(--e4); overflow: hidden;
   border-radius: var(--raio); background: var(--superficie); box-shadow: inset 0 0 0 1px var(--linha); color: var(--titulo); text-decoration: none;
   > * { position: relative; }
   &::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--linha); pointer-events: none; }
-  &:hover::after { box-shadow: inset 0 0 0 2px var(--acao); }
+  transition: transform ${DUR_CSS.base} ${EASE_CSS.mola}, box-shadow ${DUR_CSS.base}; -webkit-tap-highlight-color: transparent;
+  /* Luz que segue o mouse; ao apertar, vira a cor de contraste. */
+  &::before {
+    content: ''; position: absolute; z-index: 0; inset: 0; opacity: 0; transition: opacity ${DUR_CSS.base};
+    background: radial-gradient(150px circle at var(--x, 50%) var(--y, 50%), color-mix(in srgb, var(--destaque) 42%, transparent), transparent);
+  }
+  &:active::before { opacity: 1; }
+  ${fichaAcesa}
+  @media (hover: hover) {
+    &:hover::before { opacity: 1; }
+    &:hover::after { box-shadow: inset 0 0 0 2px var(--acao); }
+    &:hover { box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--acao) 55%, transparent); }
+    @media (prefers-reduced-motion: no-preference) { &:hover { transform: translateY(-4px); } &:hover ${() => Nivel} { transform: scaleY(1.06); } }
+  }
+  @media (prefers-reduced-motion: no-preference) { &:active { transform: scale(0.98); } }
   &:focus-visible { outline-offset: 2px; }
   @media (max-width: 760px) { padding: 13px; min-height: 126px; }
 `;
 const Nivel = styled.span`
-  position: absolute; inset: auto 0 0 0; display: flex; transform-origin: bottom;
+  position: absolute; z-index: -1; inset: auto 0 0 0; display: flex; transform-origin: bottom; transition: transform ${DUR_CSS.slow} ${EASE_CSS.mola};
   animation: ${encher} 0.6s ${EASE_CSS.out}; ${semMovimento}
 `;
 const Nome = styled.span`
-  display: flex; align-items: flex-start; gap: var(--e2); font-weight: 600; line-height: 1.3; color: var(--titulo); overflow-wrap: anywhere; min-width: 0;
-  svg { flex: none; }
+  display: flex; align-items: center; gap: 10px; font-weight: 600; line-height: 1.3; color: var(--titulo); overflow-wrap: anywhere; min-width: 0;
+  transition: color ${DUR_CSS.fast};
 `;
 const Gasto = styled(Valor)`
   margin-top: auto; padding-top: var(--e2); font-size: 23px;
@@ -50,7 +78,9 @@ const Linhas = styled.ul`margin: 0; padding: 0; list-style: none;`;
 const Linha = styled(Link)`
   display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr) auto; gap: 4px var(--e4); align-items: center;
   min-height: 60px; padding: 10px 0; border-top: 1px solid var(--linha); color: var(--texto); text-decoration: none;
-  &:hover ${Nome} { color: var(--acao); }
+  ${linhaViva({ clicavel: true })}
+  ${fichaAcesa}
+  @media (hover: hover) { &:hover ${Nome} { color: var(--acao); } }
   > :last-child { text-align: right; min-width: 118px; }
   small { display: block; color: ${(p) => (p.$passou ? 'var(--negativo)' : 'var(--apagado)')}; }
   @media (max-width: 760px) {
@@ -98,9 +128,9 @@ export default function ParaOndeFoi({ categorias, formato, pessoas, comLimite, e
           const altura = comLimite && c.limite ? `${Math.max(0, Math.min(100, (c.gasto / c.limite) * 100))}%` : '10px';
           return (
             <li key={c.chave}>
-              <Bloco to={enderecoDe(c.chave)}>
+              <Bloco to={enderecoDe(c.chave)} data-brilho>
                 <Nivel aria-hidden="true" style={{ height: altura }}><Faixas linha={c} pessoas={pessoas} tom="suave" /></Nivel>
-                <Nome><IconeCategoria categoria={c.chave} />{c.nome}</Nome>
+                <Nome><Ficha><IconeCategoria categoria={c.chave} tamanho={19} /></Ficha>{c.nome}</Nome>
                 <Gasto>{fmtCurrency(c.gasto)}<QuemPagou linha={c} pessoas={pessoas} /></Gasto>
                 <Situacao $passou={comLimite && c.resta < 0}>{situacao(c, comLimite)}</Situacao>
               </Bloco>
@@ -117,7 +147,7 @@ export default function ParaOndeFoi({ categorias, formato, pessoas, comLimite, e
       {categorias.map((c) => (
         <li key={c.chave}>
           <Linha to={enderecoDe(c.chave)} $passou={comLimite && c.resta < 0}>
-            <Nome><IconeCategoria categoria={c.chave} />{c.nome}</Nome>
+            <Nome><Ficha><IconeCategoria categoria={c.chave} tamanho={19} /></Ficha>{c.nome}</Nome>
             <Trilho aria-hidden="true"><span style={{ width: `${Math.max(0, (c.gasto / maior) * 100)}%` }}><Faixas linha={c} pessoas={pessoas} tom="forte" /></span></Trilho>
             <span><Valor>{fmtCurrency(c.gasto)}</Valor><QuemPagou linha={c} pessoas={pessoas} /><small>{situacao(c, comLimite)}</small></span>
           </Linha>

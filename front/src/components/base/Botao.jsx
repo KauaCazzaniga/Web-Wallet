@@ -1,48 +1,69 @@
 /* eslint-disable react-refresh/only-export-components */
 // Componente: Botao
-// Responsabilidade: ação do app. `principal` uma vez por tela; `contorno` para as demais; `texto` para
+// Responsabilidade: ação do app. `destaque` só para o Lançar; `principal` uma vez por tela; `contorno` para as demais; `texto` para
 //   ação dentro de uma linha; `perigo` só para excluir.
-// Depende de: tokens (variáveis CSS), motion/tokens
+// Depende de: tokens (variáveis CSS), motion/tokens, motion/efeitos
 
 import styled, { css } from 'styled-components';
+import { comMouse, comMovimento, onda } from '../../motion/efeitos';
 import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
 
+const VIVO = ":not(:disabled):not([aria-disabled='true'])";
+/** Botão cheio: ergue-se com a sombra da própria cor. */
+const cheio = (cor) => comMouse`
+  &:hover${VIVO} { box-shadow: 0 8px 20px -8px ${cor}; }
+  ${comMovimento`&:hover${VIVO}:not(:active) { transform: translateY(-2px); }`}
+`;
 const VARIANTES = {
+  destaque: css`
+    background: var(--destaque); color: var(--destaque-texto);
+    ${cheio('var(--destaque)')}
+    ${comMouse`&:hover${VIVO} { background: color-mix(in srgb, var(--destaque) 88%, white); }`}
+  `,
   principal: css`
     background: var(--acao); color: var(--acao-texto);
-    &:hover:not(:disabled) { background: color-mix(in srgb, var(--acao) 90%, var(--titulo)); }
+    ${cheio('var(--acao)')}
+    ${comMouse`&:hover${VIVO} { background: color-mix(in srgb, var(--acao) 90%, var(--titulo)); }`}
   `,
   contorno: css`
     color: var(--acao); box-shadow: inset 0 0 0 1px var(--acao);
-    &:hover:not(:disabled) { background: var(--acao-suave); }
+    ${comMouse`&:hover${VIVO} { background: var(--acao-suave); box-shadow: inset 0 0 0 2px var(--acao); }`}
   `,
   texto: css`
     color: var(--acao); padding-inline: var(--e2);
-    &:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+    /* Sublinhado grosso na cor de contraste, que cresce a partir da esquerda. */
+    &::before {
+      content: ''; position: absolute; inset: auto var(--e2) 7px; height: 3px; border-radius: 2px; background: var(--destaque);
+      transform: scaleX(0); transform-origin: left; transition: transform ${DUR_CSS.base} ${EASE_CSS.out};
+    }
+    ${comMouse`&:hover${VIVO}::before { transform: none; }`}
   `,
   perigo: css`
     color: var(--negativo); box-shadow: inset 0 0 0 1px var(--negativo);
-    &:hover:not(:disabled) { background: color-mix(in srgb, var(--negativo) 8%, transparent); }
+    ${comMouse`&:hover${VIVO} { background: color-mix(in srgb, var(--negativo) 8%, transparent); box-shadow: inset 0 0 0 2px var(--negativo); }`}
   `,
 };
 
-/** Alvo de toque: 44 px. `$variante`: principal | contorno (padrão) | texto | perigo. */
+/** Alvo de toque: 44 px. `$variante`: destaque | principal | contorno (padrão) | texto | perigo. */
 const Botao = styled.button.attrs((p) => ({ type: p.as ? undefined : p.type || 'button' }))`
   display: inline-flex; align-items: center; justify-content: center; gap: var(--e2);
   min-height: 44px; padding: var(--e2) 18px; border: 0; border-radius: var(--raio);
   background: none; font: 700 var(--t-corpo) / 1.25 var(--f-texto); text-decoration: none; cursor: pointer;
-  transition: transform ${DUR_CSS.fast} ${EASE_CSS.out}, background ${DUR_CSS.fast};
-  svg { flex: none; }
-  &:active:not(:disabled) { transform: scale(0.97); }
+  transition: transform ${DUR_CSS.fast} ${EASE_CSS.out}, background ${DUR_CSS.fast}, box-shadow ${DUR_CSS.fast}, color ${DUR_CSS.fast};
+  -webkit-tap-highlight-color: transparent;
+  ${onda()}
+  svg { flex: none; transition: transform ${DUR_CSS.base} ${EASE_CSS.mola}; }
+  &:active${VIVO} { transform: scale(0.96); }
   &:disabled, &[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
-  @media (prefers-reduced-motion: reduce) { transition: none; }
+  @media (prefers-reduced-motion: reduce) { &, &::before, svg { transition: none; } &:active${VIVO} { transform: none; } }
   ${(p) => VARIANTES[p.$variante || 'contorno']}
 `;
 
 /** Só ícone: exige `aria-label`. */
 export const BotaoIcone = styled(Botao)`
   width: 44px; padding: 0; color: var(--texto); box-shadow: none; border-radius: var(--raio-menor);
-  &:hover:not(:disabled) { background: var(--acao-suave); color: var(--acao); }
+  ${comMouse`&:hover${VIVO} { background: var(--acao-suave); color: var(--acao); box-shadow: none; }`}
+  ${comMouse`${comMovimento`&:hover${VIVO} svg { transform: scale(1.16); }`}`}
 `;
 
 export default Botao;

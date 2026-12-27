@@ -50,6 +50,8 @@ export const DUR_CSS = Object.freeze({
 export const EASE_CSS = Object.freeze({
   out:   'cubic-bezier(0.16, 1, 0.3, 1)',
   inOut: 'cubic-bezier(0.65, 0, 0.35, 1)',
+  /** Passa um pouco do ponto e volta: resposta a gesto em peça pequena. Não usar em bloco de texto. */
+  mola:  'cubic-bezier(0.34, 1.4, 0.64, 1)',
 });
 
 /**

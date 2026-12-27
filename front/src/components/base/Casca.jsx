@@ -8,7 +8,12 @@ import styled from 'styled-components';
 import Navegacao from './Navegacao';
 
 const Fundo = styled.div`
-  min-height: 100vh; background: var(--fundo); color: var(--texto);
+  min-height: 100vh; color: var(--texto);
+  /* Um clarão de cada cor no topo. Usa só tons em que todo texto já passa no contraste. */
+  background:
+    radial-gradient(46rem 26rem at 100% -4rem, var(--p-rosa-fundo), transparent 72%),
+    radial-gradient(46rem 26rem at 0 -4rem, var(--p-azul-fundo), transparent 72%), var(--fundo);
+  ::selection { background: var(--destaque); color: var(--destaque-texto); }
   font: 400 var(--t-corpo) / 1.5 var(--f-texto); font-variant-numeric: tabular-nums;
   padding-bottom: 96px;
   @media (max-width: 760px) { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }

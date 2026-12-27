@@ -65,7 +65,7 @@ describe('Quanto ainda dá para gastar', () => {
     await pronta();
     // 2000 - 600 - 40 = 1360, em 22 dias contando hoje.
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1.360,00');
-    expect(screen.getByText(/61,81 por dia até quinta, dia 31/)).toBeInTheDocument();
+    expect(screen.getByText(/por dia até quinta, dia 31/)).toHaveTextContent('61,81 por dia');
     expect(within(screen.getByRole('region', { name: 'Ainda vai cair' })).getByText('Netflix')).toBeInTheDocument();
   });
 

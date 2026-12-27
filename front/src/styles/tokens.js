@@ -6,18 +6,24 @@
 // Duas escolhas independentes: o JEITO de quem está usando (azul ou rosa) e o TEMA (claro, que é o
 // principal, ou escuro). O tom de cada PESSOA não depende de nenhum dos dois: é o mesmo nas duas telas.
 
-/** Neutros e estados. Iguais nos dois jeitos. */
+/**
+ * Neutros, estados e a cor de contraste. Iguais nos dois jeitos.
+ * `destaque` é o amarelo sol: a terceira cor, que não é de ninguém. Marca a ação principal, onde a pessoa
+ * está, o que é de hoje, o que ainda vai cair e o encontro dos dois.
+ */
 export const NEUTROS = {
   claro: {
     superficie: '#FFFFFF', trilho: '#F0F2F7', linha: '#E6E9F1', contorno: '#7E86A1',
     titulo: '#2A3450', texto: '#465070', apagado: '#5A6381',
     casa: '#DDD0F0', positivo: '#2B7358', negativo: '#7E2547',
+    destaque: '#FFC53D', destaqueTexto: '#2A3450', destaqueSuave: '#FFF1CC', destaqueForte: '#855600',
     veu: 'rgba(42, 52, 80, 0.4)', sombra: '0 18px 48px rgba(42, 52, 80, 0.18)',
   },
   escuro: {
     superficie: '#1F2534', trilho: '#2B3245', linha: '#323A50', contorno: '#7F89A8',
     titulo: '#F1F3FA', texto: '#C8CEE0', apagado: '#A3ACC5',
     casa: '#5D4F7D', positivo: '#8FD3B4', negativo: '#FBC1D3',
+    destaque: '#FFCB52', destaqueTexto: '#241D0B', destaqueSuave: '#3F3520', destaqueForte: '#FFD97A',
     veu: 'rgba(8, 10, 16, 0.64)', sombra: '0 18px 48px rgba(0, 0, 0, 0.42)',
   },
 };
@@ -78,7 +84,9 @@ const paraCss = (variaveis) => Object.entries(variaveis).map(([nome, valor]) => 
 
 /** Variáveis que não dependem do jeito: neutros e tons das pessoas. */
 export const cssDoTema = (tema) => paraCss({
-  ...Object.fromEntries(Object.entries(NEUTROS[tema]).map(([nome, valor]) => [`--${nome}`, valor])),
+  ...Object.fromEntries(Object.entries(NEUTROS[tema]).map(([nome, valor]) => [`--${kebab(nome)}`, valor])),
+  // Marca-texto atrás de letra clara tem de ser discreto; atrás de letra escura, pode brilhar.
+  '--marca-texto': tema === 'claro' ? '0.75' : '0.32',
   ...Object.fromEntries(Object.entries(PESSOAS[tema]).flatMap(([tom, cores]) =>
     Object.entries(cores).map(([nome, valor]) => [`--p-${tom}-${nome}`, valor]))),
 });

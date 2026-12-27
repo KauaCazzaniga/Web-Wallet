@@ -15,7 +15,8 @@ const Caixa = styled.div`
   select {
     appearance: none; min-height: 44px; padding: 6px 34px 6px 10px; border: 0; border-radius: var(--raio-menor);
     background: none; color: var(--titulo); font: 500 var(--t-destaque) / 1.3 var(--f-titulo); cursor: pointer; max-width: 100%;
-    &:hover { background-color: var(--acao-suave); }
+    transition: background-color 160ms, color 160ms;
+    @media (hover: hover) { &:hover { background-color: var(--acao-suave); color: var(--acao); } }
   }
   option, optgroup { background: var(--superficie); color: var(--titulo); font: 400 16px var(--f-texto); }
   svg { position: absolute; right: 10px; pointer-events: none; color: var(--apagado); }

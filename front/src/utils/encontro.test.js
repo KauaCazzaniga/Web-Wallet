@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areaComum, montarCirculos } from './encontro';
+import { areaComum, contornoDoEncontro, montarCirculos } from './encontro';
 
 const area = (r) => Math.PI * r * r;
 const comum = (c) => areaComum(c.ra, c.rb, c.xb - c.xa);
@@ -39,5 +39,26 @@ describe('encontro — os dois círculos em escala', () => {
   it('sem gasto, ou só com estorno, não há o que desenhar', () => {
     expect(montarCirculos({ a: 0, b: 0, casa: 0 })).toBeNull();
     expect(montarCirculos({ a: -30, b: 0, casa: 0 })).toBeNull();
+  });
+});
+
+describe('encontro — o contorno da parte comum', () => {
+  const pontos = (d) => [...d.matchAll(/(?:M| 1 )(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+
+  it('passa pelos dois cruzamentos, que ficam na borda dos dois círculos', () => {
+    const c = montarCirculos({ a: 1900, b: 1700, casa: 2600 });
+    const [cima, baixo, fim] = pontos(contornoDoEncontro(c));
+    expect(fim).toEqual(cima);
+    expect(cima[1]).toBeLessThan(baixo[1]);
+    for (const [x, y] of [cima, baixo]) {
+      expect(Math.hypot(x - c.xa, y - c.y)).toBeCloseTo(c.ra, 0);
+      expect(Math.hypot(x - c.xb, y - c.y)).toBeCloseTo(c.rb, 0);
+    }
+  });
+
+  it('círculos separados ou um dentro do outro não têm contorno', () => {
+    expect(contornoDoEncontro({ ra: 10, rb: 10, xa: 10, xb: 40, y: 10 })).toBeNull();
+    expect(contornoDoEncontro({ ra: 20, rb: 5, xa: 20, xb: 22, y: 20 })).toBeNull();
+    expect(contornoDoEncontro({ ra: 20, rb: 20, xa: 20, xb: 20, y: 20 })).toBeNull();
   });
 });
