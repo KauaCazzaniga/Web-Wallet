@@ -16,10 +16,9 @@ Hook de acesso: `useFinance()` — lança erro se usado fora do provider.
 
 | Estado | Tipo | Fonte | Descrição |
 |--------|------|-------|-----------|
-| `importedTransactions` | Array | localStorage | Transações importadas via PDF (legado) |
-| `investimentos` | Array | localStorage | Aportes manuais (legado — não afetam saldo) |
-| `highlightedIds` | Array | memória | IDs com highlight temporário (3 s) |
-| `customCats` | Array | servidor | Categorias personalizadas `{ key, label, icon }` |
+| `legacyImportedTransactions` | Array | localStorage | Importações de versões antigas, à espera de `useMigracaoDeImportacoes` |
+| `importedKeys` | Set | localStorage | Chaves do que já foi importado, para reconhecer repetição (`addImportedKeys`) |
+| `customCats` | Array | servidor | Categorias da casa `{ key, label, icon, dona }` |
 | `categoriasFalharam` | boolean | memória | A lista não veio do servidor: não permitir criar, renomear ou remover |
 | `hiddenCatLabels` / `hiddenGfKeys` | Array | localStorage | Categorias e gastos fixos ocultos |
 
@@ -27,9 +26,6 @@ Hook de acesso: `useFinance()` — lança erro se usado fora do provider.
 
 | Função | Parâmetros | O que faz |
 |--------|-----------|-----------|
-| `importTransactionsBatch(txs[])` | array | Normaliza, gera `_id`, aciona highlight |
-| `removeImportedTransaction(id)` | string | Remove por `_id` |
-| `adicionarAporte(mes, valor, desc?)` | — | Adiciona aporte (localStorage only, legado) |
 | `criarCategoria` / `renomearCategoria` / `removerCategoria` | — | Só mudam a lista depois de o servidor confirmar; lançam o erro para a tela |
 | `recarregarCategorias()` | — | Relê do servidor |
 
@@ -38,7 +34,6 @@ Hook de acesso: `useFinance()` — lança erro se usado fora do provider.
 | Chave | Conteúdo |
 |-------|----------|
 | `@WebWallet:imports:${userKey}` | Transações importadas (legado) |
-| `webwallet_investimentos` | Aportes manuais (legado) |
 | `webwallet_hidden_cats:${userKey}` / `webwallet_hidden_gf:${userKey}` | Categorias ocultas |
 | `webwallet_metas`, `webwallet_gastos_fixos_metas`, `webwallet_custom_cats` (`:${userKey}`) | Legado: enviados ao servidor uma vez e apagados só depois de ele confirmar |
 
@@ -50,5 +45,3 @@ Hook de acesso: `useFinance()` — lança erro se usado fora do provider.
 - **Não salvar o mês aberto aqui**: ele fica no endereço (`hooks/useMesSelecionado`).
 - `FinanceProvider` fica em `App.jsx` envolvendo todas as rotas — não mover
   para dentro de uma página específica.
-- `investimentos` e `adicionarAporte` são legados — novos aportes são
-  registrados como transações com `categoria: 'Investimentos'` via API.

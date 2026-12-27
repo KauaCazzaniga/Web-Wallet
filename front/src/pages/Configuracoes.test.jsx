@@ -1,163 +1,158 @@
 // Testes: página Configurações
-// Domínio: Orcamento (metas só no servidor, falha aparece), categorias personalizadas e exportação.
+// Domínio: categorias da casa (só quem criou muda), exportação (nunca incompleta), tema e senha.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import { AuthContext } from '../contexts/AuthContext';
-import { ThemeContext } from '../contexts/ThemeContext';
-import { FinanceContext } from '../context/FinanceContext';
 import api from '../services/api';
+import { competenciaHoje, formatarCompetencia } from '../components/dashboard/dashboardUtils';
 import { esquecerExtratos } from '../services/extratos';
-import { LIMITE_DO_MES, competenciaHoje } from '../components/dashboard/dashboardUtils';
-import { somarMeses as shiftMonthKey } from '../utils/relatorio';
+import { ANA, BIA, ESPACO, SOZINHA, erroHttp, renderizar, simularApi } from '../testes/renderizar';
+import { rotularCompetencia } from '../utils/aportes';
+import { somarMeses } from '../utils/relatorio';
 import Configuracoes from './Configuracoes';
 
-vi.mock('../components/base/Navegacao', () => ({ default: () => null }));
-vi.mock('../services/api', () => ({ default: { get: vi.fn(), put: vi.fn() } }));
+vi.mock('../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() } }));
 
 const atual = competenciaHoje();
-const anterior = shiftMonthKey(atual, -1);
-const futuro = shiftMonthKey(atual, 1);
+const anterior = somarMeses(atual, -1);
+const futuro = somarMeses(atual, 1);
+const minha = { _id: 'c1', usuario_id: ANA.id, nome: 'Bichos', icone: '🐾' };
+const dela = { _id: 'c2', usuario_id: BIA.id, nome: 'Viagens', icone: '✈️' };
 
-const pet = { key: 'c1', label: 'Pet', icon: '🐾', isDefault: false };
-let finance;
+const abrir = (rotas = {}, opcoes = { rota: '/configuracoes' }) => {
+  const { chamadas } = simularApi(api, {
+    'GET /espaco': ESPACO, 'GET /categorias': { categorias: [minha, dela] },
+    'GET /wallet/meses': { meses: [futuro, atual, anterior] }, 'GET /wallet/extrato/*': { transacoes: [], limites: {} },
+    'GET /investments': { investimentos: [] }, 'GET /subscriptions': [], ...rotas,
+  });
+  renderizar(<Configuracoes />, opcoes);
+  return { chamadas, user: userEvent.setup() };
+};
 
-async function abrir(aba) {
-  const user = userEvent.setup();
-  render(
-    <MemoryRouter initialEntries={['/configuracoes']}>
-      <AuthContext.Provider value={{ user: { _id: 'u1' }, logout: vi.fn() }}>
-        <ThemeContext.Provider value={{ isDark: true, toggleTheme: vi.fn() }}>
-          <FinanceContext.Provider value={finance}><Configuracoes /></FinanceContext.Provider>
-        </ThemeContext.Provider>
-      </AuthContext.Provider>
-    </MemoryRouter>,
-  );
-  if (aba) await user.click(screen.getByRole('button', { name: aba }));
-  return user;
-}
-
+let baixados;
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   esquecerExtratos();
-  finance = {
-    hiddenCatLabels: [], setHiddenCatLabels: vi.fn(), hiddenGfKeys: [], setHiddenGfKeys: vi.fn(),
-    customCats: [pet], categoriasFalharam: false, recarregarCategorias: vi.fn(),
-    criarCategoria: vi.fn(), renomearCategoria: vi.fn(), removerCategoria: vi.fn(),
-  };
-  api.get.mockImplementation(async (url) => {
-    if (url === '/wallet/meses') return { data: { meses: [futuro, atual, anterior] } };
-    return { data: { transacoes: [], limites: { Alimentação: 500 } } };
-  });
+  baixados = [];
+  URL.createObjectURL = vi.fn(() => 'blob:x');
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function clicar() { if (this.download) baixados.push(this.download); });
 });
+afterEach(() => vi.restoreAllMocks());
 
-describe('Metas', () => {
-  it('mostra e grava os limites do servidor no mês atual', async () => {
-    api.put.mockResolvedValue({ data: {} });
-    const user = await abrir('Metas');
-    const campo = await screen.findByLabelText('Limite de Alimentação');
-    expect(campo).toHaveValue(500);
-    fireEvent.change(campo, { target: { value: '800' } });
-    await user.click(screen.getByRole('button', { name: /Salvar todas as metas/ }));
-    expect(await screen.findByText('Salvo com sucesso!')).toBeInTheDocument();
-    expect(api.put).toHaveBeenCalledWith(`/wallet/${atual}/limites`, { limites: { Alimentação: 800 } });
+describe('categorias da casa', () => {
+  it('as dos dois aparecem com quem criou, e só quem criou renomeia ou remove', async () => {
+    abrir();
+    expect(await screen.findByText('Criada por você')).toBeInTheDocument();
+    expect(await screen.findByText('Criada por Bia')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Renomear Bichos' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Renomear Viagens' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remover Viagens' })).not.toBeInTheDocument();
   });
 
-  it('falha ao salvar aparece como falha e mantém o que foi digitado', async () => {
-    api.put.mockRejectedValue(new Error('rede'));
-    const user = await abrir('Metas');
-    const campo = await screen.findByLabelText('Limite de Alimentação');
-    fireEvent.change(campo, { target: { value: '800' } });
-    await user.click(screen.getByRole('button', { name: /Salvar todas as metas/ }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível salvar as metas');
-    expect(screen.queryByText('Salvo com sucesso!')).not.toBeInTheDocument();
-    expect(campo).toHaveValue(800);
+  it('criar envia nome e ícone, e a nova entra na lista', async () => {
+    const { user, chamadas } = abrir({ 'POST /categorias': (corpo) => ({ categoria: { _id: 'c3', usuario_id: ANA.id, ...corpo } }) });
+    await user.click(await screen.findByRole('button', { name: 'Nova categoria' }));
+    await user.type(screen.getByLabelText('Nome'), 'Festas');
+    await user.click(screen.getByRole('radio', { name: 'Festa' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByRole('button', { name: 'Renomear Festas' })).toBeInTheDocument();
+    expect(chamadas.find((c) => c.rota === 'POST /categorias').corpo).toEqual({ nome: 'Festas', icone: '🎉' });
   });
 
-  it('metas que não carregaram não aparecem zeradas nem podem ser salvas por cima', async () => {
-    api.get.mockRejectedValue(new Error('rede'));
-    await abrir('Metas');
-    expect(await screen.findByText('Não foi possível carregar suas metas.')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Limite de Alimentação')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Salvar todas as metas/ })).not.toBeInTheDocument();
+  it('recusa do servidor aparece com o motivo e mantém o que foi digitado', async () => {
+    const { user } = abrir({ 'PATCH /categorias/c1': erroHttp(409, 'Você já tem uma categoria com esse nome.') });
+    await user.click(await screen.findByRole('button', { name: 'Renomear Bichos' }));
+    await user.clear(screen.getByLabelText('Nome'));
+    await user.type(screen.getByLabelText('Nome'), 'Viagens');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Você já tem uma categoria com esse nome.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Nome')).toHaveValue('Viagens');
   });
-});
 
-describe('Categorias personalizadas', () => {
   it('remover pede confirmação e diz o que acontece com os lançamentos', async () => {
-    const user = await abrir();
-    await user.click(screen.getByRole('button', { name: 'Remover Pet' }));
-    expect(finance.removerCategoria).not.toHaveBeenCalled();
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('passam para Outros');
-    await user.click(screen.getByRole('button', { name: 'Remover categoria' }));
-    await waitFor(() => expect(finance.removerCategoria).toHaveBeenCalledWith('c1'));
+    const { user, chamadas } = abrir({ 'DELETE /categorias/c1': {} });
+    await user.click(await screen.findByRole('button', { name: 'Remover Bichos' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('passam para Outros');
+    expect(chamadas.some((c) => c.rota.startsWith('DELETE'))).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Remover' }));
+    await waitFor(() => expect(screen.queryByText('Bichos')).not.toBeInTheDocument());
   });
 
-  it('recusa do servidor ao renomear aparece com o motivo', async () => {
-    finance.renomearCategoria.mockRejectedValue({ response: { data: { erro: 'Nome em uso.' } } });
-    const user = await abrir();
-    await user.click(screen.getByRole('button', { name: 'Renomear Pet' }));
-    fireEvent.change(screen.getByLabelText('Novo nome de Pet'), { target: { value: 'Bichos' } });
-    await user.click(screen.getByRole('button', { name: 'Salvar nome' }));
-    expect(await screen.findByText('Nome em uso.')).toBeInTheDocument();
+  it('sem conseguir carregar, não deixa criar', async () => {
+    abrir({ 'GET /categorias': erroHttp(500, 'x') });
+    expect(await screen.findByText(/Não foi possível carregar as categorias/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nova categoria' })).toBeDisabled();
+  });
+
+  it('categoria desmarcada deixa de aparecer ao lançar, só para quem desmarcou', async () => {
+    const { user } = abrir();
+    await user.click(await screen.findByRole('button', { name: /Escolher as que aparecem/ }));
+    await user.click(screen.getByRole('checkbox', { name: 'Pet' }));
+    await user.click(screen.getByRole('button', { name: 'Pronto' }));
+    expect(screen.getByRole('button', { name: /1 escondida/ })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('webwallet_hidden_cats:ana'))).toEqual(['Pet']);
   });
 });
 
-describe('Exportação', () => {
-  it('sugere só até o mês atual, mesmo havendo parcelas futuras', async () => {
-    const user = await abrir('Exportar dados');
-    const baixar = await screen.findByRole('button', { name: /Baixar CSV/ });
-    await waitFor(() => expect(baixar).toBeEnabled());
-    URL.createObjectURL = vi.fn(() => 'blob:x');
-    URL.revokeObjectURL = vi.fn();
-    const clique = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    await user.click(baixar);
-    await waitFor(() => expect(clique).toHaveBeenCalled());
-    clique.mockRestore();
-    const rotas = api.get.mock.calls.map(([url]) => url);
-    expect(rotas).toEqual(expect.arrayContaining([`/wallet/extrato/${anterior}`, `/wallet/extrato/${atual}`]));
-    expect(rotas).not.toContain(`/wallet/extrato/${futuro}`);
+describe('baixar os dados', () => {
+  it('oferece só até o mês atual e busca todo o período pela API', async () => {
+    const { user, chamadas } = abrir();
+    const ate = await screen.findByLabelText('Até');
+    expect(within(ate).queryByRole('option', { name: rotularCompetencia(futuro) })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Planilha' }));
+    await waitFor(() => expect(baixados).toEqual([`waltrix_${anterior}_${atual}.csv`]));
+    const rotas = chamadas.map((c) => c.rota);
+    expect(rotas).toEqual(expect.arrayContaining([`GET /wallet/extrato/${anterior}`, `GET /wallet/extrato/${atual}`]));
+    expect(rotas).not.toContain(`GET /wallet/extrato/${futuro}`);
   });
 
-  it('no backup, o limite do mês sai à parte e não como categoria', async () => {
-    api.get.mockImplementation(async (url) => {
-      if (url === '/wallet/meses') return { data: { meses: [atual] } };
-      if (url === '/investments') return { data: { investimentos: [] } };
-      return { data: { transacoes: [], limites: { [LIMITE_DO_MES]: 4000, Lazer: 300 } } };
+  it('mês que falha é nomeado, nenhum arquivo sai incompleto e dá para tentar de novo', async () => {
+    let falhar = true;
+    const { user } = abrir({
+      [`GET /wallet/extrato/${anterior}`]: () => (falhar ? erroHttp(500, 'x') : { transacoes: [], limites: {} }),
     });
-    URL.createObjectURL = vi.fn(() => 'blob:x');
-    URL.revokeObjectURL = vi.fn();
-    const clique = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    const user = await abrir('Exportar dados');
-    const baixar = await screen.findByRole('button', { name: /Baixar JSON/ });
-    await waitFor(() => expect(baixar).toBeEnabled());
-    await user.click(baixar);
-    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
-    clique.mockRestore();
-    const texto = await new Promise((ler) => {
-      const leitor = new FileReader();
-      leitor.onload = () => ler(leitor.result);
-      leitor.readAsText(URL.createObjectURL.mock.calls[0][0]);
-    });
-    expect(JSON.parse(texto.replace(/^\uFEFF/, ''))).toMatchObject({ limiteDoMes: 4000, metas: { Lazer: 300 } });
-    expect(texto).not.toContain(LIMITE_DO_MES);
+    await user.click(await screen.findByRole('button', { name: 'Planilha' }));
+    const aviso = await screen.findByText(/o arquivo não foi gerado/);
+    expect(aviso.textContent.toLowerCase()).toContain(formatarCompetencia(anterior).toLowerCase().split(' ')[0]);
+    expect(baixados).toEqual([]);
+    falhar = false;
+    await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    await waitFor(() => expect(baixados).toHaveLength(1));
   });
 
-  it('não gera arquivo incompleto quando um mês falha', async () => {
-    api.get.mockImplementation(async (url) => {
-      if (url === '/wallet/meses') return { data: { meses: [atual, anterior] } };
-      if (url.endsWith(anterior)) throw new Error('rede');
-      return { data: { transacoes: [], limites: {} } };
-    });
-    URL.createObjectURL = vi.fn();
-    const user = await abrir('Exportar dados');
-    const baixar = await screen.findByRole('button', { name: /Baixar CSV/ });
-    await waitFor(() => expect(baixar).toBeEnabled());
-    await user.click(baixar);
-    expect(await screen.findByRole('alert')).toHaveTextContent('O arquivo não foi gerado');
-    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  it('a cópia completa não sai se uma das partes falhar', async () => {
+    const { user } = abrir({ 'GET /subscriptions': erroHttp(500, 'x') });
+    await user.click(await screen.findByRole('button', { name: 'Cópia completa' }));
+    expect(await screen.findByText(/Não foi possível gerar o arquivo/)).toBeInTheDocument();
+    expect(baixados).toEqual([]);
+  });
+
+  it('quem vem de Relatórios cai direto na seção', async () => {
+    abrir({}, { rota: '/configuracoes#exportar' });
+    expect(await screen.findByRole('heading', { name: 'Baixar os dados' })).toHaveFocus();
+  });
+});
+
+describe('conta e aparência', () => {
+  it('trocar a senha leva o e-mail pelo estado, nunca pelo endereço', async () => {
+    const { user } = abrir({ 'GET /espaco': SOZINHA });
+    await user.click(await screen.findByRole('link', { name: 'Trocar a senha' }));
+    expect(screen.getByTestId('endereco')).toHaveTextContent(/^\/forgot-password$/);
+  });
+
+  it('o tema muda na hora', async () => {
+    const { user } = abrir();
+    await user.click(await screen.findByRole('button', { name: 'Escuro' }));
+    expect(document.documentElement.dataset.tema).toBe('escuro');
+  });
+
+  it('limites e jeito de cada um não se repetem aqui', async () => {
+    abrir();
+    await screen.findByText('Criada por você');
+    expect(screen.queryByText(/limite/i, { selector: 'h2' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'A sua cor' })).not.toBeInTheDocument();
   });
 });

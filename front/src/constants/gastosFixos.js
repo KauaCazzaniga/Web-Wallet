@@ -37,12 +37,3 @@ export const labelCategoria = (categoria) => {
   const fixo = resolverGastoFixo(categoria);
   return fixo ? fixo.label : categoria;
 };
-
-/**
- * Retorna o ícone de qualquer categoria (normal ou gasto fixo).
- * Recebe fallbackIcons como map das categorias normais.
- */
-export const iconeCategoria = (categoria, fallbackIcons = {}) => {
-  const fixo = resolverGastoFixo(categoria);
-  return fixo ? fixo.icon : (fallbackIcons[categoria] || '📦');
-};

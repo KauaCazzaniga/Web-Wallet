@@ -49,9 +49,9 @@ const Coluna = styled.button`
 const Rotulo = styled.span`
   position: absolute; top: 100%; left: -8px; right: -8px; padding-top: 8px; font-size: var(--t-mini); line-height: 1.3; text-align: center;
   font-weight: ${(p) => (p.$ativo ? 700 : 400)};
-  /* O mês em curso leva a cor de contraste: ainda vai mudar. */
+  /* O mês em curso leva um ponto: ainda vai mudar. */
   ${(p) => p.$emCurso && `&::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%;
-    background: var(--destaque); box-shadow: inset 0 0 0 1px var(--destaque-forte); }`}
+    background: var(--acao); }`}
   @media (min-width: 761px) { .ano { display: none; } }
   @media (max-width: 760px) { position: static; order: 1; padding: 0; text-align: left; white-space: nowrap; }
 `;
@@ -73,7 +73,7 @@ const SemDados = styled.span`
 /**
  * @param {object} props
  * @param {object[]} props.linhas - de `montarRelatorio`
- * @param {Array<{ nome: string, cor: string, valorDe: (linha: object) => number }>} props.partes - de baixo para cima
+ * @param {Array<{ nome: string, estilo: object, valorDe: (linha: object) => number }>} props.partes - de baixo para cima
  * @param {string|null} props.foco - mês escolhido
  * @param {(mes: string|null) => void} props.aoFocar
  */
@@ -107,7 +107,7 @@ export default function GastosPorMes({ linhas, partes, foco, aoFocar }) {
               >
                 <span className="valor">{valorCurto(l.gasto)}</span>
                 <Pilha $vazia={!(l.gasto > 0)} style={{ '--parte': Math.max(0, Math.min(100, (l.gasto / topo) * 100)) }}>
-                  {valores.filter((v) => v.valor > 0).map((v) => <i key={v.nome} style={{ flex: `${v.valor} 0 0`, background: v.cor }} />)}
+                  {valores.filter((v) => v.valor > 0).map((v) => <i key={v.nome} style={{ flex: `${v.valor} 0 0`, ...v.estilo }} />)}
                 </Pilha>
                 {rotulo}
               </Coluna>

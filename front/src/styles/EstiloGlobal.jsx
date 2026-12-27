@@ -4,12 +4,11 @@
 // Depende de: styles/tokens, styled-components
 
 import { createGlobalStyle } from 'styled-components';
-import { cssDoJeito, cssDoTema, cssFixo, cssLegado } from './tokens';
+import { cssDoJeito, cssDoTema, cssFixo } from './tokens';
 
 const EstiloGlobal = createGlobalStyle`
   :root {
     ${cssFixo()}
-    ${cssLegado()}
     ${cssDoTema('claro')}
     ${cssDoJeito('azul', 'claro')}
     color-scheme: light;

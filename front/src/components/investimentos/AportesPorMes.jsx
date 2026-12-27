@@ -7,7 +7,7 @@ import styled from 'styled-components';
 import { Item, Lista, Secao } from '../base/Lista';
 import { Nota, TituloSecao, Valor } from '../base/Texto';
 import { sequenciaDeAportes } from '../../utils/aportes';
-import { corDe } from '../../utils/pessoas';
+import { marcaDe } from '../../utils/pessoas';
 import { fmtCurrency, formatarCompetencia } from '../dashboard/dashboardUtils';
 
 const Barra = styled.span`
@@ -42,7 +42,7 @@ export default function AportesPorMes({ serie, pessoas }) {
               {m.aporte > 0 && (
                 <Barra aria-hidden="true">
                   <span style={{ width: `${(m.aporte / maior) * 100}%` }}>
-                    {pessoas.filter((p) => m.porPessoa?.[p.id] > 0).map((p) => <i key={p.id} style={{ flex: `${m.porPessoa[p.id]} 0 0`, background: corDe(p, 'forte') }} />)}
+                    {pessoas.filter((p) => m.porPessoa?.[p.id] > 0).map((p) => <i key={p.id} style={{ flex: `${m.porPessoa[p.id]} 0 0`, ...marcaDe(p) }} />)}
                   </span>
                 </Barra>
               )}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { corDe, montarPessoas } from './pessoas';
+import { corDe, marcaDe, montarPessoas } from './pessoas';
 
 const membro = (id, nome, cor, formato = 'linhas') => ({ id, nome, email: `${id}@teste.com`, voce: id === 'a', cor, formato });
 
@@ -9,6 +9,8 @@ describe('pessoas — cor e nome de cada uma', () => {
     expect([ana.tom, ana.curto, ana.inicial]).toEqual(['rosa', 'Ana', 'A']);
     expect([bia.tom, bia.formato]).toEqual(['azul', 'blocos']);
     expect(corDe(ana, 'forte')).toBe('var(--p-rosa-forte)');
+    expect(marcaDe(ana)).toMatchObject({ background: 'var(--p-rosa-vivo)' });
+    expect(marcaDe(null)).toMatchObject({ background: 'var(--casa)' });
   });
 
   it('se as duas escolhem a mesma cor, continuam distinguíveis e com a cor escolhida', () => {

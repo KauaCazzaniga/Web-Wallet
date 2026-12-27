@@ -84,8 +84,13 @@ minuto; sem internet ou na segunda falha, lança o erro para o `ErrorBoundary`.
 
 ### `transaction.js`
 
-`normalizeTransaction` e `dataCivil`. **Data sem hora vem como meia-noite UTC**: usar
+`dataCivil`. **Data sem hora vem como meia-noite UTC**: usar
 `dataCivil`, porque `new Date()` no fuso do Brasil mostraria o dia anterior.
+
+### `exportacao.js`
+
+`mesesEntre`, `montarCsv` e `montarCopia`: o conteúdo dos arquivos de Configurações. Descrição que parece fórmula sai como
+texto; o limite do mês sai em `limiteDoMes`, fora de `metas`.
 
 ### `relatorio.js`
 

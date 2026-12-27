@@ -1,19 +1,8 @@
 // Testes: utils/transaction
-// Domínio: normalização de transações para Relatórios e exportação.
+// Domínio: o dia do calendário de uma data.
 
 import { describe, it, expect } from 'vitest';
-import { dataCivil, normalizeTransaction } from './transaction';
-
-describe('normalizeTransaction', () => {
-  it('preserva transferência em vez de convertê-la em despesa', () => {
-    expect(normalizeTransaction({ tipo: 'transferencia', direcao: 'entrada', valor: 10 }))
-      .toMatchObject({ tipo: 'transferencia', direcao: 'entrada' });
-  });
-
-  it('preserva a competência, que decide o mês da parcela', () => {
-    expect(normalizeTransaction({ tipo: 'despesa', data: '2026-01-31', competencia: '2026-02' }).competencia).toBe('2026-02');
-  });
-});
+import { dataCivil } from './transaction';
 
 describe('dataCivil — dia do calendário', () => {
   it('data sem hora mantém o dia em qualquer fuso', () => {

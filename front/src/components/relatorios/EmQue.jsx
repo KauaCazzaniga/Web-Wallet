@@ -8,7 +8,7 @@ import styled from 'styled-components';
 import IconeCategoria from '../base/IconeCategoria';
 import { Item, Lista } from '../base/Lista';
 import { SoLeitor, Valor } from '../base/Texto';
-import { corDe } from '../../utils/pessoas';
+import { marcaDe } from '../../utils/pessoas';
 import { fmtCurrency } from '../dashboard/dashboardUtils';
 import Mudanca from './Mudanca';
 
@@ -40,7 +40,7 @@ export default function EmQue({ categorias, total, pessoas, comparando }) {
               <strong>{c.nome}</strong>
               <Barra aria-hidden="true">
                 <span style={{ width: `${Math.max(0, (c.gasto / maior) * 100)}%` }}>
-                  {pagaram.map((p) => <i key={p.id} style={{ flex: `${c.porPessoa[p.id]} 0 0`, background: corDe(p, 'forte') }} />)}
+                  {pagaram.map((p) => <i key={p.id} style={{ flex: `${c.porPessoa[p.id]} 0 0`, ...marcaDe(p) }} />)}
                 </span>
               </Barra>
             </div>

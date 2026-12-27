@@ -59,26 +59,6 @@ abrir no mês atual. Se a lista de meses falhar, as setas continuam funcionando.
 
 Leva para o servidor, uma vez por abertura, as importações que versões antigas guardavam no navegador.
 
-### `useCountUp.js`
-
-Anima um número do valor anterior até `target` usando `requestAnimationFrame`.
-Usado no hero patrimonial da aba Investimentos.
-
-Detalhe que importa para quem reusa: o estado inicial **é** `target`, então montar o
-componente já com o valor final não anima nada. O hero de `InvestimentosKpis` resolve
-derivando o alvo da visibilidade (`visivel ? total : 0`).
-
-**O progresso `t` é sempre clampeado em `[0, 1]` — isso não é defensividade decorativa.**
-Duas entradas o quebram na prática e as duas renderizaram **`-R$ ∞`** no KPI:
-
-| Entrada | Sem a guarda |
-|---|---|
-| `duration = 0` (caminho de `prefers-reduced-motion` / sem `IntersectionObserver`) | `(now - start) / 0` → `NaN`/`±Infinity` |
-| quadro do rAF com timestamp **anterior** ao `performance.now()` do efeito | `t < 0` → `1 - (1 - t)³` explode |
-
-Regressão real, encontrada pelo teste de integração de `pages/Investimentos.test.jsx`.
-Coberta por teste em `useCountUp.test.js` — não remover o clamp.
-
 ## Regras
 
 - **Extrato só por `services/extratos`** (ou por este hook): GET direto em `/wallet/extrato` repete

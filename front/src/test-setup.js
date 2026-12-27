@@ -15,14 +15,5 @@ Object.defineProperty(window, 'matchMedia', {
   })),
 });
 
-// ResizeObserver não existe em jsdom — usado por Recharts.
-// Precisa ser uma CLASSE de verdade: o ResponsiveContainer faz `new ResizeObserver(...)`,
-// e um mock cuja implementação é arrow function estoura "is not a constructor".
-global.ResizeObserver = class ResizeObserver {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-};
-
 // scrollIntoView não existe em jsdom
 Element.prototype.scrollIntoView = vi.fn();

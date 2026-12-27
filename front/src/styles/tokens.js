@@ -115,19 +115,3 @@ export const cssFixo = () => paraCss({
   ...TIPOGRAFIA,
   ...Object.fromEntries(ESPACOS.map((valor, i) => [`--e${i + 1}`, valor])),
 });
-
-/**
- * Nomes antigos (`--dash-*`, `--btn-*`) apontando para os tokens: servem aos componentes que ainda não
- * foram migrados e são usados fora de uma página com `AppContainer`. Componente novo não os usa.
- */
-export const cssLegado = () => paraCss({
-  '--dash-shell': 'var(--fundo)', '--dash-surface': 'var(--superficie)', '--dash-surface-muted': 'var(--trilho)',
-  '--dash-border': 'var(--linha)', '--dash-border-strong': 'var(--contorno)', '--dash-heading': 'var(--titulo)',
-  '--dash-text': 'var(--texto)', '--dash-muted': 'var(--apagado)', '--dash-muted-strong': 'var(--texto)',
-  '--dash-primary': 'var(--acao)', '--dash-primary-strong': 'var(--acao)', '--dash-primary-soft': 'var(--acao-suave)',
-  '--dash-input-bg': 'var(--superficie)', '--dash-table-head': 'var(--trilho)', '--dash-shadow': 'var(--sombra)',
-  '--dash-soft-shadow': 'none', '--dash-danger-soft': 'var(--acao-suave)', '--dash-danger-border': 'var(--linha)',
-  '--dash-warn-text': 'var(--texto)', '--dash-warn-soft': 'var(--trilho)', '--dash-warn-border': 'var(--linha)',
-  '--btn-bg': 'var(--acao)', '--btn-text': 'var(--acao-texto)', '--btn-border': 'transparent',
-  '--btn-shadow': 'none', '--btn-hover-shadow': 'none',
-});
