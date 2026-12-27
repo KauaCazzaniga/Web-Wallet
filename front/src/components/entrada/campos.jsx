@@ -9,6 +9,13 @@ import { Eye, EyeOff } from 'lucide-react';
 import { BotaoIcone } from '../base/Botao';
 import Campo from '../base/Campo';
 
+/** Links e botões de texto no fim da tela. */
+export const Rodape = styled.div`
+  display: grid; justify-items: start; gap: var(--e1); padding-top: var(--e3); border-top: 1px solid var(--linha);
+  p { padding: var(--e2) 0; }
+  a, button { padding-inline: 0; }
+`;
+
 const ComBotao = styled.div`
   position: relative;
   input { padding-right: 54px; }

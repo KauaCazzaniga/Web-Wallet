@@ -34,6 +34,11 @@ labelCategoria('gastos_fixos.energia')  // "Energia elétrica"
 iconeCategoria('gastos_fixos.streaming', CAT_ICONS)  // "📺"
 ```
 
+### `assinaturas.js`
+
+Serviços conhecidos (`{ key, label, tipo }`): dão o nome sugerido, a categoria (`assinaturas.<key>`) e o traço do
+ícone. Sem logo nem cor de marca.
+
 ### `investimentos.js`
 
 `APORTE_ATIVO_PAUSADO` e `MOTIVO_APORTE_PAUSADO`. Espelha `INVESTIMENTOS_CONGELADOS` de

@@ -36,6 +36,11 @@ As contas da tela Mês, todas puras.
 
 Com filtro por pessoa, a tela não compara com o limite: ele é da casa.
 
+### `assinaturas.js`
+
+`resumirAssinaturas` (por mês, por ano e por pessoa, só ativas), `custoPorMes` (anual / 12), `categoriaPeloNome` e
+`tipoDoServico`.
+
 ### `encontro.js`
 
 `montarCirculos({ a, b, casa })`: posição e raio dos dois círculos. Área de cada um = só dela + casa; área da

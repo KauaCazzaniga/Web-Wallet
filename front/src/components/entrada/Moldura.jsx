@@ -14,7 +14,12 @@ const daDireita = keyframes`from { transform: translateX(40px); opacity: 0; }`;
 const Fundo = styled.div`
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--e8);
   min-height: 100vh; padding: var(--e6) max(32px, calc((100vw - 1120px) / 2));
-  background: var(--fundo); color: var(--texto); font: 400 var(--t-corpo) / 1.5 var(--f-texto);
+  color: var(--texto); font: 400 var(--t-corpo) / 1.5 var(--f-texto);
+  /* Os mesmos dois clarões da Casca. */
+  background:
+    radial-gradient(46rem 26rem at 100% -4rem, var(--p-rosa-fundo), transparent 72%),
+    radial-gradient(46rem 26rem at 0 -4rem, var(--p-azul-fundo), transparent 72%), var(--fundo);
+  ::selection { background: var(--destaque); color: var(--destaque-texto); }
   @media (max-width: 900px) {
     grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: var(--e5); padding: var(--e5) 18px;
   }
@@ -22,6 +27,10 @@ const Fundo = styled.div`
 const Marca = styled.div`
   display: grid; justify-items: center; gap: var(--e4); text-align: center;
   span { font: 600 40px / 1 var(--f-titulo); color: var(--titulo); }
+  /* O ponto da marca, como na navegação. */
+  span::after {
+    content: ''; display: inline-block; width: 0.32em; height: 0.32em; margin-left: 0.14em; border-radius: 50%; background: var(--destaque);
+  }
   p { margin: 0; font-size: var(--t-destaque); max-width: 26ch; text-wrap: balance; }
   @media (max-width: 900px) { gap: var(--e2); span { font-size: 26px; } p { display: none; } }
 `;
@@ -40,13 +49,6 @@ const Conteudo = styled(Painel).attrs({ as: 'main', id: 'conteudo' })`
   form > button[type='submit'] { min-height: 48px; }
   @media (max-width: 900px) { padding: var(--e5) 22px; }
 `;
-/** Links e botões de texto no fim da tela. */
-export const Rodape = styled.div`
-  display: grid; justify-items: start; gap: var(--e1); padding-top: var(--e3); border-top: 1px solid var(--linha);
-  p { padding: var(--e2) 0; }
-  a, button { padding-inline: 0; }
-`;
-
 // Dois círculos de raio 100, com os centros a 110 de distância; a interseção é o arco entre eles.
 const INTERSECAO = 'M155 16.5a100 100 0 0 1 0 167a100 100 0 0 1 0 -167Z';
 

@@ -34,11 +34,6 @@ Espera enquanto o código de uma rota é baixado (`role="status"`). Só aparece 
 Falha de carga com "Tentar de novo" (`role="alert"`). Props `{ children, onTentar, tentando }`. Herda a cor
 do texto. Usar sempre no lugar de zeros.
 
-### `SubscriptionPanel.jsx` / `SubscriptionCard.jsx`
-Assinatura é só acompanhamento: **não existe mais "lançar"** (RP-14), a cobrança vem do
-extrato. **Excluir** pede confirmação (`ModalConfirmacao`, por portal) e só sai da
-lista depois de o servidor confirmar. `next_charge_date` é exibida por `dataCivil`, para não recuar um dia no fuso do Brasil.
-
 ### `dashboard/MetaInvestimentoCard.jsx`
 Indicador da meta de investimento mensal. Props `{ aportadoNoMes, sugestaoMensal, onConfigurarRenda }`.
 Semântica de cores **invertida** (RM-4): aportado `<` sugestão = vermelho ("faltam R$ X");
@@ -100,6 +95,20 @@ Recebem contas prontas de `utils/mes`; nenhum soma lançamento por conta própri
 | `Convite` | cria, mostra o link **uma única vez** e cancela |
 | `ConectarBanco` / `FormularioDeChaves` | passo a passo do Meu Pluggy, cadastro, teste e remoção. O segredo sai da memória ao fechar e nunca é reexibido |
 | `JeitoDeCadaUm` | cor e formato de quem está usando (EC-11) |
+
+## `entrada/`
+
+Telas sem sessão. `Moldura { titulo }` (marca, fundo e título da aba) e `campos.jsx`: `CampoEmail`, `CampoSenha`,
+`CampoCodigo` e `Rodape`.
+
+## `assinaturas/`
+
+| Componente | O que faz |
+|---|---|
+| `LinhaAssinatura` | dona, próxima cobrança por `dataCivil` e valor. Editar, pausar e excluir só na linha de quem está usando (EC-4) |
+| `FormularioAssinatura` | nova ou edição. O serviço é reconhecido pelo nome digitado; não se escolhe de uma lista de marcas |
+
+Os ícones são do sistema: nenhuma logo é buscada em site de terceiros.
 
 ## `dashboard/`
 

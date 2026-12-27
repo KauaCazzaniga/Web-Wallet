@@ -37,7 +37,9 @@ mostra quem convidou **antes** de qualquer confirmação. Sem login, a pessoa en
 
 ### `Assinaturas.jsx` (`/assinaturas`)
 
-Só abriga o `SubscriptionPanel`, que ficava no Dashboard. O visual é da etapa 5.
+Quanto custa por mês (anual dividido por 12), por pessoa, e a lista de ativas e paradas. Só acompanhamento: a
+cobrança chega pelo banco (RP-14). A dona aparece em cada linha e só ela edita, pausa ou exclui. Pausada sai do
+total e do que ainda vai cair em Mês. Excluir só tira da lista depois de o servidor confirmar.
 
 ### `Investimentos.jsx`
 **Estado + composição.**
