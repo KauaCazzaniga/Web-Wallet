@@ -36,7 +36,7 @@ const Janela = styled.div`
 const Topo = styled.div`
   display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e3);
   padding: var(--e5) var(--e5) var(--e3);
-  > button { margin: -8px -8px 0 0; }
+  > button { flex: none; margin: -8px -8px 0 0; }
   @media (hover: hover) and (prefers-reduced-motion: no-preference) { > button:hover svg { transform: rotate(90deg); } }
   h2 { overflow-wrap: anywhere; }
 `;
