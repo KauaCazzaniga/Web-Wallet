@@ -210,6 +210,36 @@ describe('EC-7 — credencial por pessoa', () => {
     expect(banco.docs(ContaBancaria).map((c) => c.idExterno).sort()).toEqual(['cc-bia', 'cc-bia-2']);
   });
 
+  it('banco refeito na Pluggy volta com outro código sem duplicar conta nem lançamento', async () => {
+    const REFEITO = '44444444-4444-4444-8444-444444444444';
+    mundo[ITEM_BIA].conta.number = '555-9';
+    mundo[ITEM_BIA].transacoes = [pix('t1', 'DEBIT', CPF.bia, CPF.estranho)];
+    await casal();
+    expect((await sincronizar(BIA)).status).toBe(200);
+    // A conexão antiga some da Pluggy; a nova traz a mesma conta com IDs diferentes.
+    mundo[ITEM_BIA].segredo = 'ninguem';
+    mundo[REFEITO] = { segredo: SEGREDO, conta: conta('cc-nova', CPF.bia, { number: '555-9' }),
+      transacoes: [pix('t2', 'DEBIT', CPF.bia, CPF.estranho, { description: 'Pix t1' })] };
+    expect((await pedir(BIA, 'POST', '/pluggy/credenciais/conexoes', { itemIds: [REFEITO] })).body.quantidadeDeConexoes).toBe(1);
+    expect((await sincronizar(BIA)).status).toBe(200);
+    expect(banco.docs(ContaBancaria).map((c) => c.idExterno)).toEqual(['cc-nova']);
+    expect(banco.docs(Lancamento).filter((l) => String(l.usuario_id) === BIA)).toHaveLength(1);
+  });
+
+  it('falha passageira da Pluggy não solta banco nenhum', async () => {
+    await casal();
+    const OUTRO = '44444444-4444-4444-8444-444444444444';
+    mundo[OUTRO] = { segredo: SEGREDO, conta: conta('cc-bia-2', CPF.bia), transacoes: [] };
+    const criar = credenciais._deps.criarCliente;
+    credenciais._deps.criarCliente = (c) => {
+      const cliente = criar(c);
+      const obter = cliente.obterItem;
+      cliente.obterItem = async (id) => (id === ITEM_BIA ? recusa(500) : obter(id));
+      return cliente;
+    };
+    expect((await pedir(BIA, 'POST', '/pluggy/credenciais/conexoes', { itemIds: [OUTRO] })).body.quantidadeDeConexoes).toBe(2);
+  });
+
   it('não soma banco repetido, de outra pessoa, que as chaves não leem, acima de dez nem sem cadastro', async () => {
     const somar = (quem, itemIds) => pedir(quem, 'POST', '/pluggy/credenciais/conexoes', { itemIds });
     const OUTRO = '44444444-4444-4444-8444-444444444444';

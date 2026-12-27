@@ -181,8 +181,19 @@ const cadastrar = async (usuario_id, { clientId, clientSecret, itemIds: informad
     return situacao(usuario_id, temEspaco);
 };
 
+/** Itens que a Pluggy diz não existirem mais (404). Qualquer outra falha não prova isso. */
+const itensExtintos = async (cliente, itemIds) => {
+    const extintos = new Set();
+    for (const id of itemIds) {
+        await cliente.obterItem(id).catch((erro) => { if (erro?.statusOrigem === 404) extintos.add(id); });
+    }
+    return extintos;
+};
+
 /**
- * Soma bancos a um cadastro que já existe, com as chaves guardadas. Os que já estavam ficam.
+ * Soma bancos a um cadastro que já existe, com as chaves guardadas. Os que já estavam ficam, menos os
+ * extintos na Pluggy: enquanto constassem em uso, o mesmo banco refeito não reaproveitaria a conta
+ * (RP-17) e o histórico dele viria em dobro.
  * @param {string} usuario_id - sempre o do login
  * @param {string[]} informados
  * @param {boolean} temEspaco
@@ -190,11 +201,13 @@ const cadastrar = async (usuario_id, { clientId, clientSecret, itemIds: informad
 const adicionarItens = async (usuario_id, informados, temEspaco) => {
     const atual = await acessoDe(usuario_id);
     if (atual.origem !== 'cadastro') throw erroHttp(409, 'Cadastre as suas chaves antes de adicionar outro banco.');
-    const itemIds = [...new Set(informados)].filter((id) => !atual.itemIds.includes(id));
-    if (!itemIds.length) throw erroHttp(409, 'Este banco já está conectado. Cada banco tem um código diferente no Meu Pluggy.');
-    if (atual.itemIds.length + itemIds.length > MAX_ITENS) throw erroHttp(400, `São até ${MAX_ITENS} bancos por pessoa.`);
-
     const cliente = await clienteDe(usuario_id, atual);
+    const extintos = await itensExtintos(cliente, atual.itemIds);
+    const vivos = atual.itemIds.filter((id) => !extintos.has(id));
+    const itemIds = [...new Set(informados)].filter((id) => !vivos.includes(id));
+    if (!itemIds.length) throw erroHttp(409, 'Este banco já está conectado. Cada banco tem um código diferente no Meu Pluggy.');
+    if (vivos.length + itemIds.length > MAX_ITENS) throw erroHttp(400, `São até ${MAX_ITENS} bancos por pessoa.`);
+
     try {
         await conferirNaPluggy(cliente, itemIds);
     } catch (erro) {
@@ -210,6 +223,7 @@ const adicionarItens = async (usuario_id, informados, temEspaco) => {
         await ItemPluggy.deleteMany({ _id: { $in: novos }, usuario_id }).catch(() => {});
         throw erro;
     }
+    if (extintos.size) await ItemPluggy.deleteMany({ _id: { $in: [...extintos] }, usuario_id });
     return situacao(usuario_id, temEspaco);
 };
 
