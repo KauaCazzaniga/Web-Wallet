@@ -13,6 +13,12 @@ const { ehId } = require('../utils/escopo');
 const VALIDADE_CONVITE_MS = 24 * 60 * 60 * 1000;
 const PENDENTE = Object.freeze({ usadoEm: null, canceladoEm: null });
 
+/** O jeito de quem convidou e o de quem aceitou, enquanto ninguém escolher outro. */
+const JEITO_PADRAO = Object.freeze([
+    { cor: 'azul', formato: 'linhas' },
+    { cor: 'rosa', formato: 'blocos' },
+]);
+
 const erroHttp = (status, mensagem) => Object.assign(new Error(mensagem), { status, publico: true });
 const normalizarEmail = (email) => String(email || '').trim().toLowerCase();
 const hashDoToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -44,18 +50,32 @@ const serializarConvite = (convite) => ({
 /** O espaço, seus membros e o convite em aberto de quem pergunta. */
 const descrever = async (usuario_id, agora = new Date()) => {
     const { id, membros } = await resolver(usuario_id);
-    const pessoas = await User.find({ _id: { $in: membros } }).select('name email').lean();
+    const pessoas = await User.find({ _id: { $in: membros } }).select('name email preferenciaCor preferenciaFormato').lean();
     const pendentes = id ? [] : await ConviteEspaco
         .find({ convidadoPor: usuario_id, ...PENDENTE, expiraEm: { $gt: agora } }).sort({ createdAt: -1 }).lean();
     return {
         espacoId: id,
-        membros: membros.map((m) => {
+        membros: membros.map((m, ordem) => {
             const pessoa = pessoas.find((p) => String(p._id) === m);
-            return { id: m, nome: pessoa?.name || '', email: pessoa?.email || '', voce: m === String(usuario_id) };
+            return {
+                id: m,
+                nome: pessoa?.name || '',
+                email: pessoa?.email || '',
+                voce: m === String(usuario_id),
+                cor: pessoa?.preferenciaCor || JEITO_PADRAO[ordem].cor,
+                formato: pessoa?.preferenciaFormato || JEITO_PADRAO[ordem].formato,
+            };
         }),
         convite: pendentes.length ? serializarConvite(pendentes[0]) : null,
         podeConvidar: !id,
     };
+};
+
+/** Grava só o que veio, e só em quem está logado. */
+const definirPreferencias = async (usuario_id, { cor, formato }) => {
+    const escolhas = { ...(cor && { preferenciaCor: cor }), ...(formato && { preferenciaFormato: formato }) };
+    await User.updateOne({ _id: usuario_id }, { $set: escolhas });
+    return descrever(usuario_id);
 };
 
 /**
@@ -159,4 +179,4 @@ const aceitar = async (usuario_id, token, agora = new Date()) => {
     return descrever(eu, agora);
 };
 
-module.exports = { resolver, descrever, convidar, cancelarConvite, consultarConvite, aceitar };
+module.exports = { resolver, descrever, definirPreferencias, convidar, cancelarConvite, consultarConvite, aceitar };

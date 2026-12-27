@@ -19,6 +19,43 @@ receita, é despesa": é assim que transferência vira gasto.
 | `rotuloTipo(tx)` | Receita, Despesa, Estorno, Aporte, Resgate, Transferência enviada/recebida |
 | `CATEGORIA_TRANSFERENCIA` | `'Transferência'` |
 
+### `mes.js`
+
+As contas da tela Mês, todas puras.
+
+| Export | Regra |
+|--------|-------|
+| `limiteDaCasa(limites)` | O limite único do mês; sem ele, a soma dos limites por categoria; `null` sem nenhum |
+| `assinaturasPrevistas(...)` | Ativas que ainda vão cair **neste** mês. A que já caiu (pelo nome, ou por valor igual a até 5 dias) sai da lista, e cada lançamento paga uma assinatura só |
+| `quantoDaParaGastar(...)` | `limite − gasto − previsto`; `porDia` arredonda para baixo e só existe no mês atual com sobra |
+| `montarEhDaCasa(contas)` | **É da casa:** gasto fixo, categoria `Casa` e tudo que sai de conta conjunta. A tela explica isso em uma frase |
+| `montarEhDe(pessoaId, contas)` | Filtro por pessoa; conta conjunta é das duas (EC-5) |
+| `dividirGastos(...)` | `{ total, casa, so, pago }`; casa + `so` de cada uma é sempre o total |
+| `montarCategorias(...)` | Uma linha por categoria; oculta vai para "Outras categorias", para a soma continuar fechando |
+| `opcoesDeMes`, `nomeDoMes`, `fraseDoMes` | Navegação entre meses e a frase principal |
+
+Com filtro por pessoa, a tela não compara com o limite: ele é da casa.
+
+### `encontro.js`
+
+`montarCirculos({ a, b, casa })`: posição e raio dos dois círculos. Área de cada um = só dela + casa; área da
+interseção = casa.
+
+### `pessoas.js`
+
+`montarPessoas(membros)` (nome curto, inicial e `tom`) e `corDe(pessoa, tom)`. Mesma cor nas duas: a segunda usa o tom 2.
+
+### `lancamentos.js`
+
+`agruparPorDia`, `filtrarLancamentos` (busca sem acento, pessoa, categoria, conta), `valorComSinal`, `notaDoTipo`
+e as datas por extenso.
+
+### `convite.js`
+
+O token do convite vem no fragmento (`/convite#token`), que o navegador não envia ao servidor. `receberConvite`
+guarda na aba (`sessionStorage`); a página limpa o endereço na mesma hora. `destinoAposEntrar` leva ao convite
+pendente depois do login ou à rota pedida.
+
 ### `edicaoTransacao.js`
 
 Regras do modal de edição: `tiposPermitidos` (o sentido do dinheiro de lançamento do banco é
@@ -32,7 +69,7 @@ contra lançamentos de qualquer origem. Dois cafés de mesmo valor no dia, com u
 
 ### `contas.js`
 
-`rotuloConta` ("Nome ••1234"), `separarContas`, `formatarMomento` e `resumirSincronizacao`
+`rotuloConta` ("Nome ••1234"), `separarContas`, `resumirContas` (disponível e faturas, sem somar os dois), `formatarMomento` e `resumirSincronizacao`
 (mensagem única para o resultado de várias conexões).
 
 ### `carregarPagina.js`
@@ -115,7 +152,7 @@ Suíte em `pdfExtractor.test.js`. `isEvalSupported: false` é obrigatório nesta
 |--------|-----------|
 | `mensagemErroImportacao(err, padrao)` | Motivo do backend (`{ erro }`) → aviso de servidor inacessível → `message` local → `padrao` |
 
-Usado pelo Dashboard na leitura e na confirmação do import. Nunca exibir a `message` do
+Usado por `ImportarExtrato` na leitura e na confirmação. Nunca exibir a `message` do
 axios quando houve resposta HTTP: ela esconde o motivo real. Suíte em `erroImportacao.test.js`.
 
 ### `categorizador.js`

@@ -87,7 +87,7 @@ describe('Login — submit', () => {
     expect(loginFn).toHaveBeenCalledWith('user@test.com', 'senha123');
   });
 
-  it('redireciona para /dashboard após login bem-sucedido', async () => {
+  it('abre o Mês após login bem-sucedido', async () => {
     const loginFn = vi.fn().mockResolvedValue({ success: true });
     const { user } = renderLogin({ loginFn });
 
@@ -95,7 +95,7 @@ describe('Login — submit', () => {
     await user.type(screen.getByLabelText('Senha'), 'senha123');
     await user.click(screen.getByRole('button', { name: /entrar no sistema/i }));
 
-    expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+    expect(mockNavigate).toHaveBeenCalledWith('/mes', { replace: true });
   });
 
   it('exibe mensagem de erro quando login falha', async () => {

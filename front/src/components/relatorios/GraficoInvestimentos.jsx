@@ -89,7 +89,7 @@ export default function GraficoInvestimentos({ transacoes = [], meses = [] }) {
     if (!Array.isArray(meses) || !Array.isArray(transacoes)) return [];
     const aportePorMes = meses.map((mes) => ({
       mes,
-      // Líquido: resgate subtrai, com o mesmo sinal do Dashboard e da aba Investimentos.
+      // Líquido: resgate subtrai, com o mesmo sinal da aba Investimentos.
       aporte: somarAportes(
         transacoes.filter((tx) => String(tx.competencia || tx.data || '').slice(0, 7) === mes),
       ),
@@ -122,7 +122,7 @@ export default function GraficoInvestimentos({ transacoes = [], meses = [] }) {
           <h3>Evolução patrimonial</h3>
           <p>Nenhum investimento registrado no período selecionado.</p>
         </Head>
-        <EmptyMsg>Registre transações com categoria "Investimentos" no Dashboard.</EmptyMsg>
+        <EmptyMsg>Use o botão Lançar com a categoria Investimentos.</EmptyMsg>
       </Card>
     );
   }

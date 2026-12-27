@@ -129,13 +129,12 @@ describe('sincronizar agora', () => {
 });
 
 describe('acesso (RP-15) e falhas', () => {
-  it('sem integração, não busca contas nem sincroniza', async () => {
+  it('sem banco próprio, mostra as contas da casa e não sincroniza', async () => {
     status = { disponivel: false, configurado: false, precisaSincronizar: true, conexoes: [] };
     const { result } = montar();
-    await waitFor(() => expect(chamadas('/pluggy/status')).toBe(1));
-    await act(async () => {});
+    await waitFor(() => expect(result.current.totalDisponivel).toBe(10.5));
+    expect(chamadas('/pluggy/status')).toBe(1);
     expect(result.current.disponivel).toBe(false);
-    expect(chamadas('/contas')).toBe(0);
     expect(api.post).not.toHaveBeenCalled();
   });
 

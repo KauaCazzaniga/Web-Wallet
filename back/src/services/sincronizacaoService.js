@@ -15,6 +15,7 @@ const Lancamento = require('../models/Lancamento');
 const Espaco = require('../models/Espaco');
 const pluggyService = require('./pluggyService');
 const credenciais = require('./credenciaisPluggyService');
+const { regrasDaCasa, aplicarRegras } = require('./regraCategoriaService');
 const logger = require('../config/logger');
 const {
     contraparteEhMembro, documentosDosTitulares, mapearContas, mapearTransacao, nomeDaConexao,
@@ -363,11 +364,14 @@ const gravarLancamentos = async (usuario_id, contas, leituras, contexto) => {
         const recebido = recebidoDoGravado.get(String(l._id));
         return { idExterno: String(l._id), contaId: l.contaId, bruto: (recebido || l).bruto };
     };
+    const fatos = [...vigentes.map(fatosDe), ...inseridos];
     const classes = classificar(
-        [...vigentes.map(fatosDe), ...inseridos],
+        fatos,
         new Map(contas.map((c) => [String(c._id), c])),
         new Set(vigentes.filter((l) => l.tipoEditado).map((l) => String(l._id))),
     );
+    // EC-10: a categoria que a casa ensinou vence a sugerida pelo app.
+    aplicarRegras(classes, fatos, await regrasDaCasa(membros));
 
     const operacoes = [];
     let atualizados = 0;

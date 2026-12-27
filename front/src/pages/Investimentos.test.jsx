@@ -19,6 +19,7 @@ import {
   criarInvestimento, atualizarInvestimento, removerInvestimento,
 } from '../services/investments';
 
+vi.mock('../components/base/Navegacao', () => ({ default: () => null }));
 vi.mock('../services/investments', () => ({
   listarInvestimentos: vi.fn(),
   obterConfigInvestimento: vi.fn(),

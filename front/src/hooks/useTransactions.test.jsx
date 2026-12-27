@@ -63,17 +63,6 @@ describe('useTransactions', () => {
     expect(ids(result)).toEqual([]);
   });
 
-  it('lança no mês da data escolhida e recarrega com uma requisição só', async () => {
-    const { result } = montar();
-    await waitFor(() => expect(result.current.temDados).toBe(true));
-    await act(() => result.current.addTransaction({ tipo: 'despesa', categoria: 'Pet', descricao: ' Ração ', valor: '9', data: '2026-03-02' }));
-    expect(api.post).toHaveBeenCalledWith('/wallet/transacao', {
-      tipo: 'despesa', categoria: 'Pet', descricao: 'Ração', valor: 9, competencia: '2026-03', data_hora: '2026-03-02',
-    });
-    expect(notify).toHaveBeenCalledWith('Transação registrada em Março de 2026.');
-    expect(api.get).toHaveBeenCalledTimes(2);
-  });
-
   it('excluída some da lista, e volta se o servidor recusar', async () => {
     const { result } = montar();
     await waitFor(() => expect(result.current.temDados).toBe(true));

@@ -5,73 +5,42 @@ compõem componentes.
 
 ## Arquivos
 
-### `Dashboard.jsx`
-Página principal. Estado local relevante:
+### `Mes.jsx` (`/mes`, a principal)
 
-| Estado | Descrição |
-|--------|-----------|
-| `mesSelecionado` | "YYYY-MM" ativo; começa sempre no mês atual, sem persistir |
-| `transacoesMes`, `limites`, `temDados`, `erro` | De `useTransactions` |
-| `mesesDisponiveis` | Array "YYYY-MM" com dados no backend |
-| `paginaAtual` | Página da tabela de transações (15 por página) |
+Responde quanto ainda dá para gastar. A página só busca, filtra e distribui: **toda conta fica em `utils/mes`** e
+toda apresentação em `components/mes`.
 
-Dados derivados via `useMemo`: `transacoesPaginadas`,
-`kpiReceitas`, `kpiDespesas`, `kpiResultado`, `gastosAtuais`, `limites`,
-`despesasOrcamento`, `aporteMesSelecionado`.
+- **Dados:** extrato (`useTransactions`), contas (`useSincronizacaoBancaria`), assinaturas e espaço. Só mostra
+  números com todos carregados: sem as assinaturas, o valor livre sairia maior do que é. Se só elas falharem, a
+  tela aparece e diz que o que ainda vai cair não foi descontado.
+- **Limite:** o da casa menos o gasto menos as assinaturas previstas. Sem limite, mostra o gasto e convida a
+  definir; estourado, diz quanto passou. O filtro por pessoa não compara com o limite.
+- **Mês futuro** é só consulta de parcelas a vencer; mês passado não tem previsão nem "por dia".
+- **Falha:** sem dados, `AvisoFalha` no lugar dos números; com dados anteriores, acompanha os valores e avisa.
+- **Uma pessoa só** funciona inteira: o segundo círculo vira o convite.
 
-**Investimento não entra no orçamento.** `gastosAtuais` (`agregarGastosPorCategoria`),
-`despesasOrcamento` (`somarDespesasOrcaveis`), `limites` e `todasCategorias` filtram por
-`ehCategoriaDeGasto` — aporte é patrimônio, não consumo. `GoalCards` recebe
-`totalDespesas={despesasOrcamento}` e `acima` compara contra ele, **não** contra `kpiDespesas`.
+### `Lancamentos.jsx` (`/lancamentos`)
 
-**"Resultado do mês" no lugar do saldo encadeado (RP-9).** Os três KPIs saem de
-`calcularTotais` (`utils/movimentos`): receitas menos despesas do mês, sem herdar nada do mês
-anterior. Transferência, pagamento de fatura e aporte ficam fora dos dois lados. Saldo de
-verdade é o do cartão **Contas**.
+Lista por dia, com busca e filtros por pessoa, categoria e conta, que vêm e ficam no endereço (a tela Mês abre já
+filtrada). Trocar a categoria vale para qualquer lançamento; editar e excluir só aparecem nos próprios. Também
+abriga a importação de PDF e as categorias aprendidas.
 
-**Conexão bancária.** `useSincronizacaoBancaria({ onSincronizado })` alimenta o `ContasPanel`;
-ao terminar, `clearCache()` + recarga silenciosa. As contas vão também para o
-`TransactionList` (nome da conta) e a existência de conexão para o `ImportModal` (aviso de
-duplicação). Editar para ou de `Investimentos` também chama `refetchPatrimonio()`.
+### `Casa.jsx` (`/casa`, "Nossa casa")
 
-Fluxo de fetch:
-1. `fetchMesesDisponiveis` — GET /wallet/meses
-2. `fetchMesSelecionado` — extrato do mês, pelo cache de `services/extratos`
+Quem está na casa, contas e cartões de cada um, convite, conexão com o banco e o jeito de cada um. Blocos em
+`components/casa`.
 
-`visibilitychange` só busca com `visibilityState === 'visible'`: o evento também dispara ao sair.
+### `AceitarConvite.jsx` (`/convite`)
 
-Mês passado aceita lançamento, importação e aporte. Mês futuro aparece no grupo "Parcelas a vencer" e é
-só consulta. Nova Transação tem campo de data, e o mês do lançamento é o dela.
+Rota aberta, sem login obrigatório. O token chega em `#`, sai do endereço ao ser lido (`utils/convite`) e a página
+mostra quem convidou **antes** de qualquer confirmação. Sem login, a pessoa entra ou se cadastra e volta para cá.
 
-**Falha de carga:** sem dados do mês (`temDados` false), `AvisoFalha` entra no lugar de KPIs, metas e
-lista; com dados anteriores, acompanha os valores e diz que podem estar desatualizados. Patrimônio e meta
-de investimento têm o próprio estado de falha.
+### `Assinaturas.jsx` (`/assinaturas`)
 
-**Roteamento de aportes (decisão #5 / RW-1):** quando `categoria === 'Investimentos'` (modal
-Nova Transação) ou no modal Registrar Aporte, o `SeletorDestinoInvestimento` é renderizado e o
-destino é **obrigatório** — o handler bloqueia o save via `notify()` (nunca `window.alert`) e
-anexa `investimentoRef`/`novoDestino` ao payload. Estados: `txDestino`, `investDestino`,
-`importDestinos` (por `idLocal`). `handleConfirmImport` bloqueia o submit enquanto qualquer linha
-`Investimentos` selecionada estiver sem destino. Após a mutação, mantém o contrato de cache
-(`clearCache()` + `fetchMesSelecionado({ silent:true, skipCache:true })`).
-
-`sugestaoMensal` é carregado via `obterConfigInvestimento()` no mount e ao voltar para a aba. O
-`MetaInvestimentoCard` é exibido junto dos `GoalCards`, alimentado por `aporteMesSelecionado` e
-`sugestaoMensal`; o CTA navega para `/investimentos`.
-
-`aporteMesSelecionado` usa `somarAportes(transacoesMes)` de `utils/aportes` — mesma função da
-aba Investimentos, para as duas telas não mostrarem "Aporte do Mês" diferente. É aporte
-**líquido**: resgate (direção `entrada`) subtrai.
-
-**Total de patrimônio:** `portfolioTotal` (exibido no `InvestmentPanel`) é a soma dos ativos com
-rendimento; o saldo deles é recalculado pelo backend a partir do ledger
-(`recalcularSaldoDestino`). É buscado por `refetchPatrimonio()` (`listarInvestimentos`) no mount, ao voltar para a aba **e** após cada aporte
-feito no Dashboard — `handleSaveTransaction` (categoria `Investimentos`), `handleSaveInvestment` e
-`handleConfirmImport` (quando há linha `Investimentos`). Sem esse re-fetch o painel mostra o saldo
-do destino desatualizado até a próxima troca de aba.
+Só abriga o `SubscriptionPanel`, que ficava no Dashboard. O visual é da etapa 5.
 
 ### `Investimentos.jsx`
-**Shell + estado + composição (~640 linhas, das quais ~230 são o shell de navegação).**
+**Estado + composição.**
 Toda a apresentação vive em `components/investimentos/*` — ver o CLAUDE.md de lá. Antes o
 arquivo tinha 1603 linhas e nenhum teste; o redesenho
 (`docs/superpowers/specs/2026-08-17-investimentos-redesign-design.md`) quebrou em blocos com
@@ -101,8 +70,8 @@ recalculados) para aporte, CRUD de ativo, meta mensal e
 estados de carregamento/vazio. As suítes de `components/investimentos/` cobrem cada bloco
 isolado; esta cobre o que só existe na composição. Asserção de patrimônio precisa ser
 escopada pelo hero (`[data-variacao]`) — o total aparece de propósito também na leitura do
-gráfico. `patrimonio.integracao.test.jsx` monta Dashboard e Investimentos com os serviços reais
-(só o `api` é simulado) e garante que nenhuma das duas chama `/investments/goals`.
+gráfico. `patrimonio.integracao.test.jsx` monta a página com os serviços reais
+(só o `api` é simulado) e garante que ela não chama `/investments/goals`.
 
 Blocos entram com `Reveal` (`motion/`). Removidos no redesenho por serem código morto:
 `invFiltro`/`FilterBar`/`FilterChip` (declarados e nunca renderizados) e os estilos de
@@ -150,26 +119,26 @@ Transferência fica fora de receita e despesa, e o mês é sempre o da `competen
   formulário: salvar por cima apagaria o que existe.
 - **Categorias personalizadas**: no servidor, pelo `FinanceContext`. Remover pede confirmação e leva os
   lançamentos para `Outros`.
-- **Exportar**: não oferece mês futuro e não gera arquivo se algum mês falhar.
+- **Exportar**: não oferece mês futuro e não gera arquivo se algum mês falhar. No backup, o limite único do mês
+  sai em `limiteDoMes`, fora de `metas`.
 
 ### `Login.jsx` / `Register.jsx`
 Formulários de autenticação. Chamam `login()` / `register()` do `AuthContext`.
-Redirecionam para `/dashboard` em caso de sucesso.
+O login volta à rota pedida ou ao convite em aberto (`destinoAposEntrar`); sem nenhum dos dois, `/mes`.
 
 ### `Index.jsx`
 Landing page pública (`/`). Sem estado, sem fetch.
 
 ## Regras
 
-- **Não subir estado do Dashboard para o contexto global** — `mesSelecionado` é local à página.
-- `ITEMS_POR_PAGINA = 15` — constante no topo do arquivo; não hardcodar em
-  outro lugar.
+- **O mês aberto fica no endereço** (`hooks/useMesSelecionado`), não em contexto.
+- **Toda página de dentro começa por `<Casca titulo="...">`** (`components/base`): navegação, largura e título da
+  aba. Nenhuma página tem menu próprio.
+- **Do Dashboard antigo:** lançar virou o botão "Lançar" de qualquer tela; importar, em Lançamentos; metas, no
+  limite da tela Mês; assinaturas, em `/assinaturas`; patrimônio, meta e aporte, em Investimentos. Registrar aporte
+  é um novo lançamento com a categoria Investimentos. `/dashboard` redireciona para `/mes`.
 - `competenciaHoje()` retorna o mês atual em "YYYY-MM" — usar sempre que precisar
   do mês padrão sem depender de estado.
-- Não há mais saldo encadeado entre meses. Após uma mutação:
-  `clearCache()` + `fetchMesSelecionado({ silent: true, skipCache: true })`.
-- Styled-components do Dashboard usam variáveis `--dash-*`; os de Relatórios
-  usam `--rel-*`. Não misturar.
-- **Shell de navegação duplicado** entre as quatro páginas (sidebar + bottom nav + topbar).
-  É dívida assumida conscientemente no redesenho da aba Investimentos; extrair é item
-  separado de roadmap, não se resolve de passagem.
+- Não há mais saldo encadeado entre meses. Mutação chama `limparExtratos()`, e as telas abertas recarregam.
+- Relatórios, Investimentos e Configurações ainda declaram as variáveis antigas (`--dash-*`, `--rel-*`, `--cfg-*`)
+  num `AppContainer` dentro da `Casca`. É da etapa 5 trocá-las pelos tokens (passo a passo em `styles/CLAUDE.md`).

@@ -912,8 +912,8 @@ export default function Index() {
             <h3>Comece a organizar suas finanças agora. É grátis.</h3>
             <p>Crie sua conta em segundos e veja seu painel financeiro pronto para uso..</p>
             <CTAGroup>
-              <CTA to={authenticated ? '/dashboard' : '/register'}>
-                {authenticated ? 'Entrar no dashboard' : 'Cadastrar usuário'}
+              <CTA to={authenticated ? '/mes' : '/register'}>
+                {authenticated ? 'Abrir o Waltrix' : 'Cadastrar usuário'}
                 <ArrowRight size={18} />
               </CTA>
               <CTA to="/login" $secondary $dark={isDark}>Criar conta grátis</CTA>

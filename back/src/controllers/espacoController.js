@@ -22,6 +22,9 @@ module.exports = {
     /** GET /api/espaco */
     ver: responder((req) => espacoService.descrever(req.usuarioId), 'Erro ao carregar o espaço.'),
 
+    /** PATCH /api/espaco/preferencias  { cor?, formato? } */
+    definirPreferencias: responder((req) => espacoService.definirPreferencias(req.usuarioId, req.body), 'Não foi possível salvar o seu jeito.'),
+
     /** POST /api/espaco/convites  { email } */
     convidar: responder((req) => espacoService.convidar(req.usuarioId, req.body.email), 'Erro ao criar o convite.', 201),
 

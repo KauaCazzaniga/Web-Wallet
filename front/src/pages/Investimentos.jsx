@@ -1,18 +1,14 @@
 // Componente: Investimentos
-// Responsabilidade: shell da aba Investimentos — navegação, estado, chamadas de API e
+// Responsabilidade: aba Investimentos — estado, chamadas de API e
 //   composição dos blocos. Toda a apresentação vive em `components/investimentos/*`.
 // Depende de: AuthContext, ThemeContext, services/investments, utils/aportes,
 //   components/investimentos/*, motion/Reveal
 
 import React, { useState, useContext, useEffect, useCallback } from 'react';
 import styled from 'styled-components';
-import { useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../contexts/AuthContext';
 import { ThemeContext } from '../contexts/ThemeContext';
-import {
-  Home, TrendingUp, FileText, Settings, LogOut,
-  Moon, SunMedium, X, Wallet, CheckCircle, Menu,
-} from 'lucide-react';
+import { X, CheckCircle } from 'lucide-react';
 import {
   listarInvestimentos, criarInvestimento, atualizarInvestimento, removerInvestimento,
   obterConfigInvestimento, salvarConfigInvestimento,
@@ -21,9 +17,10 @@ import {
 import { derivarEvolucaoAportes, MESES_EVOLUCAO } from '../utils/aportes';
 import { APORTE_ATIVO_PAUSADO, MOTIVO_APORTE_PAUSADO, MOTIVO_EVOLUCAO_OCULTA } from '../constants/investimentos';
 import { competenciaHoje } from '../components/dashboard/dashboardUtils';
+import Casca from '../components/base/Casca';
+import { TituloTela } from '../components/base/Texto';
 import AvisoFalha from '../components/ui/AvisoFalha';
 import Reveal from '../motion/Reveal';
-import { DUR_CSS, EASE_CSS } from '../motion/tokens';
 import EvolucaoPatrimonialChart from '../components/investimentos/EvolucaoPatrimonialChart';
 import InvestimentosKpis from '../components/investimentos/InvestimentosKpis';
 import MetaInvestimentoPanel from '../components/investimentos/MetaInvestimentoPanel';
@@ -43,12 +40,10 @@ const NotaEvolucao = styled.p`
   font-size: 0.875rem; line-height: 1.5;
 `;
 
+// Só as cores antigas desta tela (etapa 5): a moldura é a Casca.
 const AppContainer = styled.div`
-  min-height: 100vh; display: flex;
-  font-family: "Outfit", "Nunito", sans-serif; color: var(--dash-heading);
-  background: ${p => p.$dark
-    ? 'radial-gradient(ellipse at 12% 18%, rgba(96,165,250,0.10), transparent 36%), radial-gradient(ellipse at 88% 72%, rgba(59,130,246,0.06), transparent 32%), linear-gradient(180deg, #000000 0%, #02030a 45%, #000000 100%)'
-    : '#ffffff'};
+  padding-top: 28px;
+  color: var(--dash-heading);
 
   --dash-shell:          ${p => p.$dark ? 'rgba(0,0,0,0.98)'      : '#ffffff'};
   --dash-surface:        ${p => p.$dark ? 'rgba(5,5,12,0.92)'     : '#ffffff'};
@@ -76,171 +71,11 @@ const AppContainer = styled.div`
 `;
 
 // ─────────────────────────────────────────────────────────────
-// SIDEBAR (shell duplicado entre as 4 páginas — dívida conhecida, item de roadmap)
-// ─────────────────────────────────────────────────────────────
-
-const Sidebar = styled.aside`
-  width: 240px; background: var(--dash-shell); border-right: 1px solid var(--dash-border);
-  display: flex; flex-direction: column; padding: 1.5rem 0; flex-shrink: 0;
-  backdrop-filter: blur(18px);
-  position: sticky; top: 0; height: 100vh; overflow-y: auto; align-self: flex-start;
-  @media (max-width: 768px) {
-    position: fixed; top: 0; left: 0; height: 100vh; z-index: 400; overflow-y: auto;
-    transform: ${p => p.$open ? 'translateX(0)' : 'translateX(-100%)'};
-    transition: transform ${DUR_CSS.base} ${EASE_CSS.out};
-    box-shadow: ${p => p.$open ? '4px 0 32px rgba(0,0,0,0.35)' : 'none'};
-  }
-  @media (prefers-reduced-motion: reduce) { transition: none; }
-`;
-const MobileOverlay = styled.div`
-  display: none;
-  @media (max-width: 768px) {
-    display: ${p => p.$visible ? 'block' : 'none'};
-    position: fixed; inset: 0;
-    background: rgba(0,0,0,0.5); z-index: 399; backdrop-filter: blur(2px);
-  }
-`;
-const LogoArea = styled.div`
-  display: flex; align-items: center; gap: 0.5rem; padding: 0 1.5rem;
-  font-size: 1.25rem; font-weight: 700; color: var(--dash-primary); margin-bottom: 2rem;
-`;
-const NavMenu = styled.nav`
-  flex: 1; padding: 0 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; position: relative;
-`;
-const NavItem = styled.button`
-  display: flex; align-items: center; gap: 0.75rem; padding: 0.72rem 1rem;
-  border: none; border-radius: 0.75rem; cursor: pointer; font-family: inherit;
-  transition: background ${DUR_CSS.fast} ${EASE_CSS.out}, box-shadow ${DUR_CSS.fast} ${EASE_CSS.out}, color ${DUR_CSS.fast} ${EASE_CSS.out};
-  width: 100%; text-align: left; font-size: 0.875rem; flex-shrink: 0;
-  background: ${p => p.$active ? 'var(--dash-primary-soft)' : 'transparent'};
-  color:      ${p => p.$active ? 'var(--dash-primary)'      : 'var(--dash-muted)'};
-  font-weight:${p => p.$active ? '600' : '400'};
-  box-shadow: ${p => p.$active
-    ? 'inset 0 0 0 1px var(--dash-border-strong), 0 4px 18px rgba(96,165,250,0.13)'
-    : 'none'};
-  &:hover { background: ${p => p.$active ? 'var(--dash-primary-soft)' : 'var(--dash-surface-muted)'}; }
-  svg { transition: transform ${DUR_CSS.fast} ${EASE_CSS.out}; flex-shrink: 0;
-    ${p => p.$active ? 'transform: scale(1.1);' : ''}
-  }
-  &:hover:not([disabled]) svg { transform: ${p => p.$active ? 'scale(1.1)' : 'translateX(2px) scale(1.08)'}; }
-  @media (prefers-reduced-motion: reduce) { transition: none; svg { transition: none; } }
-`;
-const SidebarFooter = styled.div`
-  padding: 1rem 0.75rem 0; margin-top: auto; display: grid; gap: 0.75rem;
-`;
-const LogoutButton = styled.button`
-  display: flex; align-items: center; gap: 0.75rem; width: 100%;
-  padding: 0.8rem 1rem; border: none; border-radius: 0.75rem; font-family: inherit;
-  background: var(--dash-danger-soft); color: #ef4444; cursor: pointer;
-  font-size: 0.9rem; font-weight: 600; text-align: left;
-  transition: filter ${DUR_CSS.fast} ${EASE_CSS.out};
-  box-shadow: inset 0 0 0 1px var(--dash-danger-border);
-  &:hover { filter: brightness(1.05); }
-`;
-const ThemeToggleBox = styled.button`
-  display: flex; align-items: center; justify-content: space-between; gap: 0.9rem; width: 100%;
-  padding: 0.82rem 1rem; border: none; border-radius: 0.95rem; cursor: pointer; font-family: inherit;
-  background: ${p => p.$dark ? 'rgba(10,24,44,.85)' : '#ffffff'}; color: var(--dash-heading);
-  box-shadow: ${p => p.$dark ? '0 14px 30px rgba(2,12,27,.28)' : '0 16px 28px rgba(15,23,42,.07)'};
-  border: 1px solid ${p => p.$dark ? 'rgba(96,165,250,.18)' : '#d1fae5'}; margin-top: 0.65rem;
-  transition: transform ${DUR_CSS.base} ${EASE_CSS.out}, box-shadow ${DUR_CSS.base} ${EASE_CSS.out};
-  &:hover { transform: translateY(-4px) scale(1.02); filter: brightness(1.05); }
-  @media (prefers-reduced-motion: reduce) { transition: none; &:hover { transform: none; } }
-`;
-const ThemeToggleMeta = styled.div`
-  display: flex; align-items: center; gap: 0.75rem;
-  span   { display: block; font-size: 0.76rem; color: var(--dash-muted); margin-top: 0.08rem; }
-  strong { display: block; font-size: 0.9rem; }
-`;
-const SwitchTrack = styled.div`
-  width: 3rem; height: 1.65rem; border-radius: 999px; position: relative;
-  background: ${p => p.$on ? 'linear-gradient(135deg,#93c5fd,#60a5fa)' : (p.$dark ? 'rgba(8,18,40,.9)' : '#d1fae5')};
-  transition: background ${DUR_CSS.base} ${EASE_CSS.out};
-`;
-const SwitchThumb = styled.div`
-  position: absolute; top: 0.17rem; left: ${p => p.$on ? '1.52rem' : '0.17rem'};
-  width: 1.3rem; height: 1.3rem; border-radius: 999px; background: #fff;
-  display: grid; place-items: center; color: ${p => p.$on ? '#2563eb' : '#64748b'};
-  transition: left ${DUR_CSS.base} ${EASE_CSS.out}; box-shadow: 0 4px 10px rgba(15,23,42,0.18);
-  @media (prefers-reduced-motion: reduce) { transition: none; }
-`;
-const ActiveBar = styled.div`
-  position: absolute; left: 0; width: 3px; height: 2.6rem;
-  border-radius: 0 6px 6px 0;
-  background: linear-gradient(180deg, #bfdbfe 0%, #60a5fa 100%);
-  box-shadow: 0 0 20px rgba(96, 165, 250, 0.65), 0 0 8px rgba(59, 130, 246, 0.4);
-  transition: top ${DUR_CSS.base} ${EASE_CSS.out}, opacity ${DUR_CSS.fast} ${EASE_CSS.out};
-  top: ${p => p.$index * (2.6 + 0.25)}rem;
-  opacity: ${p => p.$index >= 0 ? 1 : 0};
-`;
-
-const BottomNavBar = styled.nav`
-  display: none;
-  @media (max-width: 768px) {
-    display: flex;
-    position: fixed;
-    bottom: 0; left: 0; right: 0;
-    z-index: 500;
-    background: ${p => p.$dark ? 'rgba(5, 12, 26, 0.97)' : 'rgba(255, 255, 255, 0.97)'};
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border-top: 1px solid var(--dash-border);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-  }
-`;
-const BottomNavItem = styled.button`
-  flex: 1; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 3px;
-  padding: 0.75rem 0; border: none; background: transparent; font-family: inherit;
-  color: ${p => p.$active ? 'var(--dash-primary)' : 'var(--dash-muted)'};
-  font-size: 0.6rem; font-weight: ${p => p.$active ? '600' : '400'};
-  cursor: pointer; transition: color ${DUR_CSS.fast} ${EASE_CSS.out};
-  svg { transition: transform ${DUR_CSS.tap} ${EASE_CSS.out}; }
-  &:active svg { transform: scale(0.88); }
-  @media (prefers-reduced-motion: reduce) { transition: none; svg { transition: none; } }
-`;
-
-const INV_NAV_ITEMS = [
-  { id: 'dashboard', icon: Home,       label: 'Dashboard',     path: '/dashboard' },
-  { id: 'invest',   icon: TrendingUp,  label: 'Investimentos', path: '/investimentos' },
-  { id: 'reports',  icon: FileText,    label: 'Relatórios',    path: '/relatorios' },
-  { id: 'settings', icon: Settings,    label: 'Configurações', path: '/configuracoes' },
-];
-
-// ─────────────────────────────────────────────────────────────
 // LAYOUT PRINCIPAL
 // ─────────────────────────────────────────────────────────────
 
-const MainContent = styled.main`flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0;`;
-const TopBar = styled.header`
-  min-height: 64px; padding: 0 1.75rem; border-bottom: 1px solid var(--dash-border);
-  background: var(--dash-shell); backdrop-filter: blur(18px);
-  display: flex; align-items: center; justify-content: space-between;
-  flex-shrink: 0;
-  @media (max-width: 768px) { padding: 0.75rem 1rem; }
-`;
-const TopBarLeft = styled.div`display: flex; align-items: center; gap: 0.75rem;`;
-const MobileMenuBtn = styled.button`
-  display: none;
-  @media (max-width: 768px) {
-    display: flex; align-items: center; justify-content: center;
-    background: none; border: none; cursor: pointer;
-    color: var(--dash-muted); padding: 0.25rem;
-  }
-`;
-const PageTitle = styled.div`
-  h1 { font-size: 1.125rem; font-weight: 700; color: var(--dash-heading); }
-  p  { font-size: 0.8rem; color: var(--dash-muted); margin-top: 0.1rem; }
-`;
-const ContentArea = styled.div`
-  flex: 1; padding: 1.75rem; overflow-y: auto;
-  @media (max-width: 768px) {
-    padding: 1rem;
-    padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
-  }
-`;
 const ContentWrapper = styled.div`
-  max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem;
+  display: flex; flex-direction: column; gap: 1.5rem;
 `;
 
 const ToastContainer = styled.div`
@@ -260,17 +95,7 @@ const Toast = styled.div`
 // ─────────────────────────────────────────────────────────────
 
 export default function Investimentos() {
-  const navigate   = useNavigate();
-  const location   = useLocation();
-  const { logout } = useContext(AuthContext);
-  const { isDark, toggleTheme } = useContext(ThemeContext);
-
-  const activeTab = React.useMemo(() => {
-    if (location.pathname.startsWith('/investimentos')) return 'invest';
-    if (location.pathname.startsWith('/relatorios')) return 'reports';
-    if (location.pathname.startsWith('/configuracoes')) return 'settings';
-    return 'dashboard';
-  }, [location.pathname]);
+  const { isDark } = useContext(ThemeContext);
 
   // Competência corrente. Usa o helper canônico (hora LOCAL) — `toISOString()` é UTC e
   // viraria o mês cedo demais no fuso do Brasil, desalinhando do backend nos dias 30/31.
@@ -288,7 +113,6 @@ export default function Investimentos() {
   const [saving, setSaving]               = useState(false);
 
   // ── UI ────────────────────────────────────────────────────
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast]             = useState({ show: false, message: '', type: 'success' });
 
   // ── Modais ────────────────────────────────────────────────
@@ -501,63 +325,10 @@ export default function Investimentos() {
   // RENDER
   // ─────────────────────────────────────────────────────────
   return (
+    <Casca titulo="Investimentos">
     <AppContainer $dark={isDark}>
-
-      {/* ── Sidebar ── */}
-      <MobileOverlay $visible={sidebarOpen} onClick={() => setSidebarOpen(false)} />
-      <Sidebar $open={sidebarOpen}>
-        <LogoArea><Wallet size={22} aria-hidden="true" /> Waltrix</LogoArea>
-        <NavMenu>
-          <ActiveBar $index={1} />
-          <NavItem onClick={() => { navigate('/dashboard'); setSidebarOpen(false); }}>
-            <Home size={17} aria-hidden="true" /> Dashboard
-          </NavItem>
-          <NavItem $active onClick={() => setSidebarOpen(false)}>
-            <TrendingUp size={17} aria-hidden="true" /> Investimentos
-          </NavItem>
-          <NavItem onClick={() => { navigate('/relatorios'); setSidebarOpen(false); }}>
-            <FileText size={17} aria-hidden="true" /> Relatórios
-          </NavItem>
-          <NavItem onClick={() => { navigate('/configuracoes'); setSidebarOpen(false); }}>
-            <Settings size={17} aria-hidden="true" /> Configurações
-          </NavItem>
-        </NavMenu>
-        <SidebarFooter>
-          <ThemeToggleBox onClick={toggleTheme} title="Alternar tema" $dark={isDark}>
-            <ThemeToggleMeta>
-              {isDark ? <Moon size={18} color="#93c5fd" /> : <SunMedium size={18} color="#059669" />}
-              <div>
-                <strong>Mode</strong>
-                <span>{isDark ? 'Dark Mode' : 'Light Mode'}</span>
-              </div>
-            </ThemeToggleMeta>
-            <SwitchTrack $on={isDark} $dark={isDark}>
-              <SwitchThumb $on={isDark}>
-                {isDark ? <Moon size={12} /> : <SunMedium size={12} />}
-              </SwitchThumb>
-            </SwitchTrack>
-          </ThemeToggleBox>
-          <LogoutButton onClick={logout} title="Sair">
-            <LogOut size={18} aria-hidden="true" /> Sair
-          </LogoutButton>
-        </SidebarFooter>
-      </Sidebar>
-
-      {/* ── Main ── */}
-      <MainContent>
-        <TopBar>
-          <TopBarLeft>
-            <MobileMenuBtn onClick={() => setSidebarOpen(true)} aria-label="Abrir menu">
-              <Menu size={22} aria-hidden="true" />
-            </MobileMenuBtn>
-            <PageTitle>
-              <h1>Investimentos</h1>
-            </PageTitle>
-          </TopBarLeft>
-        </TopBar>
-
-        <ContentArea>
           <ContentWrapper>
+            <TituloTela>Investimentos</TituloTela>
 
             {loading ? (
               <LoadingBox>
@@ -624,21 +395,6 @@ export default function Investimentos() {
             )}
 
           </ContentWrapper>
-        </ContentArea>
-      </MainContent>
-
-      <BottomNavBar $dark={isDark}>
-        {INV_NAV_ITEMS.map(item => (
-          <BottomNavItem
-            key={item.id}
-            $active={activeTab === item.id}
-            onClick={() => navigate(item.path)}
-          >
-            <item.icon size={20} aria-hidden="true" />
-            {item.label}
-          </BottomNavItem>
-        ))}
-      </BottomNavBar>
 
       {/* ── Toasts ── */}
       {toast.show && (
@@ -682,5 +438,6 @@ export default function Investimentos() {
       />
 
     </AppContainer>
+    </Casca>
   );
 }

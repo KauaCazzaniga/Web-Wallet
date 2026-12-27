@@ -45,5 +45,5 @@ backend deixaria o botão "Aportar" desabilitado.
 - Ao adicionar nova subcategoria de gasto fixo, adicionar **apenas** no array
   `GASTOS_FIXOS` — `GASTOS_FIXOS_MAP` e helpers derivam automaticamente.
 - Categorias regulares (`Alimentação`, `Transporte`, etc.) **não ficam aqui** —
-  estão em `CAT_ICONS` dentro de `Dashboard.jsx` pois são usadas apenas lá.
+  estão em `CAT_ICONS`, em `components/dashboard/dashboardUtils.js`.
 - Não exportar valores inline — todos os exports devem ter nome explícito.

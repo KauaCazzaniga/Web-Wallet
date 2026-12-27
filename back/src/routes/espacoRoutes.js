@@ -15,6 +15,7 @@ const limite = limitePorPessoa();
 router.use(authMiddleware);
 
 router.get('/', ctrl.ver);
+router.patch('/preferencias', validate(schemas.preferencias), ctrl.definirPreferencias);
 // O token vai no corpo, e não na URL, para não ficar em log de acesso.
 router.post('/convites/consultar', limite, validate(schemas.tokenDeConvite), ctrl.consultar);
 router.post('/convites/aceitar', limite, validate(schemas.tokenDeConvite), ctrl.aceitar);

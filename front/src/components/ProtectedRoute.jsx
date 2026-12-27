@@ -1,27 +1,18 @@
+// Componente: ProtectedRoute
+// Responsabilidade: só mostra a tela com sessão aberta. Sem ela, leva ao login e guarda o endereço
+//   pedido (`state.de`), para a pessoa voltar a ele depois de entrar.
+// Depende de: AuthContext, react-router-dom
+
 import React, { useContext } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../contexts/AuthContext';
+import CarregandoPagina from './CarregandoPagina';
 
 export const ProtectedRoute = ({ children }) => {
     const { authenticated, loading } = useContext(AuthContext);
+    const { pathname, search } = useLocation();
 
-    // Enquanto o App verifica o LocalStorage, mostramos um "Carregando"
-    if (loading) {
-        return (
-            <div style={{
-                display: 'flex', height: '100vh', justifyContent: 'center',
-                alignItems: 'center', background: '#0f172a', color: 'white'
-            }}>
-                Cargando autenticação...
-            </div>
-        );
-    }
-
-    // Se não estiver autenticado, redireciona para o login
-    if (!authenticated) {
-        return <Navigate to="/login" />;
-    }
-
-    // Se estiver tudo ok, renderiza a página protegida
+    if (loading) return <CarregandoPagina />;
+    if (!authenticated) return <Navigate to="/login" replace state={{ de: pathname + search }} />;
     return children;
 };

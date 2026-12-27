@@ -1,0 +1,187 @@
+// Testes: tela Nossa casa
+// Domínio: Espaco: convite com link de uma vez só, contas de cada um, chaves do banco e o jeito de cada um.
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import api from '../services/api';
+import { limparTentativas } from '../hooks/useSincronizacaoBancaria';
+import { ANA, BIA, ESPACO, SOZINHA, erroHttp, renderizar, simularApi } from '../testes/renderizar';
+import Casa from './Casa';
+
+vi.mock('../services/api', () => ({
+  default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn(), defaults: { headers: {} } },
+}));
+
+const TOKEN = 'tok3n-'.repeat(6);
+const SEGREDO = 'segredo-muito-secreto';
+const UUID = '11111111-2222-4333-8444-555555555555';
+const SEM_CHAVES = { origem: null, configurado: false, quantidadeDeConexoes: 0, podeCadastrar: true, atualizadoEm: null };
+const COM_CHAVES = { origem: 'cadastro', configurado: true, quantidadeDeConexoes: 1, podeCadastrar: true, atualizadoEm: '2026-12-01' };
+const conta = (id, usuario_id, extra = {}) => ({
+  _id: id, usuario_id, banco: `Banco ${id}`, tipo: 'corrente', numeroFinal: '11', saldo: 100, conjunta: false, repetida: false, ...extra,
+});
+
+const montar = (rotas = {}) => {
+  const servidor = simularApi(api, {
+    'GET /espaco': ESPACO,
+    'GET /categorias': { categorias: [] },
+    'GET /contas': { contas: [] },
+    'GET /pluggy/status': { disponivel: false },
+    'GET /pluggy/credenciais': SEM_CHAVES,
+    ...rotas,
+  });
+  renderizar(<Casa />, { rota: '/casa' });
+  return { ...servidor, user: userEvent.setup() };
+};
+const de = (chamadas, metodo) => chamadas.filter((c) => c.rota.startsWith(metodo));
+
+beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); limparTentativas(); });
+
+describe('Convite', () => {
+  it('mostra o link uma única vez, com o token só no fragmento, e deixa cancelar', async () => {
+    let convite = null;
+    const { chamadas, user } = montar({
+      'GET /espaco': () => ({ ...SOZINHA, convite }),
+      'POST /espaco/convites': ({ email }) => {
+        convite = { id: 'k1', email, expiraEm: '2027-01-02T00:00:00.000Z' };
+        return { convite, token: TOKEN };
+      },
+      'DELETE /espaco/convites/k1': () => { convite = null; return {}; },
+    });
+    await user.type(await screen.findByLabelText('E-mail da pessoa'), 'bia@exemplo.com');
+    await user.click(screen.getByRole('button', { name: 'Criar convite' }));
+
+    const link = new URL((await screen.findByLabelText('Link do convite')).value);
+    expect(link.pathname + link.search).toBe('/convite');
+    expect(link.hash).toBe(`#${TOKEN}`);
+    // Em nenhum armazenamento do navegador: recarregar já não mostra.
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(TOKEN);
+
+    await user.click(screen.getByRole('button', { name: 'Copiar link' }));
+    expect(await navigator.clipboard.readText()).toBe(link.href);
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar convite' }));
+    expect(await screen.findByLabelText('E-mail da pessoa')).toBeInTheDocument();
+    expect(de(chamadas, 'DELETE')).toHaveLength(1);
+  });
+
+  it('convite já criado aparece sem o link, com o caminho para criar outro', async () => {
+    montar({ 'GET /espaco': { ...SOZINHA, convite: { id: 'k1', email: 'bia@exemplo.com', expiraEm: '2027-01-02' } } });
+    expect(await screen.findByText('bia@exemplo.com')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Link do convite')).not.toBeInTheDocument();
+    expect(screen.getByText(/cancele e crie outro/)).toBeInTheDocument();
+  });
+
+  it('e-mail inválido é avisado no campo, sem ir ao servidor', async () => {
+    const { chamadas, user } = montar({ 'GET /espaco': SOZINHA });
+    const campo = await screen.findByLabelText('E-mail da pessoa');
+    await user.type(campo, 'bia');
+    await user.click(screen.getByRole('button', { name: 'Criar convite' }));
+    expect(campo).toBeInvalid();
+    expect(de(chamadas, 'POST')).toHaveLength(0);
+  });
+
+  it('com a casa formada não há convite a fazer', async () => {
+    montar();
+    expect(await screen.findByRole('region', { name: 'Contas de Bia' })).toBeInTheDocument();
+    expect(screen.queryByText(/Convide quem divide/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Contas de cada um', () => {
+  it('só a dona marca a conta como conjunta; a do outro diz que é, sem controle', async () => {
+    const contas = [conta('A', ANA.id), conta('B', BIA.id, { conjunta: true })];
+    const { chamadas, user } = montar({
+      'GET /contas': () => ({ contas }),
+      'PATCH /contas/A': ({ conjunta }) => { contas[0] = { ...contas[0], conjunta }; return {}; },
+    });
+    const minhas = within(await screen.findByRole('region', { name: 'Contas de Ana' }));
+    const dela = within(screen.getByRole('region', { name: 'Contas de Bia' }));
+    expect(await dela.findByText(/Conjunta/)).toBeInTheDocument();
+    expect(dela.queryByRole('checkbox')).not.toBeInTheDocument();
+    await user.click(minhas.getByRole('checkbox', { name: 'Conta conjunta: Banco A, final 11' }));
+    await waitFor(() => expect(minhas.getByRole('checkbox')).toBeChecked());
+    expect(de(chamadas, 'PATCH')[0].corpo).toEqual({ conjunta: true });
+  });
+
+  it('avisa quando os dois conectaram a mesma conta', async () => {
+    montar({ 'GET /contas': { contas: [conta('A', ANA.id, { repetida: true })] } });
+    expect(await screen.findByText(/Bia também conectou esta conta, e os lançamentos entram em dobro/)).toBeInTheDocument();
+  });
+});
+
+describe('Conectar bancos', () => {
+  const preencher = async (user) => {
+    const janela = within(screen.getByRole('dialog'));
+    await user.type(janela.getByLabelText('Client ID'), UUID);
+    await user.type(janela.getByLabelText('Client Secret'), SEGREDO);
+    await user.type(janela.getByLabelText('Códigos das conexões'), UUID);
+    await user.click(janela.getByRole('button', { name: 'Conferir e conectar' }));
+  };
+
+  it('o segredo é digitado oculto, enviado uma vez e nunca reexibido', async () => {
+    const { chamadas, user } = montar({ 'PUT /pluggy/credenciais': COM_CHAVES });
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar as chaves' }));
+    expect(screen.getByLabelText('Client Secret')).toHaveAttribute('type', 'password');
+    await preencher(user);
+    expect(await screen.findByRole('button', { name: 'Trocar chaves ou bancos' })).toBeInTheDocument();
+    expect(de(chamadas, 'PUT')[0].corpo).toEqual({ clientId: UUID, clientSecret: SEGREDO, itemIds: [UUID] });
+
+    await user.click(screen.getByRole('button', { name: 'Trocar chaves ou bancos' }));
+    expect(screen.getByLabelText('Client Secret')).toHaveValue('');
+    expect(document.body.innerHTML).not.toContain(SEGREDO);
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(SEGREDO);
+  });
+
+  it('chave recusada mantém o formulário aberto com o motivo', async () => {
+    const { user } = montar({ 'PUT /pluggy/credenciais': erroHttp(400, 'A Pluggy não aceitou essas chaves.') });
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar as chaves' }));
+    await preencher(user);
+    expect(await within(screen.getByRole('dialog')).findByText('A Pluggy não aceitou essas chaves.')).toBeInTheDocument();
+  });
+
+  it('testar diz o resultado; desconectar confirma antes', async () => {
+    let situacao = COM_CHAVES;
+    const { chamadas, user } = montar({
+      'GET /pluggy/credenciais': () => situacao,
+      'POST /pluggy/credenciais/testar': { ok: true, erro: null },
+      'DELETE /pluggy/credenciais': () => { situacao = SEM_CHAVES; return {}; },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Testar conexão' }));
+    expect(await screen.findByText(/Tudo certo/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Desconectar' }));
+    expect(de(chamadas, 'DELETE')).toHaveLength(0);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desconectar' }));
+    expect(await screen.findByRole('button', { name: 'Cadastrar as chaves' })).toBeInTheDocument();
+  });
+
+  it('quem ainda não pode cadastrar vê o porquê e a alternativa', async () => {
+    montar({ 'GET /espaco': SOZINHA, 'GET /pluggy/credenciais': { ...SEM_CHAVES, podeCadastrar: false } });
+    expect(await screen.findByText(/abre quando a casa tem duas pessoas/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cadastrar as chaves' })).not.toBeInTheDocument();
+  });
+});
+
+describe('O jeito de cada um', () => {
+  it('muda só o de quem está usando, e a aparência acompanha', async () => {
+    const { chamadas, user } = montar({
+      'PATCH /espaco/preferencias': ({ cor }) => ({ ...ESPACO, membros: [{ ...ANA, cor }, BIA] }),
+    });
+    const jeito = within(await screen.findByRole('region', { name: 'O jeito de cada um' }));
+    expect(document.documentElement.dataset.jeito).toBe('azul');
+    await user.click(jeito.getByRole('button', { name: 'Rosa' }));
+    await waitFor(() => expect(document.documentElement.dataset.jeito).toBe('rosa'));
+    expect(de(chamadas, 'PATCH')[0].corpo).toEqual({ cor: 'rosa' });
+    // As duas com a mesma cor: a tela explica como continuam diferentes.
+    expect(jeito.getByText(/num tom mais escuro/)).toBeInTheDocument();
+  });
+
+  it('se não guardar, volta ao que era e avisa', async () => {
+    const { user } = montar({ 'PATCH /espaco/preferencias': erroHttp(500) });
+    const jeito = within(await screen.findByRole('region', { name: 'O jeito de cada um' }));
+    await user.click(jeito.getByRole('button', { name: 'Rosa' }));
+    expect(await screen.findByText(/Não foi possível guardar a sua escolha/)).toBeInTheDocument();
+    expect(document.documentElement.dataset.jeito).toBe('azul');
+  });
+});

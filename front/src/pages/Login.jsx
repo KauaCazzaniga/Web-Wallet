@@ -5,6 +5,7 @@ import styled, { keyframes, css } from 'styled-components';
 
 import { AuthContext } from '../contexts/AuthContext';
 import { ThemeContext } from '../contexts/ThemeContext';
+import { destinoAposEntrar } from '../utils/convite';
 
 // ── Animações ─────────────────────────────────────────────────────────────────
 const gridPulse = keyframes`
@@ -365,7 +366,7 @@ export default function Login() {
     try {
       const result = await login(email, password);
       if (result.success) {
-        navigate('/dashboard');
+        navigate(destinoAposEntrar(location.state), { replace: true });
       } else {
         setError(result.error || 'E-mail ou senha incorretos. Verifique seus dados.');
         // Backend retorna 403 com mensagem de e-mail não verificado

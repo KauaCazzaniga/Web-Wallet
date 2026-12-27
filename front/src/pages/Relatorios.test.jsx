@@ -12,6 +12,7 @@ import { esquecerExtratos, obterExtrato, limparExtratos } from '../services/extr
 import { getCurrentMonthKey, listarNomesDeMeses, shiftMonthKey } from '../utils/relatorioCalc';
 import Relatorios from './Relatorios';
 
+vi.mock('../components/base/Navegacao', () => ({ default: () => null }));
 vi.mock('../services/api', () => ({ default: { get: vi.fn() } }));
 
 const atual = getCurrentMonthKey();

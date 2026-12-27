@@ -186,6 +186,17 @@ const conviteSchema = Joi.object({
     }),
 });
 
+/** Só da própria pessoa: não existe campo para dizer de quem é. */
+const preferenciasSchema = Joi.object({
+    cor: Joi.string().valid('azul', 'rosa').messages({ '*': 'Escolha azul ou rosa.' }),
+    formato: Joi.string().valid('linhas', 'blocos').messages({ '*': 'Escolha linhas ou blocos.' }),
+}).min(1).messages({ 'object.min': 'Informe a cor ou o formato.' });
+
+const regraCategoriaSchema = Joi.object({
+    transacaoId: Joi.string().hex().length(24).required().messages({ '*': 'Lançamento inválido.' }),
+    categoria: categoriaSchema.required(),
+});
+
 const tokenDeConviteSchema = Joi.object({
     token: Joi.string().max(200).required().messages({ '*': 'Convite inválido.' }),
 });
@@ -216,6 +227,8 @@ module.exports = {
         editarCategoria: editarCategoriaSchema,
         investmentConfig: investmentConfigSchema,
         convite: conviteSchema,
+        preferencias: preferenciasSchema,
+        regraCategoria: regraCategoriaSchema,
         tokenDeConvite: tokenDeConviteSchema,
         editarConta: editarContaSchema,
         credencialPluggy: credencialPluggySchema,

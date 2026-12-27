@@ -2,14 +2,23 @@
 // Responsabilidade: Indicador da meta de investimento mensal — compara o aportado no mês
 //   com a sugestão (renda × percentual) usando semântica de cores INVERTIDA: abaixo do
 //   alvo = vermelho/"falta investir"; no/acima = verde/elogio; renda não configurada = neutro + CTA.
-// Depende de: dashboardStyles (Panel, PanelHeader), styled-components
+// Depende de: styled-components
 
 import React from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import { AlertTriangle, Sparkles } from 'lucide-react';
-import { Panel, PanelHeader } from './dashboardStyles';
 import AvisoFalha from '../ui/AvisoFalha';
 import { EASE_CSS } from '../../motion/tokens';
+
+const Panel = styled.div`
+  background: var(--dash-surface); padding: 1.5rem; border-radius: 1rem;
+  border: 1px solid var(--dash-border); box-shadow: var(--dash-soft-shadow);
+`;
+const PanelHeader = styled.div`
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 1.25rem; width: 100%;
+  h3 { font-size: 0.95rem; font-weight: 700; color: var(--dash-heading); letter-spacing: -0.01em; }
+`;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
 /** Formata um número como moeda BRL, arredondando antes para evitar floats crus. */

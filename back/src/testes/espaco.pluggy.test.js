@@ -333,3 +333,20 @@ describe('EC-9 — uma sincronização por vez no espaço', () => {
     expect(banco.docs(ConexaoBancaria).every((c) => !c.sincronizandoDesde)).toBe(true);
   });
 });
+
+describe('EC-10 — categoria aprendida na sincronização', () => {
+  it('vale para lançamentos novos das duas pessoas e a sincronização não a desfaz', async () => {
+    await casal();
+    mundo[ITEM_ANA].transacoes = [pix('p1', 'DEBIT', CPF.ana, CPF.estranho, { description: 'Pix enviado Carlos Lima' })];
+    await sincronizar(ANA);
+    const r = await pedir(ANA, 'POST', '/regras-categoria', { transacaoId: String(lancamento('p1')._id), categoria: 'Saúde' });
+    expect(r.status).toBe(201);
+
+    mundo[ITEM_BIA].transacoes = [pix('p2', 'DEBIT', CPF.bia, CPF.estranho, { description: 'PIX CARLOS LIMA 99988877766', amount: -35 })];
+    await sincronizar(BIA);
+    agora = new Date(AGORA.getTime() + 60 * 60 * 1000);
+    await sincronizar(ANA);
+    expect([lancamento('p1').categoria, lancamento('p2').categoria]).toEqual(['Saúde', 'Saúde']);
+    expect(lancamento('p2').categoriaEditada).toBe(false);
+  });
+});

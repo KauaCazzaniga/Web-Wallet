@@ -1,5 +1,6 @@
 // Serviço: categoriaService
-// Responsabilidade: trocar o nome de uma categoria em tudo que o guarda (lançamentos e orçamentos).
+// Responsabilidade: trocar o nome de uma categoria em tudo que o guarda (lançamentos, orçamentos e
+//   categorias aprendidas).
 //   No espaço, vale para as duas pessoas: a categoria é da casa.
 // Depende de: models Lancamento/Orcamento, services/ledgerService, utils/lancamentos e escopo
 
@@ -8,6 +9,7 @@
 const Lancamento = require('../models/Lancamento');
 const Orcamento = require('../models/Orcamento');
 const ledger = require('./ledgerService');
+const { trocarCategoriaDasRegras } = require('./regraCategoriaService');
 const { competenciaDe } = require('../utils/lancamentos');
 const { filtroDono } = require('../utils/escopo');
 
@@ -47,6 +49,7 @@ const materializarLimitesArquivados = async (donos, de, para) => {
 const trocarCategoria = async (donos, de, para) => {
     if (de === para) return;
     await Lancamento.updateMany({ ...filtroDono(donos), categoria: de }, { $set: { categoria: para || CATEGORIA_PADRAO } });
+    await trocarCategoriaDasRegras(donos, de, para);
 
     for (const { _id, limites } of await Orcamento.find(filtroDono(donos)).lean()) {
         if (!limites.some((l) => l.categoria === de)) continue;

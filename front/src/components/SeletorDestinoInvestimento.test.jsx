@@ -31,7 +31,7 @@ describe('SeletorDestinoInvestimento', () => {
     expect(onChange).toHaveBeenLastCalledWith(null);
 
     await user.type(screen.getByLabelText('Nome do ativo'), 'CDB Banco X');
-    await user.type(screen.getByLabelText('Taxa do ativo'), '12');
+    await user.type(screen.getByLabelText('Taxa do ativo (%)'), '12');
     expect(onChange).toHaveBeenLastCalledWith({
       novoDestino: { destinoTipo: 'ativo', nome: 'CDB Banco X', tipo: 'CDB', taxa: 12 },
     });

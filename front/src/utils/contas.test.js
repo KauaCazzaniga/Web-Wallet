@@ -2,7 +2,7 @@
 // Domínio: contas bancárias e textos da sincronização.
 
 import { describe, it, expect } from 'vitest';
-import { formatarMomento, resumirSincronizacao, rotuloConta, separarContas } from './contas';
+import { formatarMomento, resumirSincronizacao, rotuloConta, separarContas, resumirContas } from './contas';
 
 describe('separarContas', () => {
   it('nunca mistura dívida de cartão com dinheiro disponível', () => {
@@ -57,5 +57,19 @@ describe('resumirSincronizacao', () => {
     const texto = resumirSincronizacao([{ situacao: 'ocupada' }]);
     expect(texto).toMatch(/em andamento/);
     expect(texto).not.toMatch(/Não foi possível/);
+  });
+});
+
+describe('resumirContas', () => {
+  const conta = (o) => ({ banco: 'Exemplo', tipo: 'corrente', numeroFinal: '1234', saldo: 100, repetida: false, usuario_id: 'a', ...o });
+  it('conta que as duas pessoas conectaram conta uma vez só', () => {
+    const r = resumirContas([conta({ repetida: true }), conta({ repetida: true, usuario_id: 'b' }), conta({ numeroFinal: '9' })]);
+    expect(r).toMatchObject({ disponivel: 200, temRepetida: true });
+    expect(r.bancarias).toHaveLength(2);
+  });
+  it('fatura fica à parte do saldo, e o filtro vale para os dois', () => {
+    const lista = [conta(), conta({ tipo: 'cartao', saldo: 900, fatura: { valor: 40 } }), conta({ usuario_id: 'b', saldo: 7 })];
+    expect(resumirContas(lista)).toMatchObject({ disponivel: 107, faturas: 40, temRepetida: false });
+    expect(resumirContas(lista, (c) => c.usuario_id === 'b')).toMatchObject({ disponivel: 7, faturas: 0 });
   });
 });
