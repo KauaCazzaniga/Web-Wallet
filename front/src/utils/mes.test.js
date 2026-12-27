@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   assinaturasPrevistas, dividirGastos, limiteDaCasa, montarCategorias, montarEhDe, quantoDaParaGastar,
+  fraseDoMes, nomeDoMes, opcoesDeMes,
 } from './mes';
 
 const HOJE = '2026-12-26';
@@ -140,5 +141,42 @@ describe('gasto por categoria', () => {
 
   it('sem limite, resta é null', () => {
     expect(montarCategorias({ transacoes: [gasto(10)] })[0]).toMatchObject({ limite: null, resta: null });
+  });
+});
+
+describe('meses oferecidos', () => {
+  const hoje = '2026-12-26';
+  it('o futuro só aparece quando já tem parcela, e a seta pula mês vazio', () => {
+    const p = opcoesDeMes({ mes: '2026-12', meses: ['2026-11', '2027-02', '2026-12'], hoje });
+    expect(p).toEqual({ passados: ['2026-12', '2026-11'], futuros: ['2027-02'], anterior: '2026-11', proximo: '2027-02' });
+    expect(opcoesDeMes({ mes: '2027-02', meses: ['2027-02'], hoje }).proximo).toBeNull();
+  });
+  it('para trás é livre e a volta passa mês a mês', () => {
+    expect(opcoesDeMes({ mes: '2026-01', meses: [], hoje })).toMatchObject({ anterior: '2025-12', proximo: '2026-02' });
+  });
+  it('diz o ano só quando é outro', () => {
+    expect([nomeDoMes('2026-03', hoje), nomeDoMes('2027-01', hoje)]).toEqual(['março', 'janeiro de 2027']);
+  });
+});
+
+describe('a frase da tela', () => {
+  const hoje = '2026-12-26';
+  const frase = (conta, mes = '2026-12', dois = true) => {
+    const f = fraseDoMes({ conta: { limite: 100, gasto: 0, previsto: 0, resta: 100, ...conta }, mes, hoje, dois });
+    return `${f.frase} ${f.valor} ${f.tom}`;
+  };
+  it('muda com a situação do limite', () => {
+    expect(frase({ gasto: 40, resta: 60 })).toBe('Em dezembro, vocês ainda podem gastar 60 normal');
+    expect(frase({ gasto: 130, resta: -30 })).toBe('Em dezembro, vocês passaram do limite em 30 alerta');
+    expect(frase({ gasto: 90, previsto: 30, resta: -20 })).toBe('Em dezembro, com o que ainda vai cair, vocês passam do limite em 20 alerta');
+    expect(frase({ limite: null, gasto: 70, resta: null })).toBe('Em dezembro, vocês já gastaram 70 normal');
+  });
+  it('mês passado é conta fechada e futuro é só parcela a vencer', () => {
+    expect(frase({ gasto: 40, resta: 60 }, '2026-11')).toBe('Em novembro, sobrou do limite 60 normal');
+    expect(frase({ limite: null, gasto: 40, resta: null }, '2026-11')).toBe('Em novembro, vocês gastaram 40 normal');
+    expect(frase({ gasto: 40, resta: 60 }, '2027-01')).toBe('Parcelas a vencer em janeiro de 2027 40 normal');
+  });
+  it('fala no singular com quem usa sozinho', () => {
+    expect(frase({}, '2026-12', false)).toBe('Em dezembro, você ainda pode gastar 100 normal');
   });
 });

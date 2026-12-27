@@ -10,7 +10,7 @@ import { resumirSincronizacao } from '../utils/contas';
 /** Uma tentativa automática por conexão nesse intervalo, mesmo que ela falhe. */
 export const INTERVALO_AUTOMATICO_MS = 15 * 60 * 1000;
 
-// No módulo, e não no hook: sair e voltar ao Dashboard remonta o componente, e uma conexão
+// No módulo, e não no hook: trocar de tela remonta o componente, e uma conexão
 // com erro continua com `precisaSincronizar: true`. Sem esta memória cada volta dispararia
 // de novo.
 const ultimasTentativas = new Map();
@@ -29,11 +29,11 @@ function classificarFalha(erro) {
 
 /**
  * @param {{ onSincronizado?: Function }} opcoes - chamado quando há dados novos para reler
- *   (o Dashboard limpa o cache e recarrega o mês em silêncio)
+ *   (as telas limpam o cache de extratos, que recarrega o mês em silêncio)
  * @returns {{ disponivel: boolean, configurado: boolean, conexoes: object[], contas: object[],
  *   totalDisponivel: number, totalCartoes: number, carregandoContas: boolean, erroContas: boolean,
  *   sincronizando: boolean, conexaoAtual: string|null, mensagem: string,
- *   sincronizarAgora: Function, recarregarContas: Function }}
+ *   sincronizarAgora: Function, recarregarContas: Function, verificar: Function }}
  */
 export function useSincronizacaoBancaria({ onSincronizado } = {}) {
   const [status, setStatus] = useState(null);
@@ -117,33 +117,35 @@ export function useSincronizacaoBancaria({ onSincronizado } = {}) {
     setSincronizando(false);
   }, [lerStatus, recarregarContas]);
 
+  /** Lê as contas e a situação e, se os dados estiverem velhos, sincroniza. */
+  const verificar = useCallback(async () => {
+    // As contas são da casa: aparecem mesmo para quem não conectou nenhum banco.
+    recarregarContas();
+    let dados;
+    try {
+      dados = await lerStatus();
+    } catch {
+      return; // Sem status, a tela segue sem o botão de atualizar.
+    }
+    if (!montadoRef.current || !dados?.disponivel || !dados.configurado || !dados.precisaSincronizar) return;
+
+    const agora = Date.now();
+    await executar((dados.conexoes || []).filter(({ id }) => {
+      const ultima = ultimasTentativas.get(id);
+      return ultima === undefined || agora - ultima >= INTERVALO_AUTOMATICO_MS;
+    }), { forcarColeta: false });
+  }, [executar, lerStatus, recarregarContas]);
+
   useEffect(() => {
     montadoRef.current = true;
     // StrictMode monta duas vezes e preserva as refs: a segunda passagem só remarca
     // `montadoRef`, sem repetir leitura nem sincronização.
     if (!iniciadoRef.current) {
       iniciadoRef.current = true;
-      (async () => {
-        let dados;
-        try {
-          dados = await lerStatus();
-        } catch {
-          return; // Sem status a integração simplesmente não aparece.
-        }
-        if (!montadoRef.current || !dados?.disponivel || !dados.configurado) return;
-        recarregarContas();
-        if (!dados.precisaSincronizar) return;
-
-        const agora = Date.now();
-        const pendentes = (dados.conexoes || []).filter(({ id }) => {
-          const ultima = ultimasTentativas.get(id);
-          return ultima === undefined || agora - ultima >= INTERVALO_AUTOMATICO_MS;
-        });
-        executar(pendentes, { forcarColeta: false });
-      })();
+      verificar();
     }
     return () => { montadoRef.current = false; };
-  }, [executar, lerStatus, recarregarContas]);
+  }, [verificar]);
 
   const conexoes = Array.isArray(status?.conexoes) ? status.conexoes : [];
 
@@ -161,5 +163,7 @@ export function useSincronizacaoBancaria({ onSincronizado } = {}) {
     mensagem,
     sincronizarAgora,
     recarregarContas,
+    /** Depois de cadastrar, trocar ou remover as chaves do banco. */
+    verificar,
   };
 }

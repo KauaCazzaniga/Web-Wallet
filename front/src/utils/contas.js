@@ -18,6 +18,31 @@ export function separarContas(contas) {
   };
 }
 
+/**
+ * Contas de quem está no filtro, com os totais. Conta que as duas pessoas conectaram conta uma vez só: o
+ * dinheiro é o mesmo.
+ * @param {object[]} contas
+ * @param {(conta: object) => boolean} ehDe - de `montarEhDe` (utils/mes)
+ * @returns {{ bancarias: object[], cartoes: object[], disponivel: number, faturas: number, temRepetida: boolean }}
+ *   `disponivel` e `faturas` nunca são somados. `faturas` só tem cartão com fatura conhecida
+ */
+export function resumirContas(contas, ehDe = () => true) {
+  const vistas = new Set();
+  const unicas = (Array.isArray(contas) ? contas : []).filter(ehDe).filter((c) => {
+    if (!c.repetida) return true;
+    const chave = [c.banco, c.tipo, c.numeroFinal].join('|');
+    return !vistas.has(chave) && vistas.add(chave);
+  });
+  const { bancarias, cartoes } = separarContas(unicas);
+  const somar = (lista, valor) => Math.round(lista.reduce((t, c) => t + (Number(valor(c)) || 0), 0) * 100) / 100;
+  return {
+    bancarias, cartoes,
+    disponivel: somar(bancarias, (c) => c.saldo),
+    faturas: somar(cartoes, (c) => c.fatura?.valor),
+    temRepetida: vistas.size > 0,
+  };
+}
+
 /** "2027-01-10" → "10/01". Lê o texto, sem Date, para o fuso não mudar o dia. */
 export function diaEMes(data) {
   const partes = /^\d{4}-(\d{2})-(\d{2})/.exec(String(data ?? ''));

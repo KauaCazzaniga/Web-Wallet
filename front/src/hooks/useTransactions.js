@@ -1,5 +1,5 @@
 // Hook: useTransactions
-// Responsabilidade: extrato do mês selecionado e CRUD de transações
+// Responsabilidade: extrato do mês selecionado, edição e exclusão. Criar é de services/lancamentos.
 // Depende de: api, services/extratos (cache compartilhado), dashboardUtils
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -7,7 +7,6 @@ import api from '../services/api';
 import { aoLimparExtratos, limparExtratos, obterExtrato, ultimoExtrato } from '../services/extratos';
 import {
   competenciaHoje,
-  formatarCompetencia,
   getTransactionCompetencia,
   sortTransactionsByDateDesc,
 } from '../components/dashboard/dashboardUtils';
@@ -17,14 +16,14 @@ const SEM_EXCLUSAO = { open: false, id: null };
 
 /**
  * @param {string} mesSelecionado - "YYYY-MM" do mês ativo
- * @param {{ notify: Function, onMesesChanged: Function }} opts
+ * @param {{ notify: Function }} opts
  * @returns {{ transacoesMes, limites, temDados, erro, initialLoading, loadingMes, saving,
- *             delConfirm, fetchMesSelecionado, clearCache, addTransaction, editTransaction,
+ *             delConfirm, fetchMesSelecionado, editTransaction,
  *             requestDelete, cancelDelete, confirmDelete }}
  *          `erro`: a última carga do mês falhou. `temDados`: há extrato do mês para mostrar, ainda
  *          que seja o anterior à falha. `limites` é null enquanto não houver dados.
  */
-export function useTransactions(mesSelecionado, { notify, onMesesChanged }) {
+export function useTransactions(mesSelecionado, { notify }) {
   // { mes, extrato }: guardar o mês junto impede mostrar os números de um mês sob o nome de outro.
   const [carregado, setCarregado] = useState(null);
   const [erro, setErro] = useState(false);
@@ -93,37 +92,6 @@ export function useTransactions(mesSelecionado, { notify, onMesesChanged }) {
     return fetchMesSelecionado({ silent: true });
   }, [fetchMesSelecionado]);
 
-  // ── Adicionar ──────────────────────────────────────────────────────────────
-
-  /**
-   * Envia uma transação para a API. O mês dela é o da data. Retorna true em caso de sucesso.
-   * @param {{ tipo, valor, descricao, categoria, data?: string }} form - `data` em "YYYY-MM-DD"
-   */
-  const addTransaction = useCallback(async ({ data, ...form }) => {
-    const competencia = data ? data.slice(0, 7) : mesSelecionado || competenciaHoje();
-    setSaving(true);
-    try {
-      await api.post('/wallet/transacao', {
-        ...form,
-        descricao: form.descricao.trim(),
-        valor: Number(form.valor),
-        competencia,
-        ...(data ? { data_hora: data } : {}),
-      });
-      await recarregar();
-      onMesesChanged();
-      notify(competencia === mesSelecionado
-        ? 'Transação registrada!'
-        : `Transação registrada em ${formatarCompetencia(competencia)}.`);
-      return true;
-    } catch (err) {
-      notify(err?.response?.data?.erro || 'Erro ao salvar transação', 'error');
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }, [mesSelecionado, notify, onMesesChanged, recarregar]);
-
   // ── Editar ───────────────────────────────────────────────────────────────
 
   /**
@@ -136,16 +104,15 @@ export function useTransactions(mesSelecionado, { notify, onMesesChanged }) {
     try {
       await api.patch(`/wallet/transacao/${id}`, changes);
       await recarregar();
-      onMesesChanged();
-      notify('Transação atualizada!');
+      notify('Lançamento atualizado.');
       return true;
     } catch (err) {
-      notify(err?.response?.data?.erro || 'Erro ao atualizar transação', 'error');
+      notify(err?.response?.data?.erro || 'Não foi possível salvar a edição. Tente de novo.', 'error');
       return false;
     } finally {
       setSaving(false);
     }
-  }, [notify, onMesesChanged, recarregar]);
+  }, [notify, recarregar]);
 
   // ── Excluir ────────────────────────────────────────────────────────────────
 
@@ -164,11 +131,11 @@ export function useTransactions(mesSelecionado, { notify, onMesesChanged }) {
       const atualizou = await recarregar();
       // Sem o extrato novo, a lista guardada ainda tem a transação: ela segue escondida.
       if (atualizou) setExcluindoId(null);
-      notify('Transação removida!');
+      notify('Lançamento excluído.');
     } catch (err) {
       setExcluindoId(null);
       recarregar();
-      notify(err?.response?.data?.erro || 'Não foi possível excluir a transação. Tente de novo.', 'error');
+      notify(err?.response?.data?.erro || 'Não foi possível excluir o lançamento. Tente de novo.', 'error');
     }
   }, [delConfirm, transacoes, mesSelecionado, notify, recarregar]);
 
@@ -182,8 +149,6 @@ export function useTransactions(mesSelecionado, { notify, onMesesChanged }) {
     saving,
     delConfirm,
     fetchMesSelecionado,
-    clearCache: limparExtratos,
-    addTransaction,
     editTransaction,
     requestDelete,
     cancelDelete,

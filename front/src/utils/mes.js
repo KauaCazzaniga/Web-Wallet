@@ -201,3 +201,67 @@ export const montarCategorias = ({ transacoes, limites = null, ocultas = [] }) =
     .filter((l) => l.gasto !== 0 || l.limite)
     .sort((x, y) => y.gasto - x.gasto || x.nome.localeCompare(y.nome, 'pt-BR'));
 };
+
+// ── Meses ───────────────────────────────────────────────────────────────────
+
+const somarMeses = (mes, n) => {
+  const [a, m] = mes.split('-').map(Number);
+  const d = new Date(a, m - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+/** "dezembro", com o ano só quando não é o de hoje. */
+export const nomeDoMes = (mes, hoje) => {
+  const [a, m] = mes.split('-').map(Number);
+  const nome = new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long' });
+  return mes.slice(0, 4) === hoje.slice(0, 4) ? nome : `${nome} de ${a}`;
+};
+
+/**
+ * Meses oferecidos no seletor. Mês à frente só aparece se já tem parcela a vencer.
+ * @param {{ mes: string, meses: string[], hoje: string }} p - `meses`: os que têm lançamento
+ * @returns {{ passados: string[], futuros: string[], anterior: string, proximo: string|null }}
+ *   `passados` inclui o atual, do mais recente para o mais antigo; `futuros`, do mais próximo
+ */
+export const opcoesDeMes = ({ mes, meses, hoje }) => {
+  const atual = hoje.slice(0, 7);
+  const todos = [...new Set([atual, mes, ...meses])].sort();
+  const futuros = todos.filter((m) => m > atual);
+  const seguinte = somarMeses(mes, 1);
+  return {
+    passados: todos.filter((m) => m <= atual).reverse(),
+    futuros,
+    anterior: somarMeses(mes, -1),
+    // Pula os meses à frente que estão vazios.
+    proximo: seguinte <= atual ? seguinte : futuros.find((m) => m > mes) || null,
+  };
+};
+
+/**
+ * A frase principal da tela, com o valor que ela apresenta.
+ * @param {{ conta: object, mes: string, hoje: string, dois: boolean }} p - `conta`: de `quantoDaParaGastar`
+ * @returns {{ frase: string, valor: number, tom: 'normal'|'alerta' }}
+ */
+export const fraseDoMes = ({ conta, mes, hoje, dois }) => {
+  const { limite, gasto, previsto, resta } = conta;
+  const atual = hoje.slice(0, 7);
+  const nome = nomeDoMes(mes, hoje);
+  const voces = dois ? 'vocês' : 'você';
+  if (mes > atual) return { frase: `Parcelas a vencer em ${nome}`, valor: gasto, tom: 'normal' };
+
+  const passado = mes < atual;
+  if (limite === null) {
+    return { frase: `Em ${nome}, ${voces} ${passado ? '' : 'já '}${dois ? 'gastaram' : 'gastou'}`, valor: gasto, tom: 'normal' };
+  }
+  if (resta < 0) {
+    // O que já saiu ainda cabe: quem estoura é o que falta cair.
+    const aindaCabe = gasto <= limite && previsto > 0;
+    const frase = aindaCabe
+      ? `Em ${nome}, com o que ainda vai cair, ${voces} ${dois ? 'passam' : 'passa'} do limite em`
+      : `Em ${nome}, ${voces} ${dois ? 'passaram' : 'passou'} do limite em`;
+    return { frase, valor: Math.abs(resta), tom: 'alerta' };
+  }
+  return passado
+    ? { frase: `Em ${nome}, sobrou do limite`, valor: resta, tom: 'normal' }
+    : { frase: `Em ${nome}, ${voces} ainda ${dois ? 'podem' : 'pode'} gastar`, valor: resta, tom: 'normal' };
+};
