@@ -84,7 +84,7 @@ Web-Wallet/
 └── back/src/
     ├── server.js                # Express app, helmet/CORS, routes, error handler, migrations
     ├── routes/                  # authRoutes, walletRoutes, aiRoutes, investmentRoutes, subscriptionRoutes,
-    │                            #   espacoRoutes, pluggyRoutes, contaRoutes
+    │                            #   espacoRoutes, pluggyRoutes, contaRoutes, regraCategoriaRoutes
     ├── controllers/             # auth, wallet, ai (proxy), investment, goal, subscription
     ├── middlewares/             # auth (JWT → req.usuarioId), espaco (→ req.espaco), limites, validate (Joi),
     │                            #   resourceOwnership
@@ -93,11 +93,11 @@ Web-Wallet/
     │                            #   (motor de rendimento), emailService, emailTemplates
     ├── services/                # bcbService (Banco Central), pluggyService (API), sincronizacaoService,
     │                            #   ledgerService (operações do ledger, usadas pelos controllers),
-    │                            #   espacoService, credenciaisPluggyService
+    │                            #   espacoService, credenciaisPluggyService, regraCategoriaService
     ├── testes/                  # bancoFalso.js: banco em memória para testar regra sobre estado gravado
     └── models/                  # User, Lancamento, ContaBancaria, ConexaoBancaria, Orcamento, Wallet
                                  #   (arquivo), Investment, Goal, Subscription, RateSeries, Espaco,
-                                 #   ConviteEspaco, CredencialPluggy, ItemPluggy
+                                 #   ConviteEspaco, CredencialPluggy, ItemPluggy, RegraCategoria
 ```
 
 ---
@@ -107,7 +107,7 @@ Web-Wallet/
 All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset require JWT via
 `authMiddleware` (injects `req.usuarioId`). Input validated with Joi in `middlewares/validate.js`.
 
-- **Espaço do casal** (`/api/espaco`) — até 2 pessoas. Regras EC-1 a EC-9, decisão e motivo em
+- **Espaço do casal** (`/api/espaco`) — até 2 pessoas. Regras EC-1 a EC-11, decisão e motivo em
   `back/src/controllers/CLAUDE.md`. O essencial:
   - **Toda consulta de leitura monta o filtro com `filtroDono(membrosDe(req))`** (`utils/escopo.js`), ou
     `donosDaLeitura(req)` quando aceita `?membro=`. Nunca escrever `{ usuario_id: ... }` à mão com valor
@@ -118,6 +118,9 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   - **Escrever é por pessoa.** A outra pessoa só troca a categoria de um lançamento. Valor, data, tipo,
     exclusão, ativos e assinaturas são da dona. Item criado é sempre de quem está logado.
   - Orçamento é **um por casa**: o de quem convidou (`membros[0]`, EC-6).
+  - Cada pessoa tem `cor` e `formato` (`PATCH /espaco/preferencias`, EC-11), que saem nos membros do `GET`.
+- **Categorias aprendidas** (`/api/regras-categoria`, EC-10) — "usar sempre para <destinatário>", da casa toda.
+  Alcança só o que veio do banco e ninguém editou à mão; aplicada também em cada sincronização. Sem documento.
 
 - **Lançamentos** (`/api/wallet/*`, mesmas rotas de antes) — coleção `lancamentos`. O resumo do mês é
   calculado na leitura e **não há saldo encadeado**: `saldo_inicial` = 0 e `saldo_atual` =
@@ -398,7 +401,7 @@ convenção de 252 quebrar, ele acusa) e o que trava a **base do IR ser o pós-I
 - [ ] `resetPassword`: contar a tentativa antes de comparar e dar teto por conta, como na verificação.
 - [ ] Pluggy etapa 2: posições reais dos investimentos e fim do congelamento.
 - [ ] Pluggy etapa 3: faturas, assinaturas detectadas e remoção do que perder sentido.
-- [ ] Aprender a categoria por destinatário: Pix para pessoas ainda cai em `Outros`.
+- [ ] Aplicar as categorias aprendidas também como sugestão na importação de PDF.
 - [ ] Conversão de moeda: conta em moeda estrangeira é somada como BRL.
 - [ ] **`GET /investments/indicadores` ainda não tem consumidor no frontend** — a rota existe e
       está testada, mas nenhum componente mostra o CDI/IPCA do dia. Dívida assumida ao entregar

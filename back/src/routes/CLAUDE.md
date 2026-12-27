@@ -65,6 +65,7 @@ Protegidas por `authMiddleware`. Prefixo `/api/espaco`. Os `POST` têm `limitePo
 | Método | Caminho | Controller |
 |--------|---------|-----------|
 | GET | `/` | `espacoController.ver` |
+| PATCH | `/preferencias` | `espacoController.definirPreferencias` (`{ cor?, formato? }`, só as próprias) |
 | POST | `/convites` | `espacoController.convidar` |
 | POST | `/convites/consultar` | `espacoController.consultar` |
 | POST | `/convites/aceitar` | `espacoController.aceitar` |
@@ -88,6 +89,10 @@ Protegidas por `authMiddleware` e `resolverEspaco`. Prefixos `/api/pluggy` e `/a
 
 ### `categoriaRoutes.js`
 Prefixo `/api/categorias`: GET `/`, POST `/` (`{ nome, icone? }`), PATCH `/:id`, DELETE `/:id`.
+
+### `regraCategoriaRoutes.js`
+Prefixo `/api/regras-categoria` (EC-10), com `authMiddleware` e `resolverEspaco`: GET `/`, POST `/`
+(`{ transacaoId, categoria }`, o destinatário sai do lançamento, nunca do corpo) e DELETE `/:id` (desfaz).
 
 ### `subscriptionRoutes.js`
 CRUD de assinaturas em `/api/subscriptions`. A listagem aceita `?membro=`. A rota `/:id/lancar` foi removida (RP-14).

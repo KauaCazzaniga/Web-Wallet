@@ -50,6 +50,9 @@ const userSchema = new mongoose.Schema({
     // Envios do código de verificação na janela atual (24 h). Opcionais: conta antiga não tem.
     emailVerificationEnvios: { type: Number, select: false },
     emailVerificationJanelaEm: { type: Date, select: false },
+    // O jeito de cada um no app. Sem escolha gravada, o padrão vem da ordem no espaço (espacoService).
+    preferenciaCor: { type: String, enum: ['azul', 'rosa'] },
+    preferenciaFormato: { type: String, enum: ['linhas', 'blocos'] },
     // Config de investimento de nível usuário (valor único, vale para todos os meses).
     // sugestaoMensal é derivado (não armazenado): rendaMensal × percentualSugestao.
     configInvestimento: {

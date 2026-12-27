@@ -57,6 +57,14 @@ espaço de uma pessoa. `ConviteEspaco` guarda só `tokenHash` (sha256, `select: 
 com o ID do dono autenticado junto, então o texto copiado para outra pessoa não abre. `ItemPluggy._id` é o itemId:
 dá unicidade no sistema inteiro sem mexer nos índices de `ConexaoBancaria`.
 
+### `RegraCategoria.js`
+Categoria aprendida (EC-10), única por `(usuario_id, chave, tipo)`. `chave` é o destinatário normalizado e sem
+números. Assim como a categoria personalizada, guarda o **nome** da categoria.
+
+### Preferências em `User.js`
+`preferenciaCor` e `preferenciaFormato` (EC-11), opcionais e sem default: ausente significa "não escolheu", e o
+padrão vem da ordem no espaço.
+
 ### Compatibilidade do espaço do casal
 **Sem migração e sem script.** Só coleções novas e campos opcionais com default; nenhum índice existente mudou.
 Voltar o código anterior não exige volta de dados: ele ignora as coleções e os campos novos.

@@ -91,13 +91,14 @@ describe('extrato do mês', () => {
   });
 
   it('cada transação leva os campos do contrato e nenhum dado interno', async () => {
-    lanc({ origem: 'pluggy', contaId: OUTRO, idExterno: 'segredo', bruto: { descricao: 'cru' }, situacao: 'pendente', parcela: { numero: 2, total: 3, dataCompra: null } });
+    lanc({ origem: 'pluggy', contaId: OUTRO, idExterno: 'segredo', bruto: { descricao: 'Loja Azul 98765', categoriaId: 'interna' }, situacao: 'pendente', parcela: { numero: 2, total: 3, dataCompra: null } });
     const corpo = await extrato();
     expect(corpo.transacoes[0]).toMatchObject({
       direcao: 'saida', contaId: OUTRO, origem: 'pluggy', situacao: 'pendente', categoriaEditada: false,
       parcela: { numero: 2, total: 3 }, importadoViaPdf: false, investimentoRef: null,
+      destinatario: 'Loja Azul', // EC-10: só o nome, sem números
     });
-    expect(JSON.stringify(corpo)).not.toMatch(/segredo|cru/);
+    expect(JSON.stringify(corpo)).not.toMatch(/segredo|bruto|98765|interna/);
   });
 
   it('excluído e pendente ausente somem do extrato e da lista de meses', async () => {

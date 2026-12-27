@@ -12,11 +12,13 @@ import Espaco from '../models/Espaco';
 import ConviteEspaco from '../models/ConviteEspaco';
 import CredencialPluggy from '../models/CredencialPluggy';
 import ItemPluggy from '../models/ItemPluggy';
+import RegraCategoria from '../models/RegraCategoria';
 
 /** Consultados por quase toda rota: entram vazios quando o teste não os declara. */
 const SEMPRE = [
   { Model: Espaco, unico: ['membros'] }, { Model: ConviteEspaco, unico: ['tokenHash'] },
   { Model: CredencialPluggy, unico: ['_id'] }, { Model: ItemPluggy, unico: ['_id'] },
+  { Model: RegraCategoria, unico: ['usuario_id', 'chave', 'tipo'] },
 ];
 
 const norm = (v) => {

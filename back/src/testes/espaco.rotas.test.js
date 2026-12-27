@@ -302,7 +302,8 @@ describe('EC-1 — convite', () => {
     const espaco = (await pedir(ANA, 'GET', '/espaco')).body;
     expect(espaco).toMatchObject({ podeConvidar: false, convite: null });
     expect(espaco.membros).toEqual([
-      { id: ANA, nome: 'Ana', email: 'ana@teste.com', voce: true }, { id: BIA, nome: 'Bia', email: 'bia@teste.com', voce: false },
+      { id: ANA, nome: 'Ana', email: 'ana@teste.com', voce: true, cor: 'azul', formato: 'linhas' },
+      { id: BIA, nome: 'Bia', email: 'bia@teste.com', voce: false, cor: 'rosa', formato: 'blocos' },
     ]);
   });
 

@@ -27,7 +27,7 @@ modelos, retorna JSON.
 > de testes no `CLAUDE.md` raiz: `vi.mock` não intercepta `require()` aqui; use o curto-circuito
 > de `global.mongoose.conn` e a ponte CJS `authController.testdeps.js`.
 
-### Espaço do casal (EC-1 a EC-9)
+### Espaço do casal (EC-1 a EC-11)
 
 **Decisão (2026-12-26, aceita): o acesso é filtrado pelos IDs das pessoas do espaço, resolvidos no banco a cada
 requisição. Nenhum documento ganha `espaco_id`.**
@@ -53,6 +53,15 @@ requisição. Nenhum documento ganha `espaco_id`.**
 | **EC-7** | Credencial da Pluggy por pessoa, cifrada, conferida na Pluggy antes de gravar, nunca devolvida nem logada. Um item tem uma única dona (409). A dona do ambiente continua no ambiente |
 | **EC-8** | Pix entre as duas é transferência quando o documento da outra ponta é o da outra pessoa. Ver abaixo |
 | **EC-9** | Uma sincronização por vez no espaço, porque a conciliação lê os lançamentos das duas. Trava atômica que expira em 5 min e é solta no `finally` |
+| **EC-10** | Categoria aprendida: "usar sempre para <destinatário>". Vale para a casa, uma por destinatário e tipo. Ver abaixo |
+| **EC-11** | O jeito de cada um (`cor` azul/rosa, `formato` linhas/blocos) fica no `User` e só a própria pessoa muda. Sem escolha gravada: azul/linhas para quem convidou, rosa/blocos para quem aceitou. Nunca decidir por nome |
+
+**EC-10 em detalhe** (`services/regraCategoriaService.js`). O destinatário sai da descrição do banco por
+`utils/destinatario.js`, sem nenhum número: documento nunca chega à regra. Só alcança lançamento de origem `pluggy`,
+receita ou despesa, que ninguém editou à mão (RP-7); digitado e PDF já tiveram a categoria escolhida por alguém. A
+sincronização aplica as regras **depois** de `classificar`, senão ela desfaria a categoria aprendida. Desfazer
+recalcula a categoria sugerida (`categoriaDoApp`), sem guardar a anterior. Qualquer das duas pessoas ensina, troca e
+desfaz. Suíte: `testes/espaco.regras.test.js`.
 
 **EC-8 em detalhe.** O documento da outra pessoa vem de `taxNumber` das contas que **ela** conectou, lido na Pluggy a
 cada sincronização, usado em memória e descartado. Só vale com exatamente um CPF. O que se grava é
@@ -116,7 +125,8 @@ de antes; o armazenamento mudou. Spec: `docs/superpowers/specs/2026-12-26-pluggy
 
 **A categoria é da casa:** as duas pessoas do espaço veem e usam todas, e a repetida aparece uma vez. Só
 quem criou renomeia ou remove (404 para a outra), e a mudança vale para os lançamentos das duas e para o
-orçamento da casa. Suíte: `testes/espaco.categorias.test.js`.
+orçamento da casa. Suíte: `testes/espaco.categorias.test.js`. As categorias
+aprendidas (EC-10) são renomeadas junto; remover a categoria remove as regras que apontam para ela.
 
 Lançamentos e orçamentos guardam o **nome** da categoria. Por isso renomear e remover passam por
 `services/categoriaService.trocarCategoria`: renomear leva lançamentos (inclusive excluídos) e metas de

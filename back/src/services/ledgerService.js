@@ -33,6 +33,7 @@ const {
     normalizarMovimento,
 } = require('../utils/lancamentos');
 const { filtroDono, membrosDe, donosDaLeitura } = require('../utils/escopo');
+const { destinatarioDoLancamento } = require('./regraCategoriaService');
 
 /** Fora das telas e das contas: o que o usuário excluiu e o pendente que sumiu do banco. */
 const VISIVEL = Object.freeze({ deletadoEm: null, ausenteDesde: null });
@@ -56,6 +57,8 @@ const serializarLancamento = (doc) => {
         direcao: l.direcao,
         categoria: l.categoria,
         categoriaEditada: Boolean(l.categoriaEditada),
+        /** A quem a categoria pode ser ensinada (EC-10), ou null. */
+        destinatario: destinatarioDoLancamento(l)?.nome ?? null,
         valor: l.valor,
         descricao: l.descricao,
         tags: l.tags || [],
