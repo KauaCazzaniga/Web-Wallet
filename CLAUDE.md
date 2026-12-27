@@ -23,8 +23,10 @@ These rules are **mandatory** and override any default behavior.
 Personal finance web app, full-stack. **Frontend**: React 19 + Vite 8 + styled-components + Motion (animação).
 **Backend**: Node.js / Express 5 + MongoDB/Mongoose. Users record income/expenses by category,
 set monthly spending goals, import bank-statement PDFs via AI (Gemini/Groq/Mistral with fallback
-+ local parser), manage recurring subscriptions, keep an investment portfolio, and track net-worth reports. Pages **Dashboard**, **Relatórios**, **Investimentos**
-and **Configurações** are functional.
++ local parser), manage recurring subscriptions, keep an investment portfolio, and track net-worth reports.
+Feito para um casal: cada pessoa entra com a própria conta e os dois veem tudo. Telas: **Mês** (`/mes`, a principal),
+**Lançamentos**, **Nossa casa** (`/casa`), **Assinaturas**, **Investimentos**, **Relatórios** e **Configurações**.
+O Dashboard foi substituído; `/dashboard` redireciona.
 
 ### DDD — main aggregates
 
@@ -40,6 +42,7 @@ and **Configurações** are functional.
 - **Auth/User** — registration, login, email verification, password reset.
 - **Espaco / ConviteEspaco** — o casal (até 2 pessoas) e o convite de uso único. Quem não tem espaço
   vê só os próprios dados.
+- **RegraCategoria** — categoria aprendida por destinatário, da casa (EC-10).
 - **CredencialPluggy / ItemPluggy** — credencial da Pluggy por pessoa, cifrada, e o dono de cada item.
 
 Each has its own model, controller and business rules in the backend, and must have dedicated
@@ -69,18 +72,23 @@ see `models/CLAUDE.md`. Every migration must be idempotent *and* cheap when ther
 ```
 Web-Wallet/
 ├── front/src/
-│   ├── App.jsx                  # Router + providers (Theme > Auth > FinanceGate > ErrorBoundary)
-│   ├── pages/                   # Dashboard, Relatorios, Investimentos, Configuracoes, Login,
-│   │                            #   Register, ForgotPassword, VerifyEmail, Index
-│   ├── components/              # Dashboard, relatorios, subscriptions, import modal, etc.
+│   ├── App.jsx                  # Router + providers (Theme > Auth > FinanceGate > Espaco > Aviso)
+│   ├── pages/                   # Mes, Lancamentos, Casa, AceitarConvite, Assinaturas, Relatorios,
+│   │                            #   Investimentos, Configuracoes, Login, Register, ForgotPassword,
+│   │                            #   VerifyEmail, Index
+│   ├── components/              # base/ (sistema visual), mes/, lancamentos/, casa/, investimentos/, relatorios/
+│   ├── styles/                  # tokens.js (cores, raios, espaços, tipografia), EstiloGlobal.jsx
 │   ├── context/FinanceContext.jsx   # Imported transactions + investimentos (per-user localStorage)
-│   ├── contexts/                # AuthContext, ThemeContext
-│   ├── hooks/                   # useTransactions (cache), useToast, useCountUp, useScrollReveal
+│   ├── contexts/                # AuthContext, ThemeContext, EspacoContext (pessoas da casa), AvisoContext
+│   ├── hooks/                   # useTransactions, useMesSelecionado, useTrocaDeCategoria,
+│   │                            #   useSincronizacaoBancaria, useCountUp
 │   ├── motion/                  # movement foundation: tokens.js, Reveal.jsx, useReducedMotion.js
 │   ├── pwa/                     # regrasDeCache.js (o que o service worker guarda), limparCaches.js
 │   ├── constants/               # gastosFixos.js, assinaturas.js (single source — do not hardcode)
 │   ├── utils/                   # validators/parsers/calc — pure functions, prime test targets
-│   └── services/                # api.js (axios + JWT interceptor), investments, subscriptions
+│   ├── testes/                  # renderizar.jsx: tela com os contextos, duas pessoas fictícias e API simulada
+│   └── services/                # api.js (axios + JWT interceptor), extratos (cache), espaco, lancamentos,
+│                                #   importacao, metas, pluggy, investments, subscriptions
 └── back/src/
     ├── server.js                # Express app, helmet/CORS, routes, error handler, migrations
     ├── routes/                  # authRoutes, walletRoutes, aiRoutes, investmentRoutes, subscriptionRoutes,
@@ -215,15 +223,15 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **Cada página é baixada ao entrar na rota** (`lazy(carregarPagina(...))` em `App.jsx`, um `Suspense`
   com `key` por rota). Página nova segue o mesmo padrão: `import` estático de página põe o código dela
   no Login. Se o pedaço sumiu por causa de uma publicação nova, `utils/carregarPagina` atualiza o service
-  worker e recarrega **uma vez**. Leitor e parser de PDF entram por `import()` em `handleImportFile`.
+  worker e recarrega **uma vez**. Leitor e parser de PDF entram por `import()` em `services/importacao`.
 - **Pacotes do build** (`codeSplitting` em `vite.config.js`): `vendor-react` precisa da maior
   `priority`, senão React cai no pacote dos gráficos e toda rota passa a baixá-lo.
 - **O service worker nunca guarda resposta de `/api/`** (`pwa/regrasDeCache.js`): o cache é por URL e
   ignora o token, então mostraria dados de um usuário para outro. `limparCachesDeDados()` roda ao abrir o
   app e no logout. PDF e gráficos ficam fora da instalação do PWA.
-- **Cache de extratos no front** (`services/extratos`): um só, por mês, para todas as telas (Dashboard,
-  Relatórios, série de aportes, Configurações), com validade de 5 min e pedidos iguais compartilhados.
-  **Toda mutação chama `limparExtratos()`** (no Dashboard, `clearCache()`), nunca só o mês da tela:
+- **Cache de extratos no front** (`services/extratos`): um só, por mês, para todas as telas (Mês,
+  Lançamentos, Relatórios, série de aportes, Configurações), com validade de 5 min e pedidos iguais compartilhados.
+  **Toda mutação chama `limparExtratos()`** (no `useTransactions`, `clearCache()`), nunca só o mês da tela:
   editar a data, sincronizar ou renomear categoria mexe em vários meses. As telas abertas recarregam
   sozinhas por `aoLimparExtratos`. Login, logout e troca de token descartam tudo.
 
@@ -243,12 +251,23 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **Falha de API nunca vira zero nem "nenhuma transação".** Mostrar `components/ui/AvisoFalha` ("Tentar
   de novo"), com o último dado carregado quando houver. Mês que falhou é nomeado e fica fora de totais e
   médias; exportação incompleta não é gerada. Falha ao salvar nunca aparece como sucesso.
-- **Mês futuro é só consulta de parcelas a vencer**: o Dashboard abre sempre no mês atual, mês passado
-  aceita lançamento, e o mês do lançamento é o da data informada.
-- **Theme**: dark/light via `$dark={isDark}` on the root; colors are CSS variables (`--dash-*`,
-  `--rel-*`) declared on `AppContainer`. Never hardcode colors outside variable declarations.
+- **Mês futuro é só consulta de parcelas a vencer**: o app abre sempre no mês atual, mês passado
+  aceita lançamento, e o mês do lançamento é o da data informada. O mês aberto fica em `?mes=`.
+- **Sistema visual**: `front/src/styles/tokens.js` é a fonte única de cor, raio, espaço, tipografia e sombra;
+  `EstiloGlobal` publica tudo como variável CSS no `<html>`. **Ler `front/src/styles/CLAUDE.md` antes de criar tela.**
+  Tema claro (padrão) ou escuro por aparelho; jeito azul ou rosa por pessoa (EC-11). Nunca escrever cor fora de
+  `tokens.js`. `--dash-*`, `--rel-*` e `--cfg-*` são legado de telas que a etapa 5 vai migrar: não usar em código novo.
+- **Componentes base** (`front/src/components/base`): toda página começa por `Casca`; botão, janela, campo, aviso e
+  lista vêm daí. Alvo de toque de 44 px, contraste AA e foco visível são regra, não detalhe.
+- **A cor identifica a pessoa para os dois** (`corDe`, `utils/pessoas`), nunca sozinha: vem com inicial ou nome.
+  Nunca escrever nome de pessoa no código: usar `useEspaco().pessoas`.
+- **Quanto ainda dá para gastar** (`utils/mes`): limite único da casa − gasto − assinaturas previstas que ainda não
+  caíram; a que já caiu não conta duas vezes. **É da casa:** gasto fixo, categoria `Casa` e conta conjunta. O limite
+  fica em `Orcamento.limites` com a chave `LIMITE_DO_MES`, que nunca pode aparecer como categoria.
+- **Token de convite** só no fragmento (`#`) do link e no corpo do pedido; sai do endereço ao ser lido e nunca vai
+  para log.
 - **Components**: functional + hooks only (zero class components, except `ErrorBoundary`).
-- **No `window.alert` / `window.confirm`** — use the toast system (`notify()`) and React modals.
+- **No `window.alert` / `window.confirm`** — use `useAviso()` and `Dialogo`.
 - **Money**: always `Intl.NumberFormat('pt-BR', { style:'currency', currency:'BRL' })`, rounding
   first (`Math.round(v*100)/100` or `roundTo()`). Never render raw floats.
 - **Naming**: Components PascalCase; util functions camelCase; module constants UPPER_SNAKE_CASE;
@@ -270,10 +289,10 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   full counts/history.
 - **Roteamento de aportes (frontend)**: o destino de um aporte é escolhido pelo
   `SeletorDestinoInvestimento` e anexado como `novoDestino` (só tipo de ativo; cada aporte cria um ativo). É **obrigatório** em:
-  modal Nova Transação (categoria `Investimentos`), modal Registrar Aporte e cada linha do
-  `ImportModal`. Bloqueio via `notify()`/botão desabilitado. **`Investimentos` é categoria de
+  `NovoLancamento` (categoria `Investimentos`) e cada linha da revisão do extrato. Bloqueio com mensagem no campo ou
+  botão desabilitado. **`Investimentos` é categoria de
   primeira classe**: precisa estar em `CAT_ICONS`/`CATS` (`dashboard/dashboardUtils.js`, ícone 📈)
-  para aparecer no select de Nova Transação/Editar — sem isso a categoria nunca é selecionável e o
+  para aparecer no select de lançar e editar — sem isso a categoria nunca é selecionável e o
   `SeletorDestinoInvestimento` não renderiza. No import já vem de `CATEGORIAS_IMPORTACAO`. A meta mensal usa cores **invertidas**
   (`MetaInvestimentoCard`): abaixo do alvo = vermelho, no/acima = verde, renda não configurada =
   neutro com CTA. Saldo de ativo **nunca** é exibido negativo.
@@ -287,7 +306,7 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **Aporte é sempre derivado do ledger, nunca do ativo.** "Aporte do Mês" e o histórico de
   evolução patrimonial saem das transações `categoria === 'Investimentos'` da competência, via
   `front/src/utils/aportes.js` (`somarAportes`, `derivarEvolucaoAportes`) — fonte única usada
-  pelo Dashboard **e** pela aba Investimentos, para as duas não divergirem. **Nunca** derivar de
+  pela aba Investimentos **e** por Relatórios, para as duas não divergirem. **Nunca** derivar de
   `Investment.mesInicio`/`valor`: `mesInicio` é o mês de criação do ativo, então aporte em ativo
   antigo não conta; lançamento antigo vinculado a cofrinho
   continua contando como aporte. Aporte é **líquido**:
@@ -297,20 +316,19 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   consumo: fica fora do orçamento mensal e da quebra por categoria de gasto — contá-lo faria o
   orçamento estourar quanto mais a pessoa investe. Regra única em
   `ehCategoriaDeGasto` (`dashboard/dashboardUtils.js`), aplicada por
-  `agregarGastosPorCategoria` e `somarDespesasOrcaveis` e no select de metas do
-  `GerenciarMetas`. O acompanhamento do aporte é o `MetaInvestimentoCard`, não um limite.
+  `somarDespesasOrcaveis`, `limitesOrcaveis` e `montarCategorias` (`utils/mes`) e em `LimitesDoMes`. O acompanhamento do aporte é o `MetaInvestimentoCard`, não um limite.
   **Aporte é `transferencia`**: não entra em receitas, despesas nem no resultado do mês. A categoria **permanece** em `CATS`/`CAT_ICONS`, senão deixa
-  de ser selecionável na Nova Transação e o `SeletorDestinoInvestimento` some.
-- **Patrimônio = soma dos ativos (valor + rendimento)**, no Dashboard e na aba Investimentos.
+  de ser selecionável ao lançar e o `SeletorDestinoInvestimento` some.
+- **Patrimônio = soma dos ativos (valor + rendimento)**, na aba Investimentos.
   `pages/patrimonio.integracao.test.jsx` trava a regra e a ausência de chamadas a `/investments/goals`.
-- **A quebra por categoria fecha com o total de despesas**: o que não tem linha própria (oculta, removida,
-  antiga) é somado em "Ocultas e outras" (`montarQuebra`, `dashboardUtils`).
+- **A quebra por categoria fecha com o total de despesas**: o que não tem linha própria (oculta, de
+  renda) é somado em "Outras categorias" (`montarCategorias`, `utils/mes`).
 - **Possível duplicata na importação** (`utils/duplicatas`): dia, valor e direção iguais aos de um
   lançamento de qualquer origem, contando um para um. Vem desmarcada; a descrição só desempata.
 - **Ativos congelados (RP-12) escondem as curvas de patrimônio** na aba Investimentos e em Relatórios, com
   `MOTIVO_EVOLUCAO_OCULTA`; variação e silhueta do hero também somem.
 - **Resultado do mês, não saldo.** KPIs saem de `calcularTotais` (`front/src/utils/movimentos.js`).
-  Saldo real só no cartão Contas (`ContasPanel`), onde o disponível e o devido nos cartões nunca são
+  Saldo real só em `mes/SaldosEFaturas`, onde o disponível nas contas e as faturas a pagar nunca são
   somados. Não usar `saldo_inicial`/`saldo_atual` em tela nova.
 - **Transferência não é receita nem despesa.** Usar `ehReceita`/`ehDespesa`/`ehTransferencia`; nunca
   deduzir "se não é receita, é despesa". Somar gasto é sempre com `valorComoDespesa` (estorno abate, RP-20). `Transferência` fica fora de `CATS`/`CAT_ICONS`.
@@ -330,7 +348,7 @@ affected suites pass.
 
 **Setup**: Vitest 4 + React Testing Library 16; `jsdom` on the frontend; global mocks in
 `front/src/test-setup.js` (`matchMedia`, `ResizeObserver`, `scrollIntoView`).
-`testTimeout: 20000` in `front/vite.config.js` — the Dashboard `userEvent` tests chain several
+`testTimeout: 20000` in `front/vite.config.js` — page-level `userEvent` tests chain several
 click/type steps and intermittently blow the 5s default under the parallel suite load (they
 pass in isolation). Don't lower it without re-checking those.
 `ResizeObserver` in `test-setup.js` must stay a real **class** — Recharts' `ResponsiveContainer`
@@ -344,6 +362,9 @@ estado final e as asserções leem valores exatos sem esperar quadro. Não exist
 quadros de animação — cobrimos regra, interação e acessibilidade. Fechamento de modal
 (`AnimatePresence`) desmonta de forma assíncrona: usar `waitFor`. `input[type=range]` não
 reage a teclado em jsdom: usar `fireEvent.change`.
+
+**Tela nova**: usar `testes/renderizar.jsx` (`renderizar`, `simularApi`, `erroHttp`): monta os contextos reais com
+Ana e Bia e falha em rota não simulada. Aviso é procurado pelo texto: `role="status"` e `role="alert"` ficam sempre no DOM.
 
 **Domain-oriented rules**:
 - **Name tests by the rule**: `it('rejeita aporte com valor negativo')`, not `it('retorna 400')`.
@@ -415,9 +436,8 @@ convenção de 252 quebrar, ele acusa) e o que trava a **base do IR ser o pós-I
 - [ ] `GET /wallet/total-investido` ficou sem consumidor no frontend: remover a rota e o método.
 - [ ] `front/vercel.json` devolve `index.html` com status 200 e cache de 1 ano para arquivo inexistente
       em `/assets/`: excluir `/assets/` do rewrite.
-- [ ] **Migrar o Dashboard para `motion/Reveal`** e aposentar `hooks/useScrollReveal` — hoje
-      convivem dois mecanismos de reveal (dívida assumida no redesenho de 2026-08-17).
-- [ ] Extrair o shell de navegação duplicado entre as quatro páginas.
+- [ ] **Etapa 5: aplicar o sistema visual** a Investimentos, Relatórios, Configurações, Assinaturas e às telas de
+      entrada. Hoje só a `Casca` é nova nelas; botões menores que 44 px e cores antigas continuam.
+- [ ] `SubscriptionCard` busca logos em `cdn.simpleicons.org`: o serviço fica sabendo quais assinaturas a casa tem.
 - [ ] Endpoint dedicado de sequência de aportes — a janela do ledger é de 6 meses, então a
       sequência exibida no hero satura em "6+".
-- [ ] Levar Relatórios ao mesmo patamar visual da aba Investimentos.

@@ -47,7 +47,7 @@ Hook de acesso: `useFinance()` — lança erro se usado fora do provider.
 - **Metas não moram aqui**: o servidor é a única fonte (`services/metas`, lidas junto do extrato).
 - **Padrão de hydration**: leitura em `useEffect([userKey])` com try/catch +
   flag `*Hydrated`; escrita só após `*Hydrated === true`.
-- **Não salvar `mesSelecionado` aqui** — é estado local do Dashboard.
+- **Não salvar o mês aberto aqui**: ele fica no endereço (`hooks/useMesSelecionado`).
 - `FinanceProvider` fica em `App.jsx` envolvendo todas as rotas — não mover
   para dentro de uma página específica.
 - `investimentos` e `adicionarAporte` são legados — novos aportes são

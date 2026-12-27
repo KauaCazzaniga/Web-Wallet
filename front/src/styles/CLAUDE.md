@@ -44,9 +44,9 @@ Três escolhas independentes, cada uma num lugar:
 
 ## Migrar uma tela antiga
 
-1. Trocar a sidebar, o topo e a barra inferior por `<Casca titulo="...">` (`components/base`). Se o conteúdo
-   ainda tem `AppContainer` próprio, usar só `<Navegacao />` acima dele.
+1. A `Casca` já está em todas as telas. O que resta é o `AppContainer` dentro dela, só com as cores antigas.
 2. Trocar `--dash-*`, `--rel-*` e `--cfg-*` pelas variáveis acima e apagar as declarações do `AppContainer`.
    `cssLegado()` já aponta `--dash-*` para os tokens fora dele: componente antigo funciona numa tela nova.
 3. Trocar toast por `useAviso()`, modal por `Dialogo`, botões por `Botao`, blocos por `Painel`.
-4. `isDark` e `$dark` deixam de ser necessários: o tema chega pelas variáveis.
+4. Linha que só leva a outra tela usa `Caminho` (`base/Lista`). Texto do tipo "passe o mouse" não serve no celular.
+5. `isDark` e `$dark` deixam de ser necessários: o tema chega pelas variáveis.

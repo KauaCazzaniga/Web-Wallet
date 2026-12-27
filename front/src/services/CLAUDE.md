@@ -51,7 +51,8 @@ Cache único do extrato por mês, usado por todas as telas.
 ### `metas.js`
 
 Limites por categoria. Leitura em `extrato.limites`; gravação só por `salvarLimites(mes, limites)`, usada
-por Configurações e `GerenciarMetas`. `combinarLimites` preserva o que a tela não mostra.
+por Configurações e `mes/LimitesDoMes`. `combinarLimites` preserva o que a tela não mostra. O limite único do mês
+fica na mesma lista, com a chave `LIMITE_DO_MES`: não é categoria e nunca é exibido como uma.
 `enviarMetasLocais` manda uma vez as metas antigas do navegador, com `somenteNovos`: o servidor vence.
 
 ### `categorias.js`
@@ -68,6 +69,28 @@ CRUD de `/categorias`. Renomear e remover limpam os extratos, porque mexem em la
 | `listarContas()` | `GET /contas` |
 
 As credenciais da Pluggy ficam só no servidor. Nada delas passa por aqui.
+
+### `espaco.js`
+
+| Função | Endpoint |
+|--------|----------|
+| `obterEspaco()` / `salvarPreferencias({ cor?, formato? })` | `GET /espaco` / `PATCH /espaco/preferencias` |
+| `criarConvite(email)` / `cancelarConvite(id)` | `POST` / `DELETE /espaco/convites` |
+| `consultarConvite(token)` / `aceitarConvite(token)` | `POST /espaco/convites/consultar` e `/aceitar` |
+| `marcarConjunta(contaId, conjunta)` | `PATCH /contas/:id` |
+| `obterCredenciais`, `salvarCredenciais`, `testarCredenciais`, `removerCredenciais` | `/pluggy/credenciais` |
+
+O token do convite vai **sempre no corpo**, nunca na URL: endereço fica em log.
+
+### `lancamentos.js`
+
+`criarLancamento`, `trocarCategoria` e a categoria aprendida (`ensinarCategoria`, `listarRegras`,
+`esquecerRegra`, em `/regras-categoria`, EC-10). Toda mudança limpa os extratos.
+
+### `importacao.js`
+
+`lerExtrato(arquivo, importadas)` (lê o PDF e marca duplicatas), `semDestino`, `gravarImportacao` e
+`migrarImportacoesLocais`. O leitor de PDF é baixado só aqui, por `import()`.
 
 ### `subscriptionService.js`
 

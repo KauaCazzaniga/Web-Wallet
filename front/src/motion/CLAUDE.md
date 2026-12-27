@@ -3,7 +3,7 @@
 Responsabilidade: **fundação de movimento** do projeto. Fonte única de durações, curvas,
 molas e da entrada de blocos. Nasceu no redesenho da aba Investimentos
 (`docs/superpowers/specs/2026-08-17-investimentos-redesign-design.md`) e é a referência
-que Dashboard e Relatórios devem herdar.
+que as telas novas usam e Relatórios deve herdar.
 
 Biblioteca: **Motion** (`motion/react`, pacote `motion`). O uso é **deliberadamente misto**:
 orquestração de entrada, `AnimatePresence` e molas em resposta a gesto usam Motion; hover e
@@ -36,7 +36,7 @@ Exporta também `prefereMovimentoReduzido()` (leitura síncrona) e
 `CONSULTA_MOVIMENTO_REDUZIDO` (a media query — os testes montam matchMedia em cima dela).
 
 ### `useEntradaNoViewport.js`
-Visibilidade **one-shot** por `IntersectionObserver` (callback ref, como o `useScrollReveal`,
+Visibilidade **one-shot** por `IntersectionObserver` (callback ref,
 para funcionar em nó montado depois do carregamento). Retorna
 `{ ref, visivel, animavel }`.
 
@@ -72,9 +72,3 @@ a tela em branco esperando um gatilho que não vai animar.
 - `will-change` só durante a animação, nunca permanente (o Motion já gerencia; não fixar
   `will-change` em CSS).
 - Todo bloco com transição CSS tem `@media (prefers-reduced-motion: reduce)` desligando-a.
-
-## Dívida conhecida
-
-Convivem **dois mecanismos de reveal**: `hooks/useScrollReveal` (Dashboard) e este `Reveal`.
-Migrar o Dashboard estava fora do escopo do redesenho e é item de roadmap — se o
-`useScrollReveal` ficar órfão, vira dívida real.

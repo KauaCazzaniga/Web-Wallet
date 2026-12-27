@@ -32,37 +32,37 @@ Não existe mais "Excluir tudo", nem na tela nem no backend.
 
 ### `useSincronizacaoBancaria.js`
 
-Lê `/pluggy/status`, sincroniza e mantém os saldos das contas. Consumido pelo Dashboard, que
-passa `onSincronizado` (`clearCache()` + recarga silenciosa).
+Lê `/pluggy/status`, sincroniza e mantém os saldos das contas. Consumido por Mês, Lançamentos e
+Nossa casa, que passam `limparExtratos` em `onSincronizado`: as telas abertas recarregam sozinhas.
 
 - Ao abrir, sincroniza só se `precisaSincronizar`, em segundo plano e **uma conexão por vez**.
 - `sincronizarAgora()` envia `forcarColeta: true`.
 - No máximo uma tentativa automática por conexão a cada 15 min, **mesmo com erro**. A memória
-  fica no módulo, porque sair e voltar ao Dashboard remonta o hook. Testes chamam `limparTentativas()`.
+  fica no módulo, porque trocar de tela remonta o hook. Testes chamam `limparTentativas()`.
 - `iniciadoRef` impede o disparo duplo do StrictMode.
 - 409 e tempo esgotado significam "ainda rodando", não falha. 403 esconde a integração.
+- `verificar()` relê o status depois de cadastrar, testar ou remover as chaves.
 - Falha no status não quebra a tela: a integração só não aparece.
 - Contas, status e mês são relidos uma única vez no fim, mesmo com falha parcial.
 
-### `useToast.js`
+### `useMesSelecionado.js`
 
-Gerencia estado de toast (`{ show, type, message }`).
-Expõe `notify(mensagem, type?)` — exibe por 3 s e auto-fecha.
+O mês em foco em Mês e Lançamentos, guardado em `?mes=`. O atual não aparece no endereço: abrir o app é sempre
+abrir no mês atual. Se a lista de meses falhar, as setas continuam funcionando.
 
-### `useScrollReveal.js`
+### `useTrocaDeCategoria.jsx`
 
-Usa `IntersectionObserver` para animar seções ao entrar no viewport.
-Retorna `[ref, visible]` — `visible` vira `true` uma única vez (one-shot).
+`{ abrir(lancamento), dialogo }`. Troca, avisa com "Desfazer" e, quando o lançamento tem `destinatario`, oferece
+"Usar sempre para <destinatário>" (EC-10), que também pode ser desfeito.
 
-**Só o Dashboard usa.** A aba Investimentos usa a fundação de movimento
-(`motion/Reveal` + `motion/useEntradaNoViewport`). Os dois mecanismos convivendo é dívida
-assumida no redesenho de 2026-08-17: migrar o Dashboard para o `Reveal` e aposentar este hook
-é item de roadmap. **Não criar tela nova em cima deste hook** — use `motion/Reveal`.
+### `useMigracaoDeImportacoes.js`
+
+Leva para o servidor, uma vez por abertura, as importações que versões antigas guardavam no navegador.
 
 ### `useCountUp.js`
 
 Anima um número do valor anterior até `target` usando `requestAnimationFrame`.
-Usado nos KPI cards do Dashboard e no hero patrimonial da aba Investimentos.
+Usado no hero patrimonial da aba Investimentos.
 
 Detalhe que importa para quem reusa: o estado inicial **é** `target`, então montar o
 componente já com o valor final não anima nada. O hero de `InvestimentosKpis` resolve

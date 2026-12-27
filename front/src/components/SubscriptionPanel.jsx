@@ -1,5 +1,5 @@
 // Componente: SubscriptionPanel
-// Responsabilidade: painel acordeão de assinaturas no Dashboard — lista, resumo e ações
+// Responsabilidade: painel acordeão da tela Assinaturas — lista, resumo e ações
 // Depende de: subscriptionService.js, assinaturas.js, SubscriptionCard, SubscriptionFormModal,
 //   ModalConfirmacao
 
