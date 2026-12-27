@@ -27,6 +27,7 @@ const EstiloGlobal = createGlobalStyle`
   }
 
   body { background: var(--fundo); color: var(--texto); }
+  :where(#conteudo, [role='dialog']) p { margin: 0; }
 `;
 
 export default EstiloGlobal;

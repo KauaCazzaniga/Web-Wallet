@@ -14,6 +14,7 @@ import { competenciaHoje } from '../components/dashboard/dashboardUtils';
 import { shiftMonthKey } from '../utils/relatorioCalc';
 import Configuracoes from './Configuracoes';
 
+vi.mock('../components/base/Navegacao', () => ({ default: () => null }));
 vi.mock('../services/api', () => ({ default: { get: vi.fn(), put: vi.fn() } }));
 
 const atual = competenciaHoje();
