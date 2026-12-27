@@ -359,12 +359,13 @@ export default function Relatorios() {
   // Trocar o período rápido dispara duas cargas: só a última vale.
   const pedidoRef = useRef(0);
 
-  const carregarPeriodo = useCallback(async (alvo) => {
+  const carregarPeriodo = useCallback((alvo) => {
     const pedido = ++pedidoRef.current;
-    const meses = await carregarMeses(listMonthsBetween(alvo.inicio, alvo.fim));
-    if (pedido !== pedidoRef.current) return;
-    setCarga({ periodo: alvo, meses });
-    setTentando(false);
+    carregarMeses(listMonthsBetween(alvo.inicio, alvo.fim)).then((meses) => {
+      if (pedido !== pedidoRef.current) return;
+      setCarga({ periodo: alvo, meses });
+      setTentando(false);
+    });
   }, []);
 
   useEffect(() => { carregarPeriodo(periodo); }, [carregarPeriodo, periodo]);
