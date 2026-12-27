@@ -1,15 +1,15 @@
 // Componente: GerenciarMetas
 // Responsabilidade: modal de gerenciamento de metas de gastos por categoria e gastos fixos
-// Depende de: useFinance, gastosFixos, api
+// Depende de: useFinance, gastosFixos, services/metas
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import styled, { keyframes } from 'styled-components';
 import { X, Trash2, Plus, Sparkles } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
-import { GASTOS_FIXOS, GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
-import { ehCategoriaDeGasto } from './dashboard/dashboardUtils';
-import api from '../services/api';
+import { GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
+import { ehCategoriaDeGasto, formatarCompetencia } from './dashboard/dashboardUtils';
+import { combinarLimites, salvarLimites } from '../services/metas';
 
 const fadeIn = keyframes`
   from { opacity: 0; transform: translateY(4px); }
@@ -84,100 +84,61 @@ const FormGroup = styled.div`
   }
 `;
 
-const competenciaHoje = () => {
-  const n = new Date();
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
-};
-
 
 /**
- * @param {{ mesSelecionado: string, notify: (msg: string, type?: string) => void }} props
+ * @param {object} props
+ * @param {string} props.mesSelecionado
+ * @param {Record<string, number>|null} props.limites - do servidor; null enquanto não carregou
+ * @param {(msg: string, type?: string) => void} props.notify
  */
-export default function GerenciarMetas({ mesSelecionado, notify, onSaved }) {
-  const { metas, gastosFixosMetas, salvarMetas, visibleCats, visibleCatIcons, visibleGastosFix } = useFinance();
+export default function GerenciarMetas({ mesSelecionado, limites, notify }) {
+  const { visibleCats, visibleCatIcons, visibleGastosFix } = useFinance();
 
-  const [open, setOpen]             = useState(false);
-  const [goalDrafts, setGoalDrafts] = useState({});
-  const [gfDrafts, setGfDrafts]     = useState({});
-  const [newGoal, setNewGoal]       = useState({ categoria: 'Alimentação', valor: '' });
-  const draftsInitialized           = useRef(false);
+  const categoriasComMeta = visibleCats.filter(c => c !== 'Salário' && ehCategoriaDeGasto(c));
+  const metaVazia = () => ({ categoria: categoriasComMeta[0] || 'Alimentação', valor: '' });
 
-  // Inicializa os drafts UMA VEZ ao abrir o modal — não re-sincroniza enquanto aberto
-  // para não sobrescrever edições em andamento do usuário.
-  useEffect(() => {
-    if (!open) { draftsInitialized.current = false; return; }
-    if (draftsInitialized.current) return;
-    // Investimento não é categoria orçável — uma meta salva antes desta regra é omitida
-    // dos drafts, o que também a limpa do localStorage no próximo salvamento.
-    setGoalDrafts(
-      Object.fromEntries(
-        Object.entries(metas)
-          .filter(([k]) => ehCategoriaDeGasto(k))
-          .map(([k, v]) => [k, String(v)]),
-      )
-    );
-    const gfInit = {};
-    GASTOS_FIXOS.forEach(({ key }) => { gfInit[key] = String(gastosFixosMetas[key] || '0'); });
-    setGfDrafts(gfInit);
-    // Garante que a categoria padrão de nova meta é uma categoria visível
-    const firstVisible = visibleCats.filter(c => c !== 'Salário' && ehCategoriaDeGasto(c))[0];
-    if (firstVisible) setNewGoal(prev => ({ ...prev, categoria: firstVisible }));
-    draftsInitialized.current = true;
-  }, [open, metas, gastosFixosMetas, visibleCats]);
+  const [open, setOpen]         = useState(false);
+  const [saving, setSaving]     = useState(false);
+  // Só o que a pessoa mudou: o resto continua vindo do servidor, inclusive o que não aparece aqui.
+  const [edicoes, setEdicoes]   = useState({});
+  const [newGoal, setNewGoal]   = useState(metaVazia);
 
-  const handleGoalDraftChange = (cat, value) => {
-    setGoalDrafts(prev => ({ ...prev, [cat]: value }));
+  const editar = (chave, valor) => setEdicoes(prev => ({ ...prev, [chave]: valor }));
+  const atuais = { ...limites, ...edicoes };
+  // Meta removida fica como null até salvar; a zerada continua na lista para poder ser digitada.
+  const metasNormais = Object.entries(atuais)
+    .filter(([cat, valor]) => valor !== null && ehCategoriaDeGasto(cat) && !cat.startsWith(GASTOS_FIXOS_PREFIX));
+
+  const abrir = () => {
+    if (!limites) {
+      notify('As metas ainda não foram carregadas. Tente de novo em instantes.', 'error');
+      return;
+    }
+    setEdicoes({});
+    setNewGoal(metaVazia());
+    setOpen(true);
   };
 
   const handleAddGoal = () => {
     if (!newGoal.valor || Number(newGoal.valor) <= 0)
       return notify('Informe um valor válido', 'error');
-    setGoalDrafts(prev => ({ ...prev, [newGoal.categoria]: newGoal.valor }));
-    const firstVisible = visibleCats.filter(c => c !== 'Salário' && ehCategoriaDeGasto(c))[0] || 'Alimentação';
-    setNewGoal({ categoria: firstVisible, valor: '' });
+    editar(newGoal.categoria, newGoal.valor);
+    setNewGoal(metaVazia());
   };
 
-  const handleRemoveGoal = (cat) => {
-    setGoalDrafts(prev => { const next = { ...prev }; delete next[cat]; return next; });
-  };
-
-  /**
-   * Salva no contexto (localStorage) e sincroniza com o backend.
-   */
+  /** Grava no servidor. Em falha o modal continua aberto, com tudo o que foi digitado. */
   const handleSaveAllGoals = async () => {
-    // 1. Sanitizar metas normais
-    const novasMetas = {};
-    Object.entries(goalDrafts).forEach(([k, v]) => {
-      const n = Number(v);
-      if (Number.isFinite(n) && n > 0) novasMetas[k] = n;
-    });
-    if (newGoal.valor && Number(newGoal.valor) > 0)
-      novasMetas[newGoal.categoria] = Number(newGoal.valor);
-
-    // 2. Sanitizar gastos fixos
-    const novosGfMetas = {};
-    Object.entries(gfDrafts).forEach(([k, v]) => {
-      const n = Number(v);
-      if (Number.isFinite(n) && n > 0) novosGfMetas[k] = n;
-    });
-
-    // 3. Fonte primária: localStorage via contexto
-    salvarMetas(novasMetas, novosGfMetas);
-
-    // 4. Sincronização secundária: backend
+    const pendente = Number(newGoal.valor) > 0 ? { [newGoal.categoria]: newGoal.valor } : {};
+    setSaving(true);
     try {
-      const limitesFlat = { ...novasMetas };
-      Object.entries(novosGfMetas).forEach(([k, v]) => { limitesFlat[GASTOS_FIXOS_PREFIX + k] = v; });
-      const comp = mesSelecionado || competenciaHoje();
-      await api.put(`/wallet/${comp}/limites`, { limites: limitesFlat });
+      await salvarLimites(mesSelecionado, combinarLimites(limites, { ...edicoes, ...pendente }));
+      setOpen(false);
+      notify('Metas atualizadas!');
     } catch {
-      // Falha no backend não é crítica — localStorage já foi salvo
+      notify('Não foi possível salvar as metas. Tente de novo.', 'error');
+    } finally {
+      setSaving(false);
     }
-
-    onSaved?.();
-    setOpen(false);
-    setNewGoal({ categoria: 'Alimentação', valor: '' });
-    notify('Metas atualizadas!');
   };
 
   const handleClose = () => setOpen(false);
@@ -185,12 +146,12 @@ export default function GerenciarMetas({ mesSelecionado, notify, onSaved }) {
   return (
     <>
       <span
-        onClick={() => setOpen(true)}
+        onClick={abrir}
         style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', cursor: 'pointer',
           fontSize: '0.8rem', color: 'var(--dash-primary)', fontWeight: 500 }}
         role="button"
         tabIndex={0}
-        onKeyDown={e => e.key === 'Enter' && setOpen(true)}
+        onKeyDown={e => e.key === 'Enter' && abrir()}
       >
         <Sparkles size={14} />
         Gerenciar Metas
@@ -205,13 +166,17 @@ export default function GerenciarMetas({ mesSelecionado, notify, onSaved }) {
                 <button onClick={handleClose}><X size={18} /></button>
               </ModalHeader>
 
+              <p style={{ fontSize: '0.8rem', color: 'var(--dash-muted)', marginBottom: '1rem', lineHeight: 1.5 }}>
+                Valem para {formatarCompetencia(mesSelecionado)} e para os meses seguintes, até você mudar.
+              </p>
+
               {/* Metas de categorias normais */}
               <div style={{ marginBottom: '1.25rem' }}>
-                {Object.keys(goalDrafts).length === 0
+                {metasNormais.length === 0
                   ? <p style={{ fontSize: '0.875rem', color: 'var(--dash-muted)', textAlign: 'center', padding: '0.75rem 0' }}>
                       Nenhuma meta definida ainda.
                     </p>
-                  : Object.entries(goalDrafts).map(([cat, val]) => (
+                  : metasNormais.map(([cat, val]) => (
                     <GoalItem key={cat}>
                       <div className="goal-info">
                         <span>{visibleCatIcons[cat] || '📦'} <strong>{cat}</strong></span>
@@ -220,11 +185,11 @@ export default function GerenciarMetas({ mesSelecionado, notify, onSaved }) {
                           min="0"
                           step="0.01"
                           value={val}
-                          onChange={e => handleGoalDraftChange(cat, e.target.value)}
+                          onChange={e => editar(cat, e.target.value)}
                           aria-label={`Meta da categoria ${cat}`}
                         />
                       </div>
-                      <button onClick={() => handleRemoveGoal(cat)} title="Remover">
+                      <button onClick={() => editar(cat, null)} title="Remover">
                         <Trash2 size={14} />
                       </button>
                     </GoalItem>
@@ -245,8 +210,8 @@ export default function GerenciarMetas({ mesSelecionado, notify, onSaved }) {
                         type="number"
                         min="0"
                         step="0.01"
-                        value={gfDrafts[key] || '0'}
-                        onChange={e => setGfDrafts(prev => ({ ...prev, [key]: e.target.value }))}
+                        value={atuais[GASTOS_FIXOS_PREFIX + key] ?? '0'}
+                        onChange={e => editar(GASTOS_FIXOS_PREFIX + key, e.target.value)}
                         aria-label={`Meta de ${label}`}
                       />
                     </div>
@@ -262,7 +227,7 @@ export default function GerenciarMetas({ mesSelecionado, notify, onSaved }) {
                 <FormGroup>
                   <label>Categoria</label>
                   <select value={newGoal.categoria} onChange={e => setNewGoal({ ...newGoal, categoria: e.target.value })}>
-                    {visibleCats.filter(c => c !== 'Salário' && ehCategoriaDeGasto(c)).map(c =>
+                    {categoriasComMeta.map(c =>
                       <option key={c} value={c}>{visibleCatIcons[c] || '📦'} {c}</option>
                     )}
                   </select>
@@ -299,8 +264,10 @@ export default function GerenciarMetas({ mesSelecionado, notify, onSaved }) {
             </ModalBody>
 
             <ModalFooter>
-              <button className="cancel" onClick={handleClose}>Fechar</button>
-              <button className="save" onClick={handleSaveAllGoals}>Salvar tudo</button>
+              <button className="cancel" onClick={handleClose} disabled={saving}>Fechar</button>
+              <button className="save" onClick={handleSaveAllGoals} disabled={saving}>
+                {saving ? 'Salvando...' : 'Salvar tudo'}
+              </button>
             </ModalFooter>
           </ModalContent>
         </ModalOverlay>,

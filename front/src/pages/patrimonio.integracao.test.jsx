@@ -26,9 +26,9 @@ const RESPOSTAS = {
 const VAZIA = { transacoes: [], resumo: {}, limites: {}, total: 0 };
 
 const finance = {
-  highlightedIds: [], legacyImportedTransactions: [], importedKeys: new Set(), metas: {},
-  gastosFixosMetas: {}, visibleCats: ['Outros'], visibleCatIcons: {}, visibleGastosFix: [],
-  hiddenCatLabels: {}, customCats: [], clearLegacyImportedTransactions: vi.fn(),
+  highlightedIds: [], legacyImportedTransactions: [], importedKeys: new Set(),
+  visibleCats: ['Outros'], visibleCatIcons: {}, visibleGastosFix: [],
+  hiddenCatLabels: [], customCats: [], clearLegacyImportedTransactions: vi.fn(),
 };
 
 const montar = (pagina) => render(

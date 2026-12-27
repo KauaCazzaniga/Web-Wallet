@@ -20,14 +20,11 @@ const financeValue = {
   highlightedIds: [],
   legacyImportedTransactions: [],
   importedKeys: new Set(),
-  metas: {},
-  gastosFixosMetas: {},
-  salvarMetas: vi.fn(),
   importTransactionsBatch: vi.fn(),
   addImportedKeys: vi.fn(),
   clearLegacyImportedTransactions: vi.fn(),
   visibleCats: [],
-  hiddenCatLabels: {},
+  hiddenCatLabels: [],
   visibleGastos: [],
 };
 
@@ -116,6 +113,20 @@ describe('GoalCards — categorias', () => {
     });
     // Pode haver múltiplos "Sem meta" (ex: filho de GF sem meta)
     expect(screen.getAllByText('Sem meta').length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('GoalCards — linha do que não aparece', () => {
+  it('soma em uma linha as categorias ocultas e as sem linha própria', () => {
+    renderGoalCards({ semLinha: { gasto: 130, meta: 0, categorias: ['Lazer', 'gastos_fixos.agua'] } });
+    const linha = screen.getByText('Ocultas e outras').parentElement;
+    expect(linha).toHaveTextContent('R$ 130,00');
+    expect(linha).toHaveTextContent('Lazer, Água');
+  });
+
+  it('não aparece quando tudo tem linha', () => {
+    renderGoalCards();
+    expect(screen.queryByText('Ocultas e outras')).not.toBeInTheDocument();
   });
 });
 

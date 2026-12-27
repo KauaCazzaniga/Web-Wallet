@@ -69,10 +69,15 @@ const MesBadge = styled.span`
 `;
 
 // ── Componente ────────────────────────────────────────────────────────────────
+const rotuloDoMes = (mes, mesAtual) => {
+  if (mes === mesAtual) return 'Hoje';
+  return mes > mesAtual ? 'A vencer' : 'Histórico';
+};
+
 export default function DashboardHeader({
   mesSelecionado,
   mesesEfetivos,
-  ehMesAtual,
+  mesAtual,
   isDark,
   onMesChange,
   importingExtract,
@@ -81,6 +86,10 @@ export default function DashboardHeader({
   onAddTransaction,
   onMenuToggle,
 }) {
+  // Mês à frente só existe por causa de parcela: dá para consultar, não para lançar.
+  const ehMesFuturo = mesSelecionado > mesAtual;
+  const futuros = mesesEfetivos.filter(mes => mes > mesAtual).reverse();
+  const opcao = mes => <option key={mes} value={mes}>{formatarCompetencia(mes)}</option>;
   return (
     <Header>
       <HeaderLeft>
@@ -91,25 +100,24 @@ export default function DashboardHeader({
       </HeaderLeft>
 
       <MonthSelectorWrap>
-        <MonthSelect value={mesSelecionado} onChange={e => onMesChange(e.target.value)}>
-          {mesesEfetivos.map(mes => (
-            <option key={mes} value={mes}>{formatarCompetencia(mes)}</option>
-          ))}
+        <MonthSelect aria-label="Mês" value={mesSelecionado} onChange={e => onMesChange(e.target.value)}>
+          {mesesEfetivos.filter(mes => mes <= mesAtual).map(opcao)}
+          {futuros.length > 0 && <optgroup label="Parcelas a vencer">{futuros.map(opcao)}</optgroup>}
           <option value="__add__">＋ Adicionar mês</option>
         </MonthSelect>
-        <MesBadge $hoje={ehMesAtual} $dark={isDark}>
-          {ehMesAtual ? 'Hoje' : 'Histórico'}
+        <MesBadge $hoje={mesSelecionado === mesAtual} $dark={isDark}>
+          {rotuloDoMes(mesSelecionado, mesAtual)}
         </MesBadge>
       </MonthSelectorWrap>
 
       <HeaderActions>
         <ImportButton
           loading={importingExtract}
-          disabled={!ehMesAtual}
+          disabled={ehMesFuturo}
           onSelectFile={onImportFile}
           onError={onError}
         />
-        <AddButton onClick={onAddTransaction} disabled={!ehMesAtual}>
+        <AddButton onClick={onAddTransaction} disabled={ehMesFuturo}>
           <Plus size={15} /> <BtnText>Nova Transação</BtnText>
         </AddButton>
       </HeaderActions>

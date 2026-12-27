@@ -1,13 +1,16 @@
 // Componente: SubscriptionPanel
 // Responsabilidade: painel acordeão de assinaturas no Dashboard — lista, resumo e ações
-// Depende de: subscriptionService.js, assinaturas.js, SubscriptionCard, SubscriptionFormModal
+// Depende de: subscriptionService.js, assinaturas.js, SubscriptionCard, SubscriptionFormModal,
+//   ModalConfirmacao
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import styled, { keyframes } from 'styled-components';
 import { getSubscriptions, deleteSubscription } from '../services/subscriptionService';
 import { formatCurrencyBRL } from '../utils/relatorioCalc';
 import SubscriptionCard from './SubscriptionCard';
 import SubscriptionFormModal from './SubscriptionFormModal';
+import ModalConfirmacao from './investimentos/modals/ModalConfirmacao';
 
 // ── Styled components ─────────────────────────────────────────────────────────
 
@@ -259,6 +262,10 @@ export default function SubscriptionPanel({ notify }) {
 
   const [formModal, setFormModal] = useState(null); // null | 'new' | subscription object
 
+  // O alvo fica preenchido durante a animação de saída, senão o nome some no meio dela.
+  const [exclusao, setExclusao] = useState({ aberto: false, alvo: null });
+  const [excluindo, setExcluindo] = useState(false);
+
   const toggleAberto = useCallback(() => {
     setAberto((prev) => {
       try {
@@ -300,13 +307,18 @@ export default function SubscriptionPanel({ notify }) {
     setFormModal(null);
   }
 
-  async function handleDelete(sub) {
+  async function confirmarExclusao() {
+    const { alvo } = exclusao;
+    setExcluindo(true);
     try {
-      await deleteSubscription(sub._id);
-      setSubs((prev) => prev.filter((s) => s._id !== sub._id));
-      notify('Assinatura removida.', 'success');
+      await deleteSubscription(alvo._id);
+      setSubs((prev) => prev.filter((s) => s._id !== alvo._id));
+      setExclusao({ aberto: false, alvo });
+      notify('Assinatura excluída.', 'success');
     } catch {
-      notify('Erro ao remover assinatura.', 'error');
+      notify('Não foi possível excluir a assinatura. Tente de novo.', 'error');
+    } finally {
+      setExcluindo(false);
     }
   }
 
@@ -381,6 +393,7 @@ export default function SubscriptionPanel({ notify }) {
                       key={sub._id}
                       subscription={sub}
                       onEdit={setFormModal}
+                      onDelete={(alvo) => setExclusao({ aberto: true, alvo })}
                     />
                   ))}
                 </Grid>
@@ -401,6 +414,17 @@ export default function SubscriptionPanel({ notify }) {
         />
       )}
 
+      {createPortal(
+        <ModalConfirmacao
+          aberto={exclusao.aberto}
+          titulo="Excluir assinatura"
+          descricao={`${exclusao.alvo?.nome} sai da lista e do total mensal. As cobranças já feitas continuam no extrato.`}
+          processando={excluindo}
+          onConfirmar={confirmarExclusao}
+          onFechar={() => setExclusao((e) => ({ ...e, aberto: false }))}
+        />,
+        document.getElementById('dashboard-root') || document.body,
+      )}
     </>
   );
 }

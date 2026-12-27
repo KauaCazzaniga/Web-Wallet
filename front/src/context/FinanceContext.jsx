@@ -1,18 +1,25 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { CAT_ICONS, CATS as ALL_CATS } from '../components/dashboard/dashboardUtils';
+import { CAT_ICONS, CATS as ALL_CATS, competenciaHoje } from '../components/dashboard/dashboardUtils';
 import { GASTOS_FIXOS } from '../constants/gastosFixos';
+import {
+  criarCategoria as criarNoServidor,
+  enviarCategoriasLocais,
+  listarCategorias,
+  removerCategoria as removerNoServidor,
+  renomearCategoria as renomearNoServidor,
+} from '../services/categorias';
+import { enviarMetasLocais } from '../services/metas';
 
 const LEGACY_IMPORTS_PREFIX   = '@WebWallet:imports:';
 const INVESTMENTS_STORAGE_KEY = 'webwallet_investimentos';
 const HIGHLIGHT_DURATION      = 3000;
 const toImportKeysKey = (userKey) => `@WebWallet:import-keys:${String(userKey || 'anon').replace(/[^\w@.-]/g, '_')}`;
 
-const METAS_KEY        = (uk) => `webwallet_metas:${uk}`;
-const GF_METAS_KEY     = (uk) => `webwallet_gastos_fixos_metas:${uk}`;
 const HIDDEN_CATS_KEY  = (uk) => `webwallet_hidden_cats:${uk}`;
 const HIDDEN_GF_KEY    = (uk) => `webwallet_hidden_gf:${uk}`;
-const CUSTOM_CATS_KEY  = (uk) => `webwallet_custom_cats:${uk}`;
+const SEM_USUARIO      = 'anon';
+const porNome = (a, b) => a.label.localeCompare(b.label, 'pt-BR');
 
 const toLegacyImportsKey = (userKey) => `${LEGACY_IMPORTS_PREFIX}${String(userKey || 'anon').replace(/[^\w@.-]/g, '_')}`;
 
@@ -24,16 +31,15 @@ export const FinanceProvider = ({ children, userKey }) => {
   const [highlightedIds, setHighlightedIds] = useState([]);
   const [legacyImportedTransactions, setLegacyImportedTransactions] = useState([]);
   const [investimentosHydrated, setInvestimentosHydrated] = useState(false);
-  const [metas, setMetas] = useState({});
-  const [gastosFixosMetas, setGastosFixosMetas] = useState({});
-  const [metasHydrated, setMetasHydrated] = useState(false);
   const [hiddenCatLabels, setHiddenCatLabelsRaw] = useState([]);
   const [hiddenGfKeys, setHiddenGfKeysRaw] = useState([]);
   const [hiddenHydrated, setHiddenHydrated] = useState(false);
   const [customCats, setCustomCats] = useState([]);
-  const [customCatsHydrated, setCustomCatsHydrated] = useState(false);
+  const [categoriasFalharam, setCategoriasFalharam] = useState(false);
   const [importedKeys, setImportedKeys] = useState(() => new Set());
   const highlightTimerRef = useRef(null);
+  // Só a carga mais recente vale: a pessoa pode sair e entrar com outra conta no meio.
+  const cargaCategoriasRef = useRef(0);
 
   useEffect(() => {
     try {
@@ -60,18 +66,11 @@ export const FinanceProvider = ({ children, userKey }) => {
     localStorage.setItem(INVESTMENTS_STORAGE_KEY, JSON.stringify(investimentos));
   }, [investimentos, investimentosHydrated]);
 
+  // Metas que só existiam neste navegador vão para o servidor. Falha não incomoda ninguém: elas
+  // continuam guardadas e a próxima abertura tenta de novo.
   useEffect(() => {
-    try {
-      const m  = localStorage.getItem(METAS_KEY(userKey));
-      const gf = localStorage.getItem(GF_METAS_KEY(userKey));
-      setMetas(m  ? JSON.parse(m)  : {});
-      setGastosFixosMetas(gf ? JSON.parse(gf) : {});
-    } catch {
-      setMetas({});
-      setGastosFixosMetas({});
-    } finally {
-      setMetasHydrated(true);
-    }
+    if (userKey === SEM_USUARIO) return;
+    enviarMetasLocais(userKey, competenciaHoje()).catch(() => {});
   }, [userKey]);
 
   useEffect(() => {
@@ -98,45 +97,50 @@ export const FinanceProvider = ({ children, userKey }) => {
     localStorage.setItem(HIDDEN_GF_KEY(userKey), JSON.stringify(hiddenGfKeys));
   }, [hiddenGfKeys, hiddenHydrated, userKey]);
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(CUSTOM_CATS_KEY(userKey));
-      setCustomCats(raw ? JSON.parse(raw) : []);
-    } catch {
+  // ── Categorias personalizadas (servidor) ─────────────────────────────────
+  const recarregarCategorias = useCallback(async () => {
+    cargaCategoriasRef.current += 1;
+    const carga = cargaCategoriasRef.current;
+    if (userKey === SEM_USUARIO) {
       setCustomCats([]);
-    } finally {
-      setCustomCatsHydrated(true);
+      setCategoriasFalharam(false);
+      return;
     }
-  }, [userKey]);
+    const { pendentes, recusadas } = await enviarCategoriasLocais(userKey);
+    let doServidor = null;
+    try { doServidor = await listarCategorias(); } catch { /* sinalizado abaixo */ }
+    if (carga !== cargaCategoriasRef.current) return;
 
-  // Sincroniza customCats entre abas (storage event apenas dispara em outras abas)
-  useEffect(() => {
-    if (!customCatsHydrated) return;
-    const handleStorage = (e) => {
-      if (e.key === CUSTOM_CATS_KEY(userKey)) {
-        try { setCustomCats(e.newValue ? JSON.parse(e.newValue) : []); } catch { /* noop */ }
-      }
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, [userKey, customCatsHydrated]);
-
-  const saveCustomCats = useCallback((updated) => {
-    setCustomCats(updated);
-    try {
-      localStorage.setItem(CUSTOM_CATS_KEY(userKey), JSON.stringify(updated));
-    } catch { /* noop */ }
+    setCategoriasFalharam(!doServidor || pendentes.length > 0);
+    setCustomCats((atuais) => {
+      const base = doServidor || atuais;
+      const nomes = new Set(base.map((c) => c.label.toLowerCase()));
+      return [...base, ...pendentes.filter((c) => !nomes.has(String(c.label).toLowerCase()))];
+    });
+    // Nome que virou categoria do app: a padrão assume o lugar, então não pode estar oculta.
+    if (recusadas.length) setHiddenCatLabelsRaw((ocultas) => ocultas.filter((nome) => !recusadas.includes(nome)));
   }, [userKey]);
 
   useEffect(() => {
-    if (!metasHydrated) return;
-    localStorage.setItem(METAS_KEY(userKey), JSON.stringify(metas));
-  }, [metas, metasHydrated, userKey]);
+    setCustomCats([]);
+    recarregarCategorias();
+  }, [recarregarCategorias]);
 
-  useEffect(() => {
-    if (!metasHydrated) return;
-    localStorage.setItem(GF_METAS_KEY(userKey), JSON.stringify(gastosFixosMetas));
-  }, [gastosFixosMetas, metasHydrated, userKey]);
+  /** As três devolvem erro para a tela avisar; a lista só muda depois de o servidor confirmar. */
+  const criarCategoria = useCallback(async (nome, icone) => {
+    const nova = await criarNoServidor(nome, icone);
+    setCustomCats((atuais) => [...atuais, nova].sort(porNome));
+  }, []);
+
+  const renomearCategoria = useCallback(async (key, nome) => {
+    const nova = await renomearNoServidor(key, nome);
+    setCustomCats((atuais) => atuais.map((c) => (c.key === key ? nova : c)).sort(porNome));
+  }, []);
+
+  const removerCategoria = useCallback(async (key) => {
+    await removerNoServidor(key);
+    setCustomCats((atuais) => atuais.filter((c) => c.key !== key));
+  }, []);
 
   // ── Import keys (deduplicação persistida) ────────────────────────────────
   useEffect(() => {
@@ -229,11 +233,6 @@ export const FinanceProvider = ({ children, userKey }) => {
     }
   }, [legacyImportsKey]);
 
-  const salvarMetas = useCallback((novasMetas, novosGfMetas) => {
-    if (novasMetas    !== undefined) setMetas(novasMetas);
-    if (novosGfMetas  !== undefined) setGastosFixosMetas(novosGfMetas);
-  }, []);
-
   const setHiddenCatLabels = useCallback((updated) => setHiddenCatLabelsRaw(updated), []);
   const setHiddenGfKeys    = useCallback((updated) => setHiddenGfKeysRaw(updated), []);
 
@@ -278,9 +277,6 @@ export const FinanceProvider = ({ children, userKey }) => {
     highlightedIds,
     legacyImportedTransactions,
     importedKeys,
-    metas,
-    gastosFixosMetas,
-    salvarMetas,
     importTransactionsBatch,
     addImportedKeys,
     adicionarAporte,
@@ -295,13 +291,18 @@ export const FinanceProvider = ({ children, userKey }) => {
     visibleCats,
     visibleGastosFix,
     customCats,
-    saveCustomCats,
+    categoriasFalharam,
+    recarregarCategorias,
+    criarCategoria,
+    renomearCategoria,
+    removerCategoria,
   }), [
-    adicionarAporte, addImportedKeys, clearLegacyImportedTransactions, gastosFixosMetas,
+    adicionarAporte, addImportedKeys, clearLegacyImportedTransactions,
     highlightedIds, importTransactionsBatch, importedKeys, investimentos,
-    legacyImportedTransactions, metas, salvarMetas, editarAporte, removerAporte,
+    legacyImportedTransactions, editarAporte, removerAporte,
     hiddenCatLabels, hiddenGfKeys, setHiddenCatLabels, setHiddenGfKeys,
-    visibleCatIcons, visibleCats, visibleGastosFix, customCats, saveCustomCats,
+    visibleCatIcons, visibleCats, visibleGastosFix, customCats, categoriasFalharam,
+    recarregarCategorias, criarCategoria, renomearCategoria, removerCategoria,
   ]);
 
   return (

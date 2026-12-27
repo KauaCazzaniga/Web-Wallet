@@ -20,6 +20,7 @@ const {
     diaCivil,
     resolverEdicaoDeTipo,
     tipoDaDirecao,
+    valorComoDespesa,
 } = require('../utils/lancamentos');
 const { membrosDe } = require('../utils/escopo');
 
@@ -146,9 +147,10 @@ module.exports = {
             const extrato = await montarExtrato(membrosDe(req), competencia, filtro);
 
             const gastosPorCategoria = {};
-            for (const { tipo, categoria, valor } of extrato.transacoes) {
-                if (tipo !== 'despesa') continue;
-                gastosPorCategoria[categoria] = sanitizarValor((gastosPorCategoria[categoria] || 0) + valor);
+            for (const transacao of extrato.transacoes) {
+                if (transacao.tipo !== 'despesa') continue;
+                const { categoria } = transacao;
+                gastosPorCategoria[categoria] = sanitizarValor((gastosPorCategoria[categoria] || 0) + valorComoDespesa(transacao));
             }
 
             return res.status(200).json({
@@ -371,42 +373,6 @@ module.exports = {
         }
     },
 
-    async deletarTodasTransacoes(req, res) {
-        try {
-            await connectDB();
-            const { competencia } = req.params;
-            const usuario_id = req.usuarioId;
-            if (!competenciaEhValida(competencia)) {
-                return res.status(400).json({ erro: 'Competencia invalida.' });
-            }
-
-            const lancamentos = await ledger.lancamentosDoMes(usuario_id, competencia);
-            if (!lancamentos.length) {
-                return res.status(200).json({
-                    mensagem: 'Nao havia transacoes para remover.', removidas: 0, resumo: calcularResumo([]),
-                });
-            }
-
-            const ids = lancamentos.map((l) => String(l._id));
-            const refs = new Map(lancamentos.map(extrairInvestimentoRef).filter(Boolean).map((r) => [chaveDoDestino(r), r]));
-            for (const ref of refs.values()) {
-                const saldo = await ledger.projetarSaldoDestino(usuario_id, ref.destinoTipo, ref.destinoId, { excluirIds: ids });
-                if (saldo < 0) return res.status(409).json({ erro: 'A exclusao deixaria o saldo de um destino negativo.' });
-            }
-
-            await Lancamento.updateMany({ usuario_id, _id: { $in: ids } }, { $set: { deletadoEm: new Date() } });
-            await recalcularDestinos(usuario_id, [...refs.values()]);
-
-            return res.status(200).json({
-                mensagem: 'Todas as transacoes foram removidas.',
-                removidas: ids.length,
-                resumo: calcularResumo([]),
-            });
-        } catch {
-            return res.status(500).json({ erro: 'Erro ao deletar transacoes.' });
-        }
-    },
-
     /** Aporte líquido acumulado: transferências `Investimentos`, saída soma e entrada subtrai. */
     async totalInvestido(req, res) {
         try {
@@ -437,18 +403,28 @@ module.exports = {
         }
     },
 
+    /**
+     * Grava os limites do mês, que valem também para os seguintes sem orçamento próprio (RP-13).
+     * Com `somenteNovos`, só acrescenta categorias que o servidor ainda não tem.
+     */
     async definirLimites(req, res) {
         try {
             await connectDB();
             const { competencia } = req.params;
-            const { limites } = req.body;
-            const [responsavel] = membrosDe(req); // EC-6: um orçamento por casa
+            const { somenteNovos } = req.body;
+            const membros = membrosDe(req); // EC-6: um orçamento por casa, o de membros[0]
             if (!competenciaEhValida(competencia)) {
                 return res.status(400).json({ erro: 'Competencia invalida.' });
             }
 
+            const atuais = somenteNovos ? await ledger.obterLimites(membros, competencia) : {};
+            const limites = { ...req.body.limites, ...atuais };
+            if (somenteNovos && Object.keys(limites).length === Object.keys(atuais).length) {
+                return res.status(200).json(atuais);
+            }
+
             await Orcamento.updateOne(
-                { usuario_id: responsavel, competencia },
+                { usuario_id: membros[0], competencia },
                 { $set: { limites: limitesParaLista(limites) } },
                 { upsert: true },
             );

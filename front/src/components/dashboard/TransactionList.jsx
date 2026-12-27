@@ -8,7 +8,7 @@ import { ArrowLeftRight, Trash2, Pencil, Search, X } from 'lucide-react';
 import { Panel, PanelHeader } from './dashboardStyles';
 import { CAT_ICONS, fmt, parseDate, getTransactionRawDate, resolveCatDisplay, ICONE_TRANSFERENCIA, ITEMS_POR_PAGINA } from './dashboardUtils';
 import { GASTOS_FIXOS } from '../../constants/gastosFixos';
-import { CATEGORIA_TRANSFERENCIA, ehReceita, ehTransferencia, rotuloTipo } from '../../utils/movimentos';
+import { CATEGORIA_TRANSFERENCIA, ehEstorno, ehReceita, ehTransferencia, rotuloTipo } from '../../utils/movimentos';
 import { rotuloConta } from '../../utils/contas';
 
 // ── Skeleton ─────────────────────────────────────────────────────────────────
@@ -195,8 +195,8 @@ const ALL_CAT_OPTIONS = [
  * @param {Array}    contas         - Contas bancárias, para nomear a conta de cada lançamento
  * @param {Function} onEdit         - Callback ao clicar em editar (recebe a transação)
  * @param {Function} onDelete       - Callback ao clicar em excluir (recebe a transação)
- * @param {Function} onDeleteAll    - Callback ao clicar em "Excluir tudo"
- * @param {Function} onAddFirst     - Abre o modal de nova transação (estado vazio)
+ * @param {Array}    categoriasPersonalizadas - `{ label, icon }`, para o filtro
+ * @param {Function} [onAddFirst]   - Abre o modal de nova transação (estado vazio); ausente em mês futuro
  */
 export default function TransactionList({
   transacoesMes,
@@ -206,7 +206,7 @@ export default function TransactionList({
   contas = [],
   onEdit,
   onDelete,
-  onDeleteAll,
+  categoriasPersonalizadas = [],
   onAddFirst,
 }) {
   const [searchRaw, setSearchRaw]     = useState('');
@@ -277,13 +277,10 @@ export default function TransactionList({
           {ALL_CAT_OPTIONS.map(opt => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
+          {categoriasPersonalizadas.map(({ label, icon }) => (
+            <option key={`propria-${label}`} value={label}>{icon} {label}</option>
+          ))}
         </CatSelect>
-
-        {transacoesMes.length > 0 && !hasFilter && (
-          <TextLink type="button" onClick={onDeleteAll} style={{ marginLeft: 'auto' }}>
-            <Trash2 size={14} /> Excluir tudo
-          </TextLink>
-        )}
       </FilterBar>
 
       <TableScroll>
@@ -311,7 +308,7 @@ export default function TransactionList({
                 {hasFilter
                   ? 'Nenhuma transação encontrada para este filtro.'
                   : `Nenhuma transação em ${labelMes}.`}
-                {!hasFilter && (
+                {!hasFilter && onAddFirst && (
                   <EmptyBtn onClick={onAddFirst}>
                     + Adicionar primeira transação
                   </EmptyBtn>
@@ -322,7 +319,8 @@ export default function TransactionList({
             const raw  = getTransactionRawDate(tx);
             const dt   = parseDate(raw);
             const dStr = dt ? dt.toLocaleDateString('pt-BR') : '—';
-            const isIn = ehReceita(tx);
+            const estorno = ehEstorno(tx);
+            const isIn = ehReceita(tx) || estorno;
             const neutra = ehTransferencia(tx);
             const nomeConta = tx.contaId ? nomesDasContas.get(String(tx.contaId)) : null;
             const pendente = tx.situacao === 'pendente';
@@ -340,10 +338,10 @@ export default function TransactionList({
                 <td style={{ fontWeight: 500 }}>
                   {tx.descricao}
                   <CategoriaMovel data-categoria-movel>{catIcon} {catLabel}</CategoriaMovel>
-                  {(nomeConta || neutra || tx.parcela || pendente) && (
+                  {(nomeConta || neutra || estorno || tx.parcela || pendente) && (
                     <Detalhes>
                       {nomeConta && <span>{nomeConta}</span>}
-                      {neutra && <Selo>{rotuloTipo(tx)}</Selo>}
+                      {(neutra || estorno) && <Selo>{rotuloTipo(tx)}</Selo>}
                       {tx.parcela && (
                         <Selo><SoLeitor>Parcela </SoLeitor><span>{tx.parcela.numero}/{tx.parcela.total}</span></Selo>
                       )}

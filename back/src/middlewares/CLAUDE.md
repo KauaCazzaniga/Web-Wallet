@@ -41,9 +41,9 @@ Usado na exclusão individual de transação.
 no schema já nasce proibido para quem não é a dona. Depende de `espaco.js`.
 
 ### `validate.js`
-Schemas Joi do body. `CATEGORIAS_VALIDAS` vale para nova transação e importação e precisa
-conter **toda** categoria de `CATEGORIAS_IMPORTACAO` (frontend), inclusive o rótulo
-`Assinaturas Online`, e `Transferência`: uma única linha com categoria fora da lista recusa o lote inteiro.
+Schemas Joi do body. Categoria é texto de 1 a 60, com a **mesma regra** ao criar, importar e editar,
+porque a pessoa tem categorias próprias. `CATEGORIAS_VALIDAS` é a lista de nomes do app, que categoria
+personalizada não pode usar: categoria nova do app entra aqui.
 Suíte em `validate.test.js`.
 
 ## Regras

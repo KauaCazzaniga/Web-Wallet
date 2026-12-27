@@ -8,6 +8,7 @@ import styled from 'styled-components';
 import { Plus } from 'lucide-react';
 import { Panel } from './dashboardStyles';
 import { fmtCurrency } from './dashboardUtils';
+import AvisoFalha from '../ui/AvisoFalha';
 
 // ── Styled ────────────────────────────────────────────────────────────────────
 const InvestmentPanelBox = styled(Panel)`
@@ -71,9 +72,13 @@ const InvestmentAction = styled.button`
 export default function InvestmentPanel({
   portfolioTotal,
   aporteMesSelecionado,
-  ehMesAtual,
+  podeAportar,
+  falhou = false,
+  onTentarDeNovo,
   onRegisterAporte,
 }) {
+  // Sem número carregado, um traço: R$ 0,00 diria que a carteira está vazia.
+  const valor = (v) => (v == null ? '—' : fmtCurrency(v));
   return (
     <InvestmentPanelBox>
       <InvestmentHead>
@@ -87,15 +92,23 @@ export default function InvestmentPanel({
       <InvestmentStats>
         <PatrimonioTotal>
           <span>Capital</span>
-          <strong>{fmtCurrency(portfolioTotal || 0)}</strong>
+          <strong>{valor(portfolioTotal)}</strong>
         </PatrimonioTotal>
         <InvestmentStat>
           <span><StatIcon>📅</StatIcon>Aporte do mês</span>
-          <strong>{fmtCurrency(aporteMesSelecionado)}</strong>
+          <strong>{valor(aporteMesSelecionado)}</strong>
         </InvestmentStat>
       </InvestmentStats>
 
-      <InvestmentAction onClick={onRegisterAporte} disabled={!ehMesAtual}>
+      {falhou && (
+        <AvisoFalha onTentar={onTentarDeNovo}>
+          {portfolioTotal == null
+            ? 'Não foi possível carregar seu patrimônio.'
+            : 'Não foi possível atualizar seu patrimônio. Este é o último valor carregado.'}
+        </AvisoFalha>
+      )}
+
+      <InvestmentAction onClick={onRegisterAporte} disabled={!podeAportar}>
         <Plus size={16} />
         Registrar aporte
       </InvestmentAction>

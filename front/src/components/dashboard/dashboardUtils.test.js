@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   resolveCatDisplay, CAT_ICONS, CATS, parseDate,
   ehCategoriaDeGasto, agregarGastosPorCategoria, somarDespesasOrcaveis,
+  limitesOrcaveis, montarQuebra, dataSugerida, diaHoje,
 } from './dashboardUtils';
 import { CATEGORIAS_IMPORTACAO } from '../../utils/categorizador';
 
@@ -93,6 +94,15 @@ describe('agregarGastosPorCategoria', () => {
 
   it('soma as despesas da mesma categoria', () => {
     expect(agregarGastosPorCategoria(transacoes)['Alimentação']).toBe(500);
+  });
+
+  it('estorno de cartão abate da categoria e do total do orçamento (RP-20)', () => {
+    const txs = [
+      { tipo: 'despesa', direcao: 'saida', categoria: 'Compras', valor: 100 },
+      { tipo: 'despesa', direcao: 'entrada', categoria: 'Compras', valor: 30 },
+    ];
+    expect(agregarGastosPorCategoria(txs)).toEqual({ Compras: 70 });
+    expect(somarDespesasOrcaveis(txs)).toBe(70);
   });
 
   it('colapsa assinaturas.* em "Assinaturas Online"', () => {
@@ -195,5 +205,47 @@ describe('resolveCatDisplay', () => {
     const r = resolveCatDisplay('CategoriaEstranha');
     expect(r.label).toBe('CategoriaEstranha');
     expect(r.icon).toBe('📦');
+  });
+});
+
+describe('quebra por categoria', () => {
+  it('fecha com o total de despesas, com ocultas, desconhecidas e sem linha própria somadas em uma', () => {
+    const txs = [
+      ['Alimentação', 100], ['Lazer', 40], ['Viagem', 30], ['gastos_fixos.aluguel', 900],
+      ['gastos_fixos.energia', 80], ['gastos_fixos.antigo', 5], ['Salário', 7], ['Receita', 3],
+    ].map(([categoria, valor]) => ({ tipo: 'despesa', categoria, valor }));
+    const gastos = agregarGastosPorCategoria(txs);
+    const { comLinha, semLinha } = montarQuebra({
+      gastos, limites: {}, ocultas: ['Lazer'], fixas: ['gastos_fixos.aluguel'], personalizadas: ['Viagem'],
+    });
+    expect(comLinha).toEqual(['Alimentação']);
+    expect(semLinha.gasto).toBe(135);
+    const linhas = [...comLinha, 'Viagem', 'gastos_fixos.aluguel'].reduce((s, c) => s + gastos[c], 0);
+    expect(linhas + semLinha.gasto).toBe(somarDespesasOrcaveis(txs));
+  });
+
+  it('meta de categoria oculta entra na linha; sem gasto nem meta, não há linha', () => {
+    expect(montarQuebra({ gastos: {}, limites: { Lazer: 50 }, ocultas: ['Lazer'] }).semLinha)
+      .toEqual({ gasto: 0, meta: 50, categorias: ['Lazer'] });
+    expect(montarQuebra({ gastos: { Lazer: 0 }, limites: {}, ocultas: ['Lazer'] }).semLinha.categorias).toEqual([]);
+  });
+
+  it('limites seguem a forma dos gastos: sem Investimentos e com assinaturas somadas', () => {
+    expect(limitesOrcaveis({ Investimentos: 9, 'assinaturas.a': 10, 'assinaturas.b': 5, Pet: 1 }))
+      .toEqual({ 'Assinaturas Online': 15, Pet: 1 });
+    expect(limitesOrcaveis(null)).toEqual({});
+  });
+});
+
+describe('data sugerida ao lançar', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('é hoje no mês atual e o mesmo dia, sem estourar o mês, em um mês passado', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 2, 31, 22));
+    expect(diaHoje()).toBe('2026-03-31');
+    expect(dataSugerida('2026-03')).toBe('2026-03-31');
+    expect(dataSugerida('2026-02')).toBe('2026-02-28');
+    expect(dataSugerida('2026-05')).toBe('2026-03-31');
   });
 });

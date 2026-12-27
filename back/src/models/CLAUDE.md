@@ -32,7 +32,8 @@ O ledger. Um documento por movimentação, de origem `pluggy`, `manual` ou `pdf`
   idempotência (RP-1). Manual e PDF têm null.
 - `data_hora` é o **dia civil de São Paulo gravado como meia-noite UTC**, a mesma convenção do
   `"YYYY-MM-DD"` do frontend. Converter com `utils/lancamentos`, nunca com `getMonth()`.
-- `tipo` `receita|despesa|transferencia`; `direcao` `entrada|saida`, coerente com o tipo. `valor` > 0.
+- `tipo` `receita|despesa|transferencia`; `direcao` `entrada|saida`, coerente com o tipo:
+  receita só entra; despesa sai, ou **entra quando é estorno de cartão** (RP-20). `valor` > 0.
 - `categoriaEditada`, `tipoEditado` (cobre a direção), `dataEditada`, `descricaoEditada`,
   `valorEditado`: o que a sincronização não pode tocar (RP-7).
 - `deletadoEm` é exclusão do usuário; `ausenteDesde`, pendente que sumiu do banco (RP-8).
@@ -63,6 +64,11 @@ Voltar o código anterior não exige volta de dados: ele ignora as coleções e 
 ### `Orcamento.js`
 Limites do mês, único por `(usuario_id, competencia)`. `limites` é lista `{ categoria, valor }` porque
 Map do Mongoose recusa chave com ponto (`gastos_fixos.aluguel`).
+
+### `CategoriaPersonalizada.js`
+`nome` (1 a 60), `icone` e `chave` (nome em minúsculas), única por `(usuario_id, chave)`. É referenciada
+pelo **nome** em `Lancamento.categoria` e `Orcamento.limites`: nunca alterar o nome sem
+`services/categoriaService`.
 
 ### `Wallet.js` — arquivo, somente leitura (RP-0)
 Era o documento principal. Nenhum código novo escreve aqui. Um por `(usuario_id, competencia)`.

@@ -1,8 +1,8 @@
 // Testes: utils/movimentos
-// Domínio: como cada transação conta no mês (RP-9).
+// Domínio: como cada transação conta no mês (RP-9 e RP-20).
 
 import { describe, it, expect } from 'vitest';
-import { calcularTotais, direcaoDe, rotuloTipo } from './movimentos';
+import { calcularTotais, direcaoDe, rotuloTipo, valorComoDespesa } from './movimentos';
 
 describe('calcularTotais — resultado do mês (RP-9)', () => {
   it('transferência fica fora de receitas, despesas e resultado', () => {
@@ -24,6 +24,24 @@ describe('calcularTotais — resultado do mês (RP-9)', () => {
 
   it('mês sem transações tem resultado zero', () => {
     expect(calcularTotais(undefined)).toEqual({ receitas: 0, despesas: 0, resultado: 0 });
+  });
+});
+
+describe('estorno de cartão (RP-20)', () => {
+  const estorno = { tipo: 'despesa', direcao: 'entrada', valor: 40 };
+
+  it('abate das despesas em vez de contar como receita', () => {
+    expect(calcularTotais([{ tipo: 'despesa', direcao: 'saida', valor: 100 }, estorno]))
+      .toEqual({ receitas: 0, despesas: 60, resultado: -60 });
+  });
+
+  it('despesa sem direção (dado antigo) continua sendo gasto', () => {
+    expect(valorComoDespesa({ tipo: 'despesa', valor: 10 })).toBe(10);
+    expect(valorComoDespesa({ tipo: 'receita', direcao: 'entrada', valor: 10 })).toBe(0);
+  });
+
+  it('é nomeado como estorno', () => {
+    expect(rotuloTipo(estorno)).toBe('Estorno');
   });
 });
 

@@ -125,20 +125,26 @@ export function variacaoUltimoMes(serie) {
  * (`saturada: true`) quando todos os meses lidos têm aporte. Sequência real mais longa
  * exige endpoint dedicado no backend — não N requests no cliente.
  *
+ * Mês que não pôde ser lido (`aporte: null`) não é mês sem aporte: a contagem para nele e vem
+ * com `incompleta`, em vez de dizer que a sequência acabou.
+ *
  * @param {Array<{ competencia: string, aporte: number }>} serie - ordem cronológica
- * @returns {{ meses: number, saturada: boolean, emRisco: boolean }}
+ * @returns {{ meses: number, saturada: boolean, emRisco: boolean, incompleta: boolean }}
  */
 export function sequenciaDeAportes(serie) {
   if (!Array.isArray(serie) || serie.length === 0) {
-    return { meses: 0, saturada: false, emRisco: false };
+    return { meses: 0, saturada: false, emRisco: false, incompleta: false };
   }
 
   const ultimoIdx = serie.length - 1;
+  const mesCorrenteDesconhecido = serie[ultimoIdx].aporte === null;
   const mesCorrenteAportou = (Number(serie[ultimoIdx].aporte) || 0) > 0;
   const inicio = mesCorrenteAportou ? ultimoIdx : ultimoIdx - 1;
 
   let meses = 0;
+  let incompleta = mesCorrenteDesconhecido;
   for (let idx = inicio; idx >= 0; idx--) {
+    if (serie[idx].aporte === null) { incompleta = true; break; }
     if ((Number(serie[idx].aporte) || 0) <= 0) break;
     meses++;
   }
@@ -147,7 +153,8 @@ export function sequenciaDeAportes(serie) {
     meses,
     // Saturou quando a contagem consumiu toda a janela disponível para ela.
     saturada: meses > 0 && meses === (mesCorrenteAportou ? serie.length : serie.length - 1),
-    emRisco: meses > 0 && !mesCorrenteAportou,
+    emRisco: meses > 0 && !mesCorrenteAportou && !mesCorrenteDesconhecido,
+    incompleta,
   };
 }
 
@@ -157,7 +164,8 @@ export function sequenciaDeAportes(serie) {
  * O patrimônio é reconstruído **de trás para frente** a partir do patrimônio atual
  * (`patrimônio do mês anterior = patrimônio do mês − aporte do mês`), de modo que o
  * último ponto sempre bate com o total exibido nos KPIs. Nunca produz patrimônio
- * negativo (histórico anterior à janela pode não estar no ledger).
+ * negativo (histórico anterior à janela pode não estar no ledger). Um mês que não pôde ser lido
+ * (`aporte: null`) encerra a série ali: sem ele, os meses anteriores sairiam errados.
  *
  * @param {Array<{ competencia: string, aporte: number }>} serie - ordem cronológica
  * @param {number} patrimonioAtual - patrimônio total hoje (ativos + rendimento)
@@ -170,6 +178,7 @@ export function derivarEvolucaoAportes(serie, patrimonioAtual) {
   let patrimonio = roundTo(patrimonioAtual);
 
   for (let idx = serie.length - 1; idx >= 0; idx--) {
+    if (serie[idx].aporte === null) break;
     const aporte = roundTo(serie[idx].aporte);
     pontos.unshift({
       competencia: serie[idx].competencia,

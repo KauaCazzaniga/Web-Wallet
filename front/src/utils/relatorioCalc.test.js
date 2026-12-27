@@ -105,6 +105,16 @@ describe('processarMeses', () => {
     expect(jan).toMatchObject({ receita: 3000, despesa: 0, saldo: 3000 });
   });
 
+  it('estorno de cartão abate da despesa e não gera percentual sobre base negativa (RP-20)', () => {
+    const r = processarMeses([
+      { competencia: '2026-01', tipo: 'despesa', direcao: 'entrada', valor: 50 },
+      { competencia: '2026-02', tipo: 'despesa', direcao: 'saida', valor: 100 },
+      { competencia: '2026-02', tipo: 'despesa', direcao: 'entrada', valor: 30 },
+    ], '2026-01', '2026-02');
+    expect(r.map((m) => [m.receita, m.despesa])).toEqual([[0, -50], [0, 70]]);
+    expect(r[1].varDespesa).toBeNull();
+  });
+
   it('parcela conta no mês da competência, mesmo com data de outro mês', () => {
     const [jan, fev] = processarMeses(
       [{ ...txDespesa('2024-01-20', 100), competencia: '2024-02' }], '2024-01', '2024-02',

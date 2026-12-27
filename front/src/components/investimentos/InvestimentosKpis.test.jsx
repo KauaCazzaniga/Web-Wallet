@@ -67,6 +67,15 @@ describe('InvestimentosKpis — hero patrimonial', () => {
 });
 
 describe('InvestimentosKpis — sequência de aportes', () => {
+  it('mês que não carregou não encerra a sequência como se não houvesse aporte', () => {
+    render(<InvestimentosKpis patrimonioTotal={300} evolucao={[]} aportesPorMes={[
+      { competencia: '2026-06', aporte: null, falhou: true },
+      { competencia: '2026-07', aporte: 200 },
+      { competencia: '2026-08', aporte: 100 },
+    ]} />);
+    expect(screen.getByText('2+ meses seguidos')).toBeInTheDocument();
+  });
+
   it('mostra os meses seguidos aportando', () => {
     render(<InvestimentosKpis patrimonioTotal={1500} evolucao={evolucao} aportesPorMes={aportes} />);
     expect(screen.getByText('3 meses seguidos')).toBeInTheDocument();
@@ -90,6 +99,14 @@ describe('InvestimentosKpis — sequência de aportes', () => {
       { competencia: '2026-08', aporte: 0 },
     ]} />);
     expect(screen.getByText(/Aporte neste mês para não perder a sequência/)).toBeInTheDocument();
+  });
+});
+
+describe('InvestimentosKpis — ativos congelados', () => {
+  it('não mostra variação', () => {
+    render(<InvestimentosKpis patrimonioTotal={1500} evolucao={evolucao} aportesPorMes={aportes} semHistorico />);
+    expect(screen.queryByText(/vs\. mês anterior/)).not.toBeInTheDocument();
+    expect(screen.getByText('R$ 1.500,00')).toBeInTheDocument();
   });
 });
 

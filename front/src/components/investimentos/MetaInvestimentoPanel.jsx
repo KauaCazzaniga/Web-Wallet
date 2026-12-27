@@ -80,7 +80,8 @@ const SugestaoBox = styled.div`
 /**
  * Bloco da meta mensal de investimento.
  *
- * @param {number}   aportadoNoMes  - aporte líquido da competência (ledger)
+ * @param {number|null} aportadoNoMes - aporte líquido da competência (ledger); null = não carregou
+ * @param {Function} onTentarDeNovo  - recarrega quando o aporte não pôde ser lido
  * @param {number}   sugestaoMensal - renda × percentual (0 = renda não configurada)
  * @param {string}   rendaInput     - valor cru do input de renda (string, controlado pela página)
  * @param {number}   percentInt     - percentual inteiro do slider (1..100)
@@ -91,6 +92,7 @@ const SugestaoBox = styled.div`
  */
 export default function MetaInvestimentoPanel({
   aportadoNoMes = 0,
+  onTentarDeNovo,
   sugestaoMensal = 0,
   rendaInput = '',
   percentInt = 10,
@@ -124,6 +126,8 @@ export default function MetaInvestimentoPanel({
     <Bloco>
       <MetaInvestimentoCard
         aportadoNoMes={aportadoNoMes}
+        falhou={aportadoNoMes === null}
+        onTentarDeNovo={onTentarDeNovo}
         sugestaoMensal={sugestaoMensal}
         onConfigurarRenda={() => setEditando(true)}
       />

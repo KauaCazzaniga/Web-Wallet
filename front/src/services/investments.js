@@ -1,8 +1,9 @@
 // Serviço: investments
 // Responsabilidade: wrapper axios para os endpoints de investimentos.
-// Depende de: api.js (instância axios com JWT)
+// Depende de: api.js (instância axios com JWT), extratos.js (cache dos meses)
 
 import api from './api';
+import { carregarMeses, limparExtratos } from './extratos';
 import { somarAportes, competenciasRecentes, MESES_EVOLUCAO } from '../utils/aportes';
 
 // ─────────────────────────────────────────────────────────────
@@ -78,6 +79,8 @@ export const aportarAtivo = async (id, valor, competencia) => {
   const body = { valor };
   if (competencia) body.competencia = competencia;
   const { data } = await api.patch(`/investments/${id}/aportar`, body);
+  // O aporte vira lançamento: os extratos guardados ficaram velhos.
+  limparExtratos();
   return data.investimento;
 };
 
@@ -91,26 +94,21 @@ export const aportarAtivo = async (id, valor, competencia) => {
  * nos criados em meses anteriores. Não derivar aporte de `mesInicio`/`valor` do
  * ativo: `mesInicio` é o mês de criação do ativo, não o mês do aporte.
  *
- * Uma competência sem carteira devolve extrato virtual (`transacoes: []`) → aporte 0.
- * Falha em um mês isolado não derruba a série (`allSettled` → aquele mês vira 0).
+ * Uma competência sem lançamentos devolve `transacoes: []` → aporte 0. Falha em um mês não derruba
+ * a série nem vira zero: vem com `falhou` e o último valor conhecido, ou `null`. Usa o cache de
+ * `services/extratos`.
  *
  * @param {string} competenciaFinal - competência mais recente da janela ("YYYY-MM")
  * @param {number} [meses]          - tamanho da janela
- * @returns {Promise<Array<{ competencia: string, aporte: number }>>} ordem cronológica
+ * @returns {Promise<Array<{ competencia: string, aporte: number|null, falhou: boolean }>>} ordem cronológica
  */
 export const obterAportesPorCompetencia = async (competenciaFinal, meses = MESES_EVOLUCAO) => {
   const competencias = competenciasRecentes(competenciaFinal, meses);
   if (competencias.length === 0) return [];
 
-  const respostas = await Promise.allSettled(
-    competencias.map((competencia) => api.get(`/wallet/extrato/${competencia}`)),
-  );
-
-  return competencias.map((competencia, idx) => {
-    const resposta = respostas[idx];
-    const transacoes = resposta.status === 'fulfilled' ? (resposta.value.data?.transacoes || []) : [];
-    return { competencia, aporte: somarAportes(transacoes) };
-  });
+  return (await carregarMeses(competencias)).map(({ competencia, extrato, falhou }) => ({
+    competencia, aporte: extrato ? somarAportes(extrato.transacoes) : null, falhou,
+  }));
 };
 
 // ─────────────────────────────────────────────────────────────

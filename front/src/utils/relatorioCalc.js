@@ -1,3 +1,5 @@
+import { valorComoDespesa } from './movimentos';
+
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
@@ -48,6 +50,10 @@ const formatMonthLong = (monthKey) => {
   const formatted = longMonthFormatter.format(date);
   return formatted.replace(/^./, (letter) => letter.toUpperCase());
 };
+
+/** Lista de meses para uma frase: "Janeiro de 2026 e Março de 2026". */
+export const listarNomesDeMeses = (meses = []) =>
+  new Intl.ListFormat('pt-BR', { type: 'conjunction' }).format(meses.map((mes) => formatMonthLong(mes).toLowerCase()));
 
 export const formatCurrencyBRL = (value) => currencyFormatter.format(roundTo(value));
 
@@ -105,13 +111,22 @@ export const listMonthsBetween = (start, end) => {
 };
 
 const getVariation = (currentValue, previousValue) => {
-  if (previousValue == null || previousValue === 0) return null;
+  // Mês com mais estorno do que gasto fica negativo: não serve de base para percentual.
+  if (previousValue == null || previousValue <= 0) return null;
 
   return roundTo(((currentValue - previousValue) / previousValue) * 100, 1);
 };
 
-export const processarMeses = (transacoes = [], dataInicio, dataFim) => {
-  const meses = listMonthsBetween(dataInicio, dataFim);
+/**
+ * Receitas, despesas e resultado de cada mês do período.
+ * @param {object[]} transacoes
+ * @param {string} dataInicio - "YYYY-MM"
+ * @param {string} dataFim    - "YYYY-MM"
+ * @param {string[]} [semDados] - meses que não carregaram: ficam fora, em vez de entrar como zero na
+ *   média e na comparação do mês seguinte
+ */
+export const processarMeses = (transacoes = [], dataInicio, dataFim, semDados = []) => {
+  const meses = listMonthsBetween(dataInicio, dataFim).filter((mes) => !semDados.includes(mes));
   const agregados = new Map();
 
   meses.forEach((mes) => {
@@ -139,14 +154,15 @@ export const processarMeses = (transacoes = [], dataInicio, dataFim) => {
     const item = agregados.get(monthKey);
     // Transferência não entra em nenhum dos dois (RP-9).
     if (transacao.tipo === 'receita') item.receita = roundTo(item.receita + valor);
-    if (transacao.tipo === 'despesa') item.despesa = roundTo(item.despesa + valor);
+    item.despesa = roundTo(item.despesa + valorComoDespesa(transacao));
   });
 
   const lista = Array.from(agregados.values()).sort((left, right) => left.mes.localeCompare(right.mes));
   let saldoAcumulado = 0;
 
   return lista.map((item, index) => {
-    const anterior = index > 0 ? lista[index - 1] : null;
+    const vizinho = index > 0 ? lista[index - 1] : null;
+    const anterior = vizinho?.mes === shiftMonthKey(item.mes, -1) ? vizinho : null;
     const saldo = roundTo(item.receita - item.despesa);
     saldoAcumulado = roundTo(saldoAcumulado + saldo);
 

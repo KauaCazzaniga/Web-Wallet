@@ -26,8 +26,18 @@ Cada linha com `categoria === 'Investimentos'` exibe um `SeletorDestinoInvestime
 linha; o botão **Confirmar fica desabilitado** enquanto alguma linha de investimento incluída
 estiver sem destino (decisão #4 / RW-1).
 
+As possíveis duplicatas (`utils/duplicatas`) chegam desmarcadas.
+
 Com `temConexaoBancaria` mostra um aviso (`role="note"`) de possível duplicação: o PDF pode
 trazer as mesmas compras que a sincronização bancária já trouxe.
+
+### `ui/AvisoFalha.jsx`
+Falha de carga com "Tentar de novo" (`role="alert"`). Props `{ children, onTentar, tentando }`. Herda a cor
+do texto, então serve às páginas com `--dash-*`, `--rel-*` e `--cfg-*`. Usar sempre no lugar de zeros.
+
+### `dashboard/DashboardHeader.jsx`
+Seletor de mês com os futuros no grupo "Parcelas a vencer"; só neles Nova Transação e Importar ficam
+desabilitados.
 
 ### `dashboard/ContasPanel.jsx`
 Cartão "Contas". Recebe o retorno de `useSincronizacaoBancaria` em `sincronizacao` e não faz
@@ -49,13 +59,14 @@ isso a tabela era cortada, porque `TableScroll` esconde o excedente.
 
 ### `SubscriptionPanel.jsx` / `SubscriptionCard.jsx`
 Assinatura é só acompanhamento: **não existe mais "lançar"** (RP-14), a cobrança vem do
-extrato. `next_charge_date` é exibida por `dataCivil`, para não recuar um dia no fuso do Brasil.
+extrato. **Excluir** pede confirmação (`ModalConfirmacao`, por portal em `#dashboard-root`) e só sai da
+lista depois de o servidor confirmar. `next_charge_date` é exibida por `dataCivil`, para não recuar um dia no fuso do Brasil.
 
 ### `dashboard/MetaInvestimentoCard.jsx`
 Indicador da meta de investimento mensal. Props `{ aportadoNoMes, sugestaoMensal, onConfigurarRenda }`.
 Semântica de cores **invertida** (RM-4): aportado `<` sugestão = vermelho ("faltam R$ X");
 `≥` = verde (meta batida); `sugestaoMensal === 0` (renda não configurada) = neutro com CTA
-"Informe sua renda". Moeda via `Intl` pt-BR com arredondamento; cores de status via variáveis
+"Informe sua renda"; qualquer dos dois valores `null` = não carregou (`falhou`, `onTentarDeNovo`). Moeda via `Intl` pt-BR com arredondamento; cores de status via variáveis
 locais que reusam `--dash-*` (positivo = `--dash-primary`, déficit = `--dash-danger-*`). Expõe
 `data-state` para testes. Reutilizado no Dashboard (junto dos `GoalCards`) e na aba Investimentos
 (onde é o protagonista do `MetaInvestimentoPanel`).
@@ -84,14 +95,12 @@ mas o valor do ativo não muda até a etapa 2 (RP-12).
 Reutilizado em: Nova Transação, Registrar Aporte (Dashboard) e `ImportModal` (por linha).
 
 ### `GerenciarMetas.jsx`
-Modal autônomo de gerenciamento de metas de gastos. Lê e salva `metas` e
-`gastosFixosMetas` via `useFinance()`. Sincroniza limites no backend via
-`PUT /wallet/:competencia/limites` como operação secundária.
+Modal de metas do mês selecionado. Lê `limites` do servidor (prop) e grava por `services/metas`, a mesma
+API de Configurações; vale para os meses seguintes. Falha ao salvar aparece como falha e o modal
+continua aberto.
 
 O select de nova meta filtra por `ehCategoriaDeGasto` além de `'Salário'` — `Investimentos`
-não é categoria orçável. Uma meta de Investimentos salva antes dessa regra é omitida dos
-`goalDrafts` na abertura, o que também a limpa do localStorage no próximo salvamento (o
-`handleSaveAllGoals` reconstrói `metas` a partir dos drafts).
+não é categoria orçável.
 
 O overlay é renderizado via `createPortal` em `z-index: 600` (mesma camada de
 `ImportModal`). **Obrigatório**: o gatilho fica dentro de `GoalCards`, cujos
@@ -104,7 +113,7 @@ que **não** tem `transform`), **não `document.body`** — porque as variáveis
 declaradas no `AppContainer`. Portalar para fora dele deixa o modal sem tema (`var(--dash-*)`
 não resolve → fundo/inputs transparentes). Fallback para `document.body` se o id não existir.
 
-Props: `{ mesSelecionado, notify, onSaved }`
+Props: `{ mesSelecionado, limites, notify }`
 
 ### `dashboard/InvestmentPanel.jsx`
 Capital (soma dos ativos, com rendimento) ao lado do aporte do mês, e o botão "Registrar

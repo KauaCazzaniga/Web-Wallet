@@ -83,6 +83,13 @@ describe('extrato do mês', () => {
     });
   });
 
+  it('RP-20: estorno de cartão abate da categoria no resumo e no dashboard', async () => {
+    lanc({ categoria: 'Compras', valor: 100 });
+    lanc({ categoria: 'Compras', valor: 40, direcao: 'entrada', origem: 'pluggy' });
+    expect((await extrato()).resumo).toMatchObject({ total_receitas: 0, total_despesas: 60 });
+    expect((await chamar('obterDashboard'))._body.gastosPorCategoria).toEqual({ Compras: 60 });
+  });
+
   it('cada transação leva os campos do contrato e nenhum dado interno', async () => {
     lanc({ origem: 'pluggy', contaId: OUTRO, idExterno: 'segredo', bruto: { descricao: 'cru' }, situacao: 'pendente', parcela: { numero: 2, total: 3, dataCompra: null } });
     const corpo = await extrato();
@@ -204,19 +211,6 @@ describe('roteamento de aportes (RW-1 a RW-6, RP-10, RP-11)', () => {
     expect(cofrinho().valorAtual).toBe(100);
   });
 
-  it('RW-4: excluir o mês inteiro também respeita o saldo do cofrinho', async () => {
-    aporte({ valor: 100 });
-    lanc();
-    const saque = aporte({ valor: 50, direcao: 'entrada', competencia: '2026-06' });
-    const apagar = () => chamar('deletarTodasTransacoes', { params: { competencia: '2026-05' } });
-    expect((await apagar())._status).toBe(409);
-    expect((await extrato()).transacoes).toHaveLength(2);
-    saque.deletadoEm = new Date();
-    expect((await apagar())._body).toMatchObject({ removidas: 2, resumo: { resultado: 0 } });
-    expect(cofrinho().valorAtual).toBe(0);
-    expect(lancamentos().every((l) => l.deletadoEm)).toBe(true);
-  });
-
   it('RW-3/RW-4: editar o valor ajusta o saldo e respeita o piso zero', async () => {
     const deposito = aporte({ valor: 100 });
     aporte({ valor: 50, direcao: 'entrada' });
@@ -275,6 +269,12 @@ describe('edição', () => {
     expect((await editar(_id, { tipo: 'despesa' }))._body).toMatchObject({
       resumo: { total_despesas: 100 }, transacao: { tipo: 'despesa', categoria: 'Alimentação' },
     });
+  });
+
+  it('RP-20: editar a categoria de um estorno grava e mantém a direção', async () => {
+    const { _id } = lanc({ origem: 'pluggy', direcao: 'entrada' });
+    expect((await editar(_id, { categoria: 'Lazer' }))._status).toBe(200);
+    expect(lancamentos()[0]).toMatchObject({ tipo: 'despesa', direcao: 'entrada', categoria: 'Lazer', tipoEditado: false });
   });
 
   it('data inválida responde 400', async () => {
@@ -349,6 +349,23 @@ describe('RP-13 — metas', () => {
     await definir('2026-05', { Lazer: 100, Saúde: 5 });
     expect((await definir('2026-05', { Lazer: 80 }))._body).toEqual({ Lazer: 80 });
     expect((await extrato()).limites).toEqual({ Lazer: 80 });
+  });
+
+  it('metas do navegador entram sem sobrescrever as do servidor, uma vez só', async () => {
+    await definir('2026-04', { Lazer: 80 });
+    const enviar = () => chamar('definirLimites', {
+      params: { competencia: '2026-05' }, body: { limites: { Lazer: 999, Pet: 50 }, somenteNovos: true },
+    });
+    expect((await enviar())._body).toEqual({ Lazer: 80, Pet: 50 });
+    expect((await extrato('2026-05')).limites).toEqual({ Lazer: 80, Pet: 50 });
+    await definir('2026-05', { Lazer: 10, Pet: 20 });
+    expect((await enviar())._body).toEqual({ Lazer: 10, Pet: 20 });
+  });
+
+  it('sem nada novo, as metas do navegador não criam orçamento', async () => {
+    await definir('2026-04', { Lazer: 80 });
+    await chamar('definirLimites', { params: { competencia: '2026-05' }, body: { limites: { Lazer: 1 }, somenteNovos: true } });
+    expect(banco.docs(Orcamento)).toHaveLength(1);
   });
 
   it('outro usuário não herda os meus limites', async () => {

@@ -14,6 +14,7 @@ import Lancamento from '../models/Lancamento';
 import Orcamento from '../models/Orcamento';
 import ContaBancaria from '../models/ContaBancaria';
 import ConexaoBancaria from '../models/ConexaoBancaria';
+import CategoriaPersonalizada from '../models/CategoriaPersonalizada';
 import Espaco from '../models/Espaco';
 import { instalarBanco, semConexao } from './bancoFalso';
 
@@ -30,6 +31,7 @@ export const montarBanco = () => {
     { Model: Orcamento, unico: ['usuario_id', 'competencia'] },
     { Model: ContaBancaria, unico: ['usuario_id', 'idExterno'] },
     { Model: ConexaoBancaria, unico: ['usuario_id', 'itemId'] },
+    { Model: CategoriaPersonalizada, unico: ['usuario_id', 'chave'] },
   ]);
   for (const [_id, name] of [[ANA, 'Ana'], [BIA, 'Bia'], [TERCEIRO, 'Caio']]) {
     banco.semear(User, { _id, name, email: `${name.toLowerCase()}@teste.com`, password: 'x', emailVerified: true });

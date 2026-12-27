@@ -6,7 +6,7 @@
 import { CATEGORIA_INVESTIMENTO } from './aportes';
 import {
   CATEGORIA_TRANSFERENCIA, TIPO_DESPESA, TIPO_RECEITA, TIPO_TRANSFERENCIA,
-  direcaoDe, ehTransferencia,
+  direcaoDe, ehEstorno, ehTransferencia,
 } from './movimentos';
 import { dataCivil } from './transaction';
 
@@ -21,6 +21,8 @@ const CATEGORIA_PADRAO = 'Outros';
  * @returns {string[]}
  */
 export function tiposPermitidos(transacao) {
+  // Dinheiro que volta no cartão abate da categoria (RP-20): não vira receita.
+  if (ehEstorno(transacao)) return [TIPO_DESPESA, TIPO_TRANSFERENCIA];
   const direcao = direcaoDe(transacao);
   const direcaoFixa = ehTransferencia(transacao) || transacao?.origem === 'pluggy';
   if (direcaoFixa && direcao) {

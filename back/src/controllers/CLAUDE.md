@@ -80,13 +80,15 @@ de antes; o armazenamento mudou. Spec: `docs/superpowers/specs/2026-12-26-pluggy
 | `importarTransacoes` | POST /transacoes/importar | Confere o lote inteiro antes de gravar; origem `pdf` |
 | `obterExtrato` | GET /extrato/:competencia | `{ competencia, resumo, transacoes, limites, limites_gastos }` |
 | `deletarTransacao` | DELETE …/transacao/:id | Marca `deletadoEm` |
-| `deletarTodasTransacoes` | DELETE /:competencia/transacoes | Idem, em lote; 409 se algum cofrinho ficar negativo |
 | `listarMeses` | GET /meses | Meses com lançamento visível, inclusive futuros |
 | `totalInvestido` | GET /total-investido?ate= | Aporte **líquido** (saída soma, entrada subtrai) |
-| `definirLimites` | PUT /:competencia/limites | Grava o `Orcamento` do mês |
+| `definirLimites` | PUT /:competencia/limites | Grava o `Orcamento` do mês e devolve os limites finais. `somenteNovos: true` só acrescenta categorias ausentes |
 
 - **RP-9** `receitas` e `despesas` ignoram `transferencia`. **Não há saldo encadeado**:
   `saldo_inicial` é sempre 0 e `saldo_atual === resultado`. O resumo é calculado na leitura.
+- **RP-20 Estorno de cartão** é `tipo: 'despesa'` com `direcao: 'entrada'`: abate da categoria e das
+  despesas, nunca é receita. Toda soma de gasto usa `utils/lancamentos.valorComoDespesa` (gêmea de
+  `valorComoDespesa` em `front/src/utils/movimentos.js`), nunca `valor` direto.
 - **Visível** = `{ deletadoEm: null, ausenteDesde: null }` (`ledger.VISIVEL`). Toda consulta que
   alimenta tela ou total usa esse filtro.
 - **RP-7** Em lançamento da Pluggy, cada campo editado recebe a marca `*Editado(a)`, **só se o valor
@@ -110,6 +112,19 @@ de antes; o armazenamento mudou. Spec: `docs/superpowers/specs/2026-12-26-pluggy
 - **RW-5** Mover de mês preserva o vínculo. **RW-6** `novoDestino` cria o cofrinho ou ativo.
 - **RP-11** `valorAtual = saldoBase + Σ vínculos do arquivo + Σ vínculos em lancamentos`.
 
+### `categoriaController.js` (categorias personalizadas)
+
+**A categoria é da casa:** as duas pessoas do espaço veem e usam todas, e a repetida aparece uma vez. Só
+quem criou renomeia ou remove (404 para a outra), e a mudança vale para os lançamentos das duas e para o
+orçamento da casa. Suíte: `testes/espaco.categorias.test.js`.
+
+Lançamentos e orçamentos guardam o **nome** da categoria. Por isso renomear e remover passam por
+`services/categoriaService.trocarCategoria`: renomear leva lançamentos (inclusive excluídos) e metas de
+todos os meses; remover manda os lançamentos para `Outros` e tira a meta. A categoria é gravada por
+último, então repetir após uma falha conclui o serviço. Meta que só existe na carteira arquivada é
+copiada para um `Orcamento` (RP-0). Nome de categoria do app, ou repetido sem diferenciar maiúsculas,
+responde 409; categoria de outra pessoa, 404.
+
 ### `goalController.js` (Cofrinho)
 
 `depositar(valor, competencia?)`: valor positivo é depósito (saída), negativo é saque (entrada). Cria o
@@ -126,7 +141,8 @@ lançamento vinculado e recalcula. Saque maior que o saldo → **409** com o má
   Remover apaga a credencial e tira as contas da tela; os lançamentos ficam.
 - `GET /contas`: contas das duas pessoas, só as ativas de conexões que a dona ainda tem configuradas. `repetida`
   avisa que as duas conectaram a mesma conta. Disponível e
-  cartões somados à parte. Serialização por lista branca.
+  cartões somados à parte. Serialização por lista branca. A fatura (RP-18) inclui o que a pessoa excluiu do
+  app: o banco continua cobrando. Só o pendente que sumiu do banco (`ausenteDesde`) fica de fora.
 
 A regra está em `services/sincronizacaoService.js`:
 
@@ -139,7 +155,7 @@ trava (RP-16) → lê item, contas e lançamentos → grava contas → concilia 
 - **RP-7** Cada campo editável é uma operação à parte com a marca **no filtro**: edição feita durante a
   sincronização também vence.
 - **RP-8** Ausência só com `status: UPDATED` sem `PARTIAL_SUCCESS` e com a conta lida até o fim.
-- **Classificação (RP-4 a RP-6 e RP-19)** roda sobre **todos** os lançamentos da Pluggy do usuário, porque o par
+- **Classificação (RP-4 a RP-6, RP-19 e RP-20)** roda sobre **todos** os lançamentos da Pluggy do usuário, porque o par
   pode estar em outra conexão. Usa `bruto` (fatos do banco), nunca os campos editáveis. Na conta,
   descrição que diz fatura e cartão vence a categoria do banco (Mercado Pago manda "Serviços"). Pagamento reembolsado por inteiro
   na mesma conta sai de receitas e despesas (RP-19).

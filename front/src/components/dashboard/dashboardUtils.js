@@ -4,7 +4,7 @@
 import { resolverGastoFixo } from '../../constants/gastosFixos';
 import { resolverCategoria } from '../../utils/categorizador';
 import { CATEGORIA_INVESTIMENTO } from '../../utils/aportes';
-import { CATEGORIA_TRANSFERENCIA } from '../../utils/movimentos';
+import { CATEGORIA_TRANSFERENCIA, valorComoDespesa } from '../../utils/movimentos';
 import { dataCivil } from '../../utils/transaction';
 
 // ── Constantes ────────────────────────────────────────────────
@@ -74,7 +74,7 @@ export const ehCategoriaDeGasto = (categoria) =>
 
 /**
  * Gasto do mês por categoria, já com as regras de agrupamento do orçamento:
- * assinaturas colapsam em "Assinaturas Online" e aportes ficam de fora.
+ * assinaturas colapsam em "Assinaturas Online", estornos abatem e aportes ficam de fora.
  *
  * @param {Array<{tipo?: string, categoria?: string, valor?: number}>} transacoes
  * @returns {Record<string, number>}
@@ -87,7 +87,7 @@ export const agregarGastosPorCategoria = (transacoes) => {
     const cat = String(t.categoria || '').startsWith('assinaturas.')
       ? 'Assinaturas Online'
       : t.categoria;
-    result[cat] = (result[cat] || 0) + Number(t.valor || 0);
+    result[cat] = (result[cat] || 0) + valorComoDespesa(t);
   });
   return result;
 };
@@ -103,7 +103,55 @@ export const somarDespesasOrcaveis = (transacoes) => {
   if (!Array.isArray(transacoes)) return 0;
   return transacoes
     .filter((t) => t?.tipo === 'despesa' && ehCategoriaDeGasto(t.categoria))
-    .reduce((acc, t) => acc + Number(t.valor || 0), 0);
+    .reduce((acc, t) => acc + valorComoDespesa(t), 0);
+};
+
+/**
+ * Limites na mesma forma dos gastos: sem Investimentos (que já pôde ter meta) e com as metas de
+ * `assinaturas.*` somadas em "Assinaturas Online".
+ * @param {Record<string, number>|null} limites - como vêm do servidor
+ * @returns {Record<string, number>}
+ */
+export const limitesOrcaveis = (limites) => {
+  const result = {};
+  Object.entries(limites || {}).forEach(([categoria, valor]) => {
+    if (!ehCategoriaDeGasto(categoria)) return;
+    const cat = categoria.startsWith('assinaturas.') ? 'Assinaturas Online' : categoria;
+    result[cat] = (result[cat] || 0) + Number(valor || 0);
+  });
+  return result;
+};
+
+/** Categorias de renda: um gasto nelas é engano de classificação e não ganha linha própria. */
+const SEM_LINHA_PROPRIA = ['Salário', 'Receita'];
+
+/**
+ * Divide a quebra por categoria de modo que a soma das linhas seja sempre o total de despesas: o que
+ * está oculto, ou não tem linha própria, vai somado em `semLinha`.
+ *
+ * @param {object} p
+ * @param {Record<string, number>} p.gastos  - de `agregarGastosPorCategoria`
+ * @param {Record<string, number>} p.limites - de `limitesOrcaveis`
+ * @param {string[]} p.ocultas               - categorias padrão ocultas
+ * @param {string[]} p.fixas                 - `gastos_fixos.*` com linha no grupo de gastos fixos
+ * @param {string[]} p.personalizadas        - com linha no grupo de personalizados
+ * @returns {{ comLinha: string[], semLinha: { gasto: number, meta: number, categorias: string[] } }}
+ */
+export const montarQuebra = ({ gastos, limites, ocultas = [], fixas = [], personalizadas = [] }) => {
+  const agrupadas = new Set([...fixas, ...personalizadas]);
+  const restantes = [...new Set([...Object.keys(gastos), ...Object.keys(limites)])].filter((c) => !agrupadas.has(c));
+  const temLinha = (c) =>
+    !ocultas.includes(c) && !SEM_LINHA_PROPRIA.includes(c) && !c.startsWith('gastos_fixos.');
+
+  const comLinha = restantes.filter(temLinha);
+  const semLinha = { gasto: 0, meta: 0, categorias: [] };
+  restantes.filter((c) => !temLinha(c)).forEach((c) => {
+    if (!gastos[c] && !limites[c]) return;
+    semLinha.gasto += Number(gastos[c] || 0);
+    semLinha.meta += Number(limites[c] || 0);
+    semLinha.categorias.push(c);
+  });
+  return { comLinha, semLinha };
 };
 
 // ── Formatação ────────────────────────────────────────────────
@@ -123,6 +171,22 @@ export const formatarCompetencia = (comp) => {
 export const competenciaHoje = () => {
   const n = new Date();
   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
+};
+
+/** Hoje em "YYYY-MM-DD", no fuso de quem usa. */
+export const diaHoje = () => `${competenciaHoje()}-${String(new Date().getDate()).padStart(2, '0')}`;
+
+/**
+ * Data sugerida ao lançar com um mês aberto: hoje no mês atual; num mês passado, o mesmo dia dele (ou o
+ * último, se for mais curto). Mês futuro não recebe lançamento e cai em hoje.
+ * @param {string} competencia - "YYYY-MM"
+ * @returns {string} "YYYY-MM-DD"
+ */
+export const dataSugerida = (competencia) => {
+  if (competencia >= competenciaHoje()) return diaHoje();
+  const [ano, mes] = competencia.split('-').map(Number);
+  const dia = Math.min(new Date().getDate(), new Date(ano, mes, 0).getDate());
+  return `${competencia}-${String(dia).padStart(2, '0')}`;
 };
 
 // ── Datas ─────────────────────────────────────────────────────

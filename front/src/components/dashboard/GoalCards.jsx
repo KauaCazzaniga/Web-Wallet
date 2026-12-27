@@ -7,7 +7,7 @@ import styled from 'styled-components';
 import { AlertTriangle } from 'lucide-react';
 import GerenciarMetas from '../GerenciarMetas';
 import { Panel, PanelHeader } from './dashboardStyles';
-import { fmt } from './dashboardUtils';
+import { fmt, resolveCatDisplay } from './dashboardUtils';
 import { useFinance } from '../../context/FinanceContext';
 
 // ── Styled ────────────────────────────────────────────────────────────────────
@@ -52,6 +52,7 @@ const CatIcon = styled.div`
   &:hover { transform: translateY(-4px) scale(1.08); filter: brightness(1.08); box-shadow: 0 12px 24px rgba(96,165,250,0.18); }
 `;
 const CatName = styled.p`font-size: 0.875rem; font-weight: 600; color: var(--dash-heading); margin-bottom: 0.35rem;`;
+const SemLinhaHint = styled.p`font-size: 0.75rem; color: var(--dash-muted); margin-top: 0.35rem;`;
 const BarWrap  = styled.div`width: 100%;`;
 const BarInfo  = styled.div`
   display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 0.25rem;
@@ -101,7 +102,9 @@ const GFBarFill   = styled.div`
   width: ${p => p.$w}%; background: ${p => p.$c};
 `;
 
-function AnimatedBarFill({ w, c }) {
+// Estorno maior que o gasto deixa a categoria negativa: a barra fica vazia, sem largura inválida.
+function AnimatedBarFill({ w: largura, c }) {
+  const w = Math.max(0, largura);
   const [animated, setAnimated] = React.useState(0);
   React.useEffect(() => {
     const id = requestAnimationFrame(() => setAnimated(w));
@@ -110,7 +113,8 @@ function AnimatedBarFill({ w, c }) {
   return <BarFill $w={animated} $c={c} />;
 }
 
-function AnimatedGFBarFill({ w, c }) {
+function AnimatedGFBarFill({ w: largura, c }) {
+  const w = Math.max(0, largura);
   const [animated, setAnimated] = React.useState(0);
   React.useEffect(() => {
     const id = requestAnimationFrame(() => setAnimated(w));
@@ -130,7 +134,7 @@ const getBarColorGF = (pct) => {
 
 const DonutChart = ({ spent, budget }) => {
   const has = budget > 0;
-  const pct = has ? Math.min((spent / budget) * 100, 100) : 0;
+  const pct = has ? Math.max(0, Math.min((spent / budget) * 100, 100)) : 0;
   const col = !has ? '#cbd5e1' : pct >= 100 ? '#dc2626' : pct > 75 ? '#eab308' : '#16a34a';
   return (
     <DonutWrap>
@@ -216,7 +220,8 @@ export default function GoalCards({
   gpTotalGasto,
   gpTotalMeta,
   gpTotalPct,
-  onLimitesUpdated,
+  limitesServidor = null,
+  semLinha = { gasto: 0, meta: 0, categorias: [] },
 }) {
   const { visibleGastosFix, visibleCatIcons, customCats } = useFinance();
   return (
@@ -240,7 +245,7 @@ export default function GoalCards({
       <CategoryPanel>
         <PanelHeader>
           <h3>Gasto por Categoria</h3>
-          <GerenciarMetas mesSelecionado={mesSelecionado} notify={notify} onSaved={onLimitesUpdated} />
+          <GerenciarMetas mesSelecionado={mesSelecionado} limites={limitesServidor} notify={notify} />
         </PanelHeader>
         <CatList>
 
@@ -363,7 +368,7 @@ export default function GoalCards({
           )}
 
           {/* Categorias normais */}
-          {todasCategorias.length === 0 && gfTotalGasto === 0 && customCats.length === 0
+          {todasCategorias.length === 0 && gfTotalGasto === 0 && customCats.length === 0 && semLinha.categorias.length === 0
             ? <p style={{ fontSize: '0.875rem', color: 'var(--dash-muted)', textAlign: 'center', padding: '1rem 0' }}>
                 Nenhuma transação ou meta registrada.
               </p>
@@ -381,6 +386,20 @@ export default function GoalCards({
               </CatRow>
             ))
           }
+
+          {/* Sem esta linha a soma das categorias seria menor que o total de despesas */}
+          {semLinha.categorias.length > 0 && (
+            <CatRow>
+              <CatIcon>🗂️</CatIcon>
+              <div style={{ flex: 1, paddingTop: '0.2rem' }}>
+                <CatName>Ocultas e outras</CatName>
+                <ProgressBar spent={semLinha.gasto} limit={semLinha.meta} />
+                <SemLinhaHint>
+                  {semLinha.categorias.map((cat) => resolveCatDisplay(cat).label).join(', ')}
+                </SemLinhaHint>
+              </div>
+            </CatRow>
+          )}
         </CatList>
       </CategoryPanel>
     </MainGrid>

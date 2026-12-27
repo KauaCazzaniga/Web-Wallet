@@ -15,7 +15,6 @@ const { ehId, filtroDono, membrosDe } = require('../utils/escopo');
 const { sanitizarValor } = require('../utils/validators');
 const { calcularFatura } = require('../utils/faturas');
 const { diaCivil } = require('../utils/lancamentos');
-const { VISIVEL } = require('../services/ledgerService');
 
 /** Lista branca: `idExterno`, `chaveNumero` e `conexaoId` não saem. */
 const serializar = (conta, fatura, repetida = false) => ({
@@ -69,8 +68,10 @@ module.exports = {
             contas.sort((a, b) => `${a.banco} ${a.nome}`.localeCompare(`${b.banco} ${b.nome}`, 'pt-BR'));
 
             const cartoes = contas.filter((c) => c.tipo === 'cartao');
+            // A fatura é do banco (RP-18): o que a pessoa excluiu do app continua sendo cobrado. Só o
+            // pendente que sumiu do banco fica de fora.
             const doCartao = cartoes.length
-                ? await Lancamento.find({ ...doEspaco, contaId: { $in: cartoes.map((c) => c._id) }, ...VISIVEL }).lean()
+                ? await Lancamento.find({ ...doEspaco, contaId: { $in: cartoes.map((c) => c._id) }, ausenteDesde: null }).lean()
                 : [];
             const hoje = diaCivil(new Date());
             const faturas = new Map(cartoes.map((c) => [String(c._id), calcularFatura(

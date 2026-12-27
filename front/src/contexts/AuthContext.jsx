@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect } from 'react';
 import api from '../services/api';
 import { limparCachesDeDados } from '../pwa/limparCaches';
+import { esquecerExtratos } from '../services/extratos';
 
 export const AuthContext = createContext({});
 
@@ -18,6 +19,7 @@ export const AuthProvider = ({ children }) => {
             });
             const { token, user: userData } = response.data;
 
+            esquecerExtratos();
             localStorage.setItem('@WebWallet:token', token);
             localStorage.setItem('@WebWallet:user', JSON.stringify(userData));
 
@@ -65,6 +67,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     const logout = () => {
+        esquecerExtratos();
         localStorage.removeItem('@WebWallet:token');
         localStorage.removeItem('@WebWallet:user');
         api.defaults.headers.Authorization = null;

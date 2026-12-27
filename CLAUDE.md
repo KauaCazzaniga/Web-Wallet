@@ -30,7 +30,8 @@ and **Configurações** are functional.
 
 - **Lancamento** — o ledger: um documento por movimentação (origem `pluggy`, `manual` ou `pdf`).
 - **ConexaoBancaria / ContaBancaria** — conexões e contas vindas da Pluggy.
-- **Orcamento** — limites de gasto por competência `"YYYY-MM"`.
+- **Orcamento** — limites de gasto por competência `"YYYY-MM"`. Única fonte das metas de gasto.
+- **CategoriaPersonalizada** — categorias criadas pela pessoa, referenciadas pelo nome.
 - **Wallet** — arquivo **somente leitura** dos dados anteriores à Pluggy (RP-0).
 - **Investment** — asset portfolio (saldo derivado do ledger, rendimento derivado da curva).
 - **Goal/Cofrinho** — **descontinuado na interface** (2026-12): backend e dados permanecem, nenhuma
@@ -126,6 +127,9 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   banco vence a sincronização (RP-7). Exclusão marca `deletadoEm`.
   Aporte (`categoria === 'Investimentos'`) é transferência e exige destino
   (`investimentoRef`/`novoDestino`, RW-1) quando manual ou de PDF; destino negativo → 409 (RW-4).
+- **Categorias personalizadas** (`/api/categorias`) — GET/POST/PATCH/DELETE. Renomear leva lançamentos e
+  metas junto; remover manda os lançamentos para `Outros` e tira a meta
+  (`services/categoriaService.trocarCategoria`). Nome do app ou repetido → 409.
 - **Pluggy** (`GET /api/pluggy/status`, `POST /api/pluggy/conexoes/:id/sincronizar`,
   `GET /api/contas`, `/api/pluggy/credenciais`) — cada pessoa com a própria credencial: a de
   `PLUGGY_USER_EMAIL` vem do ambiente; quem está em um espaço cadastra a sua, cifrada (EC-7). Idempotente
@@ -139,7 +143,9 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `PLUGGY_CRIPTO_CHAVE` (32 bytes em base64; sem ela, só o cadastro pela tela responde 503).
   Pix entre as duas pessoas do espaço é transferência, comprovado por documento em memória (EC-8).
   Pagamento reembolsado por inteiro na mesma conta se anula com o reembolso (RP-19).
-  Regras RP-0 a RP-19: `docs/superpowers/specs/2026-12-26-pluggy-etapa1-design.md`.
+  Crédito no cartão que não é pagamento é **estorno** (RP-20): `despesa` com `direcao: 'entrada'`, que
+  abate da categoria e nunca conta como receita. A fatura inclui o que a pessoa excluiu do app.
+  Regras RP-0 a RP-19 (a RP-20 está aqui e em `controllers/CLAUDE.md`): `docs/superpowers/specs/2026-12-26-pluggy-etapa1-design.md`.
 - **Investment** (`/api/investments`) — `tipo ∈ TIPOS_VALIDOS`. Invariants: `rendimento ≥ 0`,
   `mesInicio` in `YYYY-MM`. `valor` é **projeção derivada** (`saldoBase + Σ aportes vinculados`):
   `PATCH /:id/aportar` cria tx `despesa` vinculada e recalcula (RI-1/RI-2); `PUT /:id` **rejeita
@@ -212,11 +218,11 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **O service worker nunca guarda resposta de `/api/`** (`pwa/regrasDeCache.js`): o cache é por URL e
   ignora o token, então mostraria dados de um usuário para outro. `limparCachesDeDados()` roda ao abrir o
   app e no logout. PDF e gráficos ficam fora da instalação do PWA.
-- **Frontend cache** (`useTransactions`): in-memory `Map` (useRef, 5-min TTL) keyed by competence.
-  **Every mutation must call `cacheRef.current.clear()`** (exported as `clearCache()`) — not
-  `delete(mes)`, because editing the date moves the transaction to another month and a bank sync writes to several months. After a mutation:
-  `clearCache(); await fetchMesSelecionado({ silent: true, skipCache: true });`. Cache is per hook
-  instance (intra-page only).
+- **Cache de extratos no front** (`services/extratos`): um só, por mês, para todas as telas (Dashboard,
+  Relatórios, série de aportes, Configurações), com validade de 5 min e pedidos iguais compartilhados.
+  **Toda mutação chama `limparExtratos()`** (no Dashboard, `clearCache()`), nunca só o mês da tela:
+  editar a data, sincronizar ou renomear categoria mexe em vários meses. As telas abertas recarregam
+  sozinhas por `aoLimparExtratos`. Login, logout e troca de token descartam tudo.
 
 ---
 
@@ -231,6 +237,11 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `transform-origin: left`, **nunca `width`**. Todo bloco animado respeita
   `prefers-reduced-motion` (via `motion/useReducedMotion` ou `@media`), e sob ela o conteúdo
   aparece **visível e estático**, nunca em branco. Ver `front/src/motion/CLAUDE.md`.
+- **Falha de API nunca vira zero nem "nenhuma transação".** Mostrar `components/ui/AvisoFalha` ("Tentar
+  de novo"), com o último dado carregado quando houver. Mês que falhou é nomeado e fica fora de totais e
+  médias; exportação incompleta não é gerada. Falha ao salvar nunca aparece como sucesso.
+- **Mês futuro é só consulta de parcelas a vencer**: o Dashboard abre sempre no mês atual, mês passado
+  aceita lançamento, e o mês do lançamento é o da data informada.
 - **Theme**: dark/light via `$dark={isDark}` on the root; colors are CSS variables (`--dash-*`,
   `--rel-*`) declared on `AppContainer`. Never hardcode colors outside variable declarations.
 - **Components**: functional + hooks only (zero class components, except `ErrorBoundary`).
@@ -246,7 +257,7 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **Constants**: don't hardcode gastos-fixos or assinaturas lists — import `GASTOS_FIXOS` /
   `ASSINATURAS`. A category is a fixed expense when it `startsWith("gastos_fixos.")`; subscriptions
   `startsWith("assinaturas.")`.
-- **Categoria nova** entra em cinco lugares: `CAT_ICONS` (`dashboardUtils.js`), `CATEGORIAS_IMPORTACAO` e
+- **Categoria nova do app** entra em cinco lugares: `CAT_ICONS` (`dashboardUtils.js`), `CATEGORIAS_IMPORTACAO` e
   `REGRAS` (`utils/categorizador.js` do front **e** do back, com a mesma saída), `CATEGORIAS_VALIDAS`
   (`middlewares/validate.js`) e `MAPA` (`utils/categoriasPluggy.js`). Termo do categorizador casa só no
   começo de palavra, e até 6 letras só como palavra inteira ("game" não pode achar "pagamento").
@@ -289,11 +300,17 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   de ser selecionável na Nova Transação e o `SeletorDestinoInvestimento` some.
 - **Patrimônio = soma dos ativos (valor + rendimento)**, no Dashboard e na aba Investimentos.
   `pages/patrimonio.integracao.test.jsx` trava a regra e a ausência de chamadas a `/investments/goals`.
+- **A quebra por categoria fecha com o total de despesas**: o que não tem linha própria (oculta, removida,
+  antiga) é somado em "Ocultas e outras" (`montarQuebra`, `dashboardUtils`).
+- **Possível duplicata na importação** (`utils/duplicatas`): dia, valor e direção iguais aos de um
+  lançamento de qualquer origem, contando um para um. Vem desmarcada; a descrição só desempata.
+- **Ativos congelados (RP-12) escondem as curvas de patrimônio** na aba Investimentos e em Relatórios, com
+  `MOTIVO_EVOLUCAO_OCULTA`; variação e silhueta do hero também somem.
 - **Resultado do mês, não saldo.** KPIs saem de `calcularTotais` (`front/src/utils/movimentos.js`).
   Saldo real só no cartão Contas (`ContasPanel`), onde o disponível e o devido nos cartões nunca são
   somados. Não usar `saldo_inicial`/`saldo_atual` em tela nova.
 - **Transferência não é receita nem despesa.** Usar `ehReceita`/`ehDespesa`/`ehTransferencia`; nunca
-  deduzir "se não é receita, é despesa". `Transferência` fica fora de `CATS`/`CAT_ICONS`.
+  deduzir "se não é receita, é despesa". Somar gasto é sempre com `valorComoDespesa` (estorno abate, RP-20). `Transferência` fica fora de `CATS`/`CAT_ICONS`.
 - **O mês é a `competencia`, não a data.** Data sem hora vem como meia-noite UTC: ler com `dataCivil`.
 - **Sincronização bancária**: `services/pluggy.js` → `hooks/useSincronizacaoBancaria.js`. Uma conexão
   por vez, em segundo plano, no máximo uma tentativa automática a cada 15 min. Falha nunca bloqueia

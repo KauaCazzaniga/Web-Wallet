@@ -41,16 +41,16 @@ const Field = styled.div`
   }
 `;
 
-export default function FiltroMes({ inicio, fim, onChangeInicio, onChangeFim }) {
+export default function FiltroMes({ inicio, fim, max, onChangeInicio, onChangeFim }) {
   return (
     <Wrap>
       <Field>
-        <label>De:</label>
-        <input type="month" value={inicio} onChange={(event) => onChangeInicio(event.target.value)} />
+        <label htmlFor="filtro-inicio">De:</label>
+        <input id="filtro-inicio" type="month" max={max} value={inicio} onChange={(event) => onChangeInicio(event.target.value)} />
       </Field>
       <Field>
-        <label>Até:</label>
-        <input type="month" value={fim} onChange={(event) => onChangeFim(event.target.value)} />
+        <label htmlFor="filtro-fim">Até:</label>
+        <input id="filtro-fim" type="month" max={max} value={fim} onChange={(event) => onChangeFim(event.target.value)} />
       </Field>
     </Wrap>
   );

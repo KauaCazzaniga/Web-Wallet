@@ -34,7 +34,6 @@ Prefixo montado em `server.js`: `/api/wallet`. `/meses`, `/total-investido`, `/d
 | PATCH | `/:competencia/transacao/:transacaoId` | `verifyTransactionEdit` + `validate(editarTransacao)` | `editarTransacao` |
 | DELETE | `/transacao/:transacaoId` | `verifyTransactionOwnership` | `deletarTransacao` |
 | DELETE | `/:competencia/transacao/:transacaoId` | `verifyTransactionOwnership` | `deletarTransacao` |
-| DELETE | `/:competencia/transacoes` | — | `deletarTodasTransacoes` |
 | PUT | `/:competencia/limites` | — | `definirLimites` |
 
 ### `investmentRoutes.js`
@@ -86,6 +85,9 @@ Protegidas por `authMiddleware` e `resolverEspaco`. Prefixos `/api/pluggy` e `/a
 | DELETE | `/pluggy/credenciais` | `credencialPluggyController.remover` |
 | GET | `/contas` | `contaController.listar` (aceita `?membro=`) |
 | PATCH | `/contas/:id` | `contaController.marcarConjunta` (`{ conjunta }`, só a dona) |
+
+### `categoriaRoutes.js`
+Prefixo `/api/categorias`: GET `/`, POST `/` (`{ nome, icone? }`), PATCH `/:id`, DELETE `/:id`.
 
 ### `subscriptionRoutes.js`
 CRUD de assinaturas em `/api/subscriptions`. A listagem aceita `?membro=`. A rota `/:id/lancar` foi removida (RP-14).

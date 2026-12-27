@@ -1,5 +1,5 @@
 // Util: movimentos
-// Responsabilidade: regra única de como cada transação conta no mês (RP-9). Receita e
+// Responsabilidade: regra única de como cada transação conta no mês (RP-9 e RP-20). Receita e
 //   despesa mudam o resultado; transferência só troca o dinheiro de lugar. Nenhuma tela
 //   deve deduzir "se não é receita, é despesa": é assim que uma transferência vira gasto.
 // Depende de: nada (funções puras)
@@ -19,6 +19,21 @@ const roundTo = (valor) => Math.round((Number(valor) || 0) * 100) / 100;
 export const ehReceita = (transacao) => transacao?.tipo === TIPO_RECEITA;
 export const ehDespesa = (transacao) => transacao?.tipo === TIPO_DESPESA;
 export const ehTransferencia = (transacao) => transacao?.tipo === TIPO_TRANSFERENCIA;
+/** RP-20: devolução no cartão, gravada como despesa que entra. */
+export const ehEstorno = (transacao) => ehDespesa(transacao) && transacao.direcao === 'entrada';
+
+/**
+ * Quanto a transação pesa nas despesas, com sinal: o estorno de cartão abate (RP-20). Toda soma
+ * de gasto passa por aqui; a regra gêmea do backend é `utils/lancamentos.valorComoDespesa`.
+ *
+ * @param {{ tipo?: string, direcao?: string, valor?: number }} transacao
+ * @returns {number}
+ */
+export function valorComoDespesa(transacao) {
+  if (!ehDespesa(transacao)) return 0;
+  const valor = Number(transacao.valor) || 0;
+  return ehEstorno(transacao) ? -valor : valor;
+}
 
 /**
  * Sentido do dinheiro. Dados antigos não têm `direcao`, então ela sai do tipo.
@@ -43,11 +58,8 @@ export function direcaoDe(transacao) {
  */
 export function calcularTotais(transacoes) {
   const lista = Array.isArray(transacoes) ? transacoes : [];
-  const somar = (filtro) => roundTo(
-    lista.filter(filtro).reduce((total, t) => total + (Number(t.valor) || 0), 0),
-  );
-  const receitas = somar(ehReceita);
-  const despesas = somar(ehDespesa);
+  const receitas = roundTo(lista.filter(ehReceita).reduce((total, t) => total + (Number(t.valor) || 0), 0));
+  const despesas = roundTo(lista.reduce((total, t) => total + valorComoDespesa(t), 0));
   return { receitas, despesas, resultado: roundTo(receitas - despesas) };
 }
 
@@ -59,6 +71,7 @@ export function calcularTotais(transacoes) {
  */
 export function rotuloTipo(transacao) {
   if (ehReceita(transacao)) return 'Receita';
+  if (ehEstorno(transacao)) return 'Estorno';
   if (ehDespesa(transacao)) return 'Despesa';
   if (!ehTransferencia(transacao)) return '';
 
