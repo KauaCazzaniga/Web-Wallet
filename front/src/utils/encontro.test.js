@@ -43,17 +43,19 @@ describe('encontro — os dois círculos em escala', () => {
 });
 
 describe('encontro — o contorno da parte comum', () => {
-  const pontos = (d) => [...d.matchAll(/(?:M| 1 )(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
-
-  it('passa pelos dois cruzamentos, que ficam na borda dos dois círculos', () => {
+  it('os dois arcos ligam os mesmos cruzamentos, que ficam na borda dos dois círculos', () => {
     const c = montarCirculos({ a: 1900, b: 1700, casa: 2600 });
-    const [cima, baixo, fim] = pontos(contornoDoEncontro(c));
-    expect(fim).toEqual(cima);
-    expect(cima[1]).toBeLessThan(baixo[1]);
-    for (const [x, y] of [cima, baixo]) {
-      expect(Math.hypot(x - c.xa, y - c.y)).toBeCloseTo(c.ra, 0);
-      expect(Math.hypot(x - c.xb, y - c.y)).toBeCloseTo(c.rb, 0);
+    const [arcoA, arcoB] = Object.values(contornoDoEncontro(c)).map((d) => d.match(/-?[\d.]+/g).map(Number));
+    // M x y A r r 0 grande sentido x y
+    for (const arco of [arcoA, arcoB]) {
+      for (const [x, y] of [arco.slice(0, 2), arco.slice(-2)]) {
+        expect(Math.hypot(x - c.xa, y - c.y)).toBeCloseTo(c.ra, 0);
+        expect(Math.hypot(x - c.xb, y - c.y)).toBeCloseTo(c.rb, 0);
+      }
     }
+    expect(arcoA[2]).toBe(c.ra);
+    expect(arcoB[2]).toBe(c.rb);
+    expect(arcoA[6]).not.toBe(arcoB[6]); // um curva para cada lado
   });
 
   it('círculos separados ou um dentro do outro não têm contorno', () => {

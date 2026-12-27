@@ -242,8 +242,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 
 - **UI**: styled-components v6 for all components. Tailwind is installed but **not used** —
   don't introduce it.
-- **Cor de contraste e efeitos**: `--destaque` (amarelo sol) é a terceira cor e não é de nenhuma das pessoas: marca a
-  ação principal, onde a pessoa está, o que é de hoje, o que ainda vai cair e o encontro dos dois. Resposta ao mouse e
+- **Mistura e efeitos**: a terceira cor é `--mistura` (azul e rosa lado a lado, sem fundir em roxo): marca a ação
+  principal, onde a pessoa está, o que é de hoje e o encontro dos dois. O tema escuro é grafite neutro. Resposta ao mouse e
   ao toque vem de `motion/efeitos.js` e `motion/ponteiro.js`, já embutida em `components/base/*`: tela nova usa os
   componentes base e não recria hover. Ver `front/src/styles/CLAUDE.md`.
 - **Movimento**: toda duração/curva/mola vem de `front/src/motion/tokens.js`; entrada de bloco

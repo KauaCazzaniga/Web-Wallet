@@ -44,12 +44,12 @@ const Barra = styled.header`
 const Marca = styled(Link)`
   display: flex; align-items: center; min-height: 44px; text-decoration: none;
   font: 600 23px var(--f-titulo); color: var(--titulo);
-  /* O ponto da marca: a terceira cor, sempre à vista. */
+  /* O ponto da marca: metade azul, metade rosa. */
   &::after {
-    content: ''; align-self: flex-end; width: 8px; height: 8px; margin: 0 0 14px 4px; border-radius: 50%; background: var(--destaque);
+    content: ''; align-self: flex-end; width: 10px; height: 10px; margin: 0 0 13px 4px; border-radius: 50%; background: var(--mistura-fina);
     transition: transform ${DUR_CSS.base} ${EASE_CSS.mola};
   }
-  @media (hover: hover) and (prefers-reduced-motion: no-preference) { &:hover::after { transform: scale(1.6); } }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) { &:hover::after { transform: scale(1.4) rotate(180deg); } }
 `;
 const Telas = styled.nav`
   display: flex; gap: 6px; flex: 1; min-width: 0;
@@ -66,9 +66,9 @@ const item = css`
   transition: color ${DUR_CSS.fast}, background ${DUR_CSS.fast}; -webkit-tap-highlight-color: transparent;
   ${onda('var(--acao)')}
   > svg { display: none; }
-  /* Onde a pessoa está: barra na cor de contraste. Sob o mouse, a mesma barra se anuncia, menor. */
+  /* Onde a pessoa está: barra nas duas cores. Sob o mouse, a mesma barra se anuncia, menor. */
   &::before {
-    content: ''; position: absolute; inset: auto 14px 4px; height: 3px; border-radius: 2px; background: var(--destaque);
+    content: ''; position: absolute; inset: auto 14px 4px; height: 3px; border-radius: 2px; background: var(--mistura-fina);
     transform: scaleX(0); transition: transform ${DUR_CSS.base} ${EASE_CSS.out};
   }
   ${comMouse`&:hover { color: var(--acao); } &:hover::before { transform: scaleX(0.4); }`}
@@ -110,7 +110,7 @@ const itemDoMenu = css`
   svg { transition: transform ${DUR_CSS.base} ${EASE_CSS.mola}; }
   ${comMouse`&:hover { background: var(--acao-suave); color: var(--acao); }`}
   @media (hover: hover) and (prefers-reduced-motion: no-preference) { &:hover svg { transform: translateX(3px); } }
-  &[aria-current='page'] { background: var(--acao-suave); color: var(--acao); box-shadow: inset 3px 0 0 var(--destaque); }
+  &[aria-current='page'] { background: var(--acao-suave); color: var(--acao); box-shadow: inset 3px 0 0 var(--acao); }
 `;
 const LinkDoMenu = styled(NavLink)`
   ${itemDoMenu}

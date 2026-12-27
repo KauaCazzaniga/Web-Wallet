@@ -29,7 +29,7 @@ export const Caminho = styled(Link)`
   }
   &::after { content: '→'; content: '→' / ''; margin-left: 6px; display: inline-block; transition: transform ${DUR_CSS.base} ${EASE_CSS.mola}; }
   @media (hover: hover) {
-    &:hover::before { background: var(--destaque); height: 3px; }
+    &:hover::before { background: var(--mistura-fina); height: 3px; }
     @media (prefers-reduced-motion: no-preference) { &:hover::after { transform: translateX(5px); } }
   }
 `;

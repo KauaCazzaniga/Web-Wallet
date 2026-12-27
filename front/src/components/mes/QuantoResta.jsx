@@ -1,6 +1,6 @@
 // Componente: QuantoResta
 // Responsabilidade: a resposta da tela Mês: quanto ainda dá para gastar, quanto isso dá por dia e a
-//   barra do limite, dividida por pessoa, com o que ainda vai cair hachurado na cor de contraste.
+//   barra do limite, dividida por pessoa, com o que ainda vai cair hachurado.
 // Depende de: utils/mes (contas prontas), utils/pessoas, components/base
 
 import React from 'react';
@@ -39,8 +39,7 @@ const Barra = styled.div`
   > span { position: absolute; inset-block: 0; width: 3px; margin-left: -1px; background: var(--titulo); }
 `;
 const PorDia = styled.strong`font: 600 var(--t-destaque) var(--f-titulo); color: var(--titulo); ${marcaTexto}`;
-/** O traço escuro garante 3:1 nos dois temas; o amarelo sozinho sobre branco, não. */
-const HACHURA = 'repeating-linear-gradient(135deg, var(--destaque-texto) 0 1.5px, var(--destaque) 1.5px 6px)';
+const HACHURA = 'repeating-linear-gradient(135deg, var(--titulo) 0 1.5px, transparent 1.5px 5px)';
 const Parte = styled.i`flex: ${(p) => p.$parte} 0 0; background: ${(p) => p.$fundo}; transition: opacity ${DUR_CSS.base};`;
 const Legenda = styled.dl`
   display: flex; flex-wrap: wrap; gap: var(--e3) var(--e5); margin: 0;
@@ -92,7 +91,7 @@ export default function QuantoResta({ conta, pago, pessoas, mes, hoje, aoDefinir
         <>
           <Barra aria-hidden="true">
             <div>
-              {partes.filter((x) => x.valor > 0).map((x) => <Parte key={x.pessoa.id} $parte={x.valor} $fundo={corDe(x.pessoa)} />)}
+              {partes.filter((x) => x.valor > 0).map((x) => <Parte key={x.pessoa.id} $parte={x.valor} $fundo={corDe(x.pessoa, 'vivo')} />)}
               {previsto > 0 && <Parte $parte={previsto} $fundo={HACHURA} />}
               <Parte $parte={Math.max(0, base - gasto - previsto)} $fundo="none" />
             </div>
@@ -100,8 +99,8 @@ export default function QuantoResta({ conta, pago, pessoas, mes, hoje, aoDefinir
           </Barra>
           <Legenda>
             {dois ? partes.map((x) => (
-              <div key={x.pessoa.id}><dt><i style={{ background: corDe(x.pessoa) }} />{x.pessoa.curto} gastou</dt><dd>{fmtCurrency(pago[x.pessoa.id])}</dd></div>
-            )) : <div><dt><i style={{ background: corDe(pessoas[0]) }} />Já gastou</dt><dd>{fmtCurrency(gasto)}</dd></div>}
+              <div key={x.pessoa.id}><dt><i style={{ background: corDe(x.pessoa, 'vivo') }} />{x.pessoa.curto} gastou</dt><dd>{fmtCurrency(pago[x.pessoa.id])}</dd></div>
+            )) : <div><dt><i style={{ background: corDe(pessoas[0], 'vivo') }} />Já gastou</dt><dd>{fmtCurrency(gasto)}</dd></div>}
             {previsto > 0 && <div><dt><i style={{ background: HACHURA }} />Ainda vai cair</dt><dd>{fmtCurrency(previsto)}</dd></div>}
             <div><dt>{dois ? 'Limite da casa' : 'Limite do mês'}</dt><dd>{fmtCurrency(limite)}</dd></div>
           </Legenda>

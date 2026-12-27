@@ -25,7 +25,7 @@ const Opcao = styled.button`
   transition: background ${DUR_CSS.fast}, color ${DUR_CSS.fast}, transform ${DUR_CSS.fast} ${EASE_CSS.out}; -webkit-tap-highlight-color: transparent;
   ${onda()}
   &[aria-pressed='true'] { background: var(--acao); color: var(--acao-texto); }
-  ${comMouse`&:hover:not([aria-pressed='true']) { background: var(--destaque); color: var(--destaque-texto); }`}
+  ${comMouse`&:hover:not([aria-pressed='true']) { background: var(--mistura); color: var(--tinta); }`}
   @media (prefers-reduced-motion: no-preference) {
     &:active { transform: scale(0.96); }
     @media (hover: hover) { &:hover > :first-child { transform: rotate(-10deg) scale(1.18); } }

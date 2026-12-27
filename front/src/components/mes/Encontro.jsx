@@ -1,6 +1,6 @@
 // Componente: Encontro
 // Responsabilidade: os dois círculos da casa. A área de cada um é o que a pessoa pagou só para si mais
-//   as contas da casa; o encontro deles é a casa, contornado na cor de contraste. Quem usa sozinho vê o
+//   as contas da casa; o encontro deles é a casa, clara, com a borda de cada um. Quem usa sozinho vê o
 //   lugar da outra pessoa e o convite. Passar o mouse ou tocar numa parte realça a parte e o valor dela.
 // Depende de: utils/encontro (geometria), utils/pessoas, components/base
 
@@ -25,13 +25,14 @@ const Desenho = styled.svg`
   .b { animation: ${daDireita} 0.7s ${EASE_CSS.out} both; }
   .casa { animation: ${surgir} 0.4s 0.45s both; }
   .contorno {
-    fill: none; stroke: var(--destaque); stroke-width: 4; stroke-linejoin: round; stroke-dasharray: 1; pointer-events: none;
+    fill: none; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1; pointer-events: none;
     animation: ${tracar} 0.9s 0.6s ${EASE_CSS.inOut} both;
   }
   .parte { transition: opacity ${DUR_CSS.base}, transform ${DUR_CSS.slow} ${EASE_CSS.mola}; transform-box: fill-box; transform-origin: center; }
   .casa-inteira.acesa { transform: scale(1.025); }
   .legenda { pointer-events: none; }
   text { text-anchor: middle; font: 500 25px var(--f-titulo); fill: var(--titulo); }
+  && text.sobre { fill: var(--tinta); }
   text.rotulo { font: 600 15px var(--f-texto); fill: var(--titulo); }
   @media (prefers-reduced-motion: reduce) {
     .a, .b, .casa, .contorno { animation: none; } .parte { transition: none; } .casa-inteira.acesa { transform: none; }
@@ -60,10 +61,10 @@ function Sozinha({ pessoa, total }) {
   return (
     <div>
       <Desenho viewBox="-10 -4 480 308" aria-hidden="true">
-        <circle className="a" cx="150" cy="150" r="150" fill={corDe(pessoa)} />
+        <circle className="a" cx="150" cy="150" r="150" fill={corDe(pessoa, 'vivo')} />
         <circle className="casa" cx="310" cy="150" r="148" fill="none" stroke="var(--contorno)" strokeWidth="2" strokeDasharray="7 8" />
-        <text className="rotulo" x="86" y="142">Já saiu</text>
-        <text x="86" y="172">{fmtCurrency(total)}</text>
+        <text className="rotulo sobre" x="86" y="142">Já saiu</text>
+        <text className="sobre" x="86" y="172">{fmtCurrency(total)}</text>
       </Desenho>
       <Rodape>
         <p>Divide a casa com alguém? Convide a pessoa e vejam as contas dos dois juntas.</p>
@@ -81,6 +82,7 @@ function Sozinha({ pessoa, total }) {
  */
 export default function Encontro({ pessoas, divisao, foco = '' }) {
   const recorte = useId();
+  const mistura = useId();
   const [realce, setRealce] = useState('');
   const [a, b] = pessoas;
   if (!b) return <Sozinha pessoa={a} total={divisao.total} />;
@@ -100,11 +102,15 @@ export default function Encontro({ pessoas, divisao, foco = '' }) {
       {c ? (
         <Desenho viewBox={`-6 -4 ${c.largura + 12} ${c.altura + 8}`} aria-hidden="true">
           <clipPath id={recorte}><circle cx={c.xa} cy={c.y} r={c.ra} /></clipPath>
-          <g style={{ opacity: opacidade(a.id) }} {...parte(a.id)}><circle className="a" cx={c.xa} cy={c.y} r={c.ra} fill={corDe(a)} /></g>
-          <g style={{ opacity: opacidade(b.id) }} {...parte(b.id)}><circle className="b" cx={c.xb} cy={c.y} r={c.rb} fill={corDe(b)} /></g>
+          <linearGradient id={mistura}>
+            <stop offset="0.1" stopColor={corDe(a, 'fundo')} /><stop offset="0.5" stopColor="var(--superficie)" /><stop offset="0.9" stopColor={corDe(b, 'fundo')} />
+          </linearGradient>
+          <g style={{ opacity: opacidade(a.id) }} {...parte(a.id)}><circle className="a" cx={c.xa} cy={c.y} r={c.ra} fill={corDe(a, 'vivo')} /></g>
+          <g style={{ opacity: opacidade(b.id) }} {...parte(b.id)}><circle className="b" cx={c.xb} cy={c.y} r={c.rb} fill={corDe(b, 'vivo')} /></g>
           <g {...parte('casa')}>
-            <circle className="casa" cx={c.xb} cy={c.y} r={c.rb} fill="var(--casa)" clipPath={`url(#${recorte})`} />
-            {contorno && <path className="contorno" d={contorno} pathLength="1" />}
+            <circle className="casa" cx={c.xb} cy={c.y} r={c.rb} fill={`url(#${mistura})`} clipPath={`url(#${recorte})`} />
+            {contorno && <path className="contorno" d={contorno.b} stroke={corDe(b, 'forte')} pathLength="1" />}
+            {contorno && <path className="contorno" d={contorno.a} stroke={corDe(a, 'forte')} pathLength="1" />}
           </g>
           {c.cabeTexto && (
             <g className="legenda">
@@ -122,7 +128,7 @@ export default function Encontro({ pessoas, divisao, foco = '' }) {
       )}
       <Trio>
         <div {...parte(a.id)} style={{ '--cor': corDe(a, 'forte') }}><dt>Só {a.curto}</dt><dd>{fmtCurrency(so[a.id])}</dd></div>
-        <div {...parte('casa')} style={{ '--cor': 'var(--destaque)' }}><dt>Contas da casa</dt><dd>{fmtCurrency(casa)}</dd></div>
+        <div {...parte('casa')} style={{ '--cor': 'var(--mistura-fina)' }}><dt>Contas da casa</dt><dd>{fmtCurrency(casa)}</dd></div>
         <div {...parte(b.id)} style={{ '--cor': corDe(b, 'forte') }}><dt>Só {b.curto}</dt><dd>{fmtCurrency(so[b.id])}</dd></div>
       </Trio>
       <Rodape>

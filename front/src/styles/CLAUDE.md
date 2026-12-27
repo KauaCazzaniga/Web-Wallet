@@ -26,19 +26,20 @@ Três escolhas independentes, cada uma num lugar:
   (divisória), `--contorno` (borda de campo, 3:1), `--veu`, `--sombra` (só no que flutua).
 - Texto: `--titulo`, `--texto`, `--apagado` (o mais claro permitido para texto).
 - Ação e estado: `--acao`, `--acao-texto` (sobre `--acao`), `--acao-suave`, `--positivo`, `--negativo`.
-- Contraste: `--destaque` (amarelo sol), `--destaque-texto` (sobre ele), `--destaque-suave` (fundo claro),
-  `--destaque-forte` (texto e marca fina). É a terceira cor, igual para os dois, e **não é de ninguém**. Marca só: a ação
-  principal do app (Lançar), a tela e a linha em que a pessoa está, o que é de hoje, o que ainda vai cair, o encontro
-  dos dois e o valor por dia. Não usar para pessoa, erro nem enfeite: se tudo destaca, nada destaca. Sobre branco o
-  amarelo não tem 3:1; onde ele for a única pista, juntar traço de `--destaque-texto`, como na hachura.
-- Pessoas: `--p-<azul|rosa|azul2|rosa2>-<suave|fundo|forte|texto|linha>` e `--casa` (a interseção). `suave` preenche
-  área grande, `fundo` é painel, `forte` é marca fina, `texto` é texto sobre `fundo`.
+- Mistura, a terceira cor: `--mistura` (preenchimento em degradê, com `--tinta` por cima) e `--mistura-fina`
+  (traço ou ponto, metade azul e metade rosa). São as duas cores **lado a lado**, com um respiro pérola no meio:
+  fundidas direto virariam roxo, que não existe neste sistema (há teste). É igual para os dois e não é de ninguém.
+  Marca só: a ação principal do app (Lançar), a tela atual, o que está sob o mouse, o que é de hoje, o valor por dia e o
+  encontro dos dois. `--marca-texto` é a versão para atrás de letra e `--luz`, o brilho neutro sob o mouse. São imagens de fundo: não servem para `color`, `border-color` nem `box-shadow`.
+- Pessoas: `--p-<azul|rosa|azul2|rosa2>-<vivo|suave|fundo|forte|texto|linha>` e `--casa` (cinza neutro, a série da casa em gráficos). `vivo` é o tom bebê
+  de círculo, avatar e barra, nos dois temas, com letra em `--tinta`; `suave` preenche área grande sob texto do tema, `fundo` é painel, `forte` é marca fina, `texto` é texto sobre `fundo`.
 - Cantos: `--raio-menor`, `--raio`, `--raio-maior`. Espaço: `--e1` a `--e8` (4, 8, 12, 16, 24, 32, 44, 56 px).
 - Tipografia: `--f-titulo` (Outfit: títulos e valores), `--f-texto` (Nunito); `--t-mini` 14, `--t-corpo` 16,
   `--t-destaque` 18, `--t-h2` 22, `--t-h1` 32, `--t-livre` 76. **Nada menor que 14 px**, salvo o rótulo da barra inferior.
 
 ## Regras
 
+- O escuro é grafite neutro nos dois jeitos: a cor vem das pessoas, da ação e da mistura, nunca do fundo.
 - Cor nova só em `tokens.js`, com o par no escuro. `tokens.test.js` mede o contraste AA de todas as
   combinações: texto 4,5:1; contorno e marca 3:1. As cores das pessoas passaram no validador de
   daltonismo nos dois temas; ao mexer nelas, validar de novo.

@@ -6,26 +6,30 @@
 // Duas escolhas independentes: o JEITO de quem está usando (azul ou rosa) e o TEMA (claro, que é o
 // principal, ou escuro). O tom de cada PESSOA não depende de nenhum dos dois: é o mesmo nas duas telas.
 
-/**
- * Neutros, estados e a cor de contraste. Iguais nos dois jeitos.
- * `destaque` é o amarelo sol: a terceira cor, que não é de ninguém. Marca a ação principal, onde a pessoa
- * está, o que é de hoje, o que ainda vai cair e o encontro dos dois.
- */
+/** Neutros e estados. Iguais nos dois jeitos. O escuro é grafite, sem puxar para nenhuma das duas cores. */
 export const NEUTROS = {
   claro: {
     superficie: '#FFFFFF', trilho: '#F0F2F7', linha: '#E6E9F1', contorno: '#7E86A1',
     titulo: '#2A3450', texto: '#465070', apagado: '#5A6381',
-    casa: '#DDD0F0', positivo: '#2B7358', negativo: '#7E2547',
-    destaque: '#FFC53D', destaqueTexto: '#2A3450', destaqueSuave: '#FFF1CC', destaqueForte: '#855600',
+    casa: '#9DA8C3', positivo: '#2B7358', negativo: '#7E2547',
     veu: 'rgba(42, 52, 80, 0.4)', sombra: '0 18px 48px rgba(42, 52, 80, 0.18)',
   },
   escuro: {
-    superficie: '#1F2534', trilho: '#2B3245', linha: '#323A50', contorno: '#7F89A8',
-    titulo: '#F1F3FA', texto: '#C8CEE0', apagado: '#A3ACC5',
-    casa: '#5D4F7D', positivo: '#8FD3B4', negativo: '#FBC1D3',
-    destaque: '#FFCB52', destaqueTexto: '#241D0B', destaqueSuave: '#3F3520', destaqueForte: '#FFD97A',
-    veu: 'rgba(8, 10, 16, 0.64)', sombra: '0 18px 48px rgba(0, 0, 0, 0.42)',
+    superficie: '#1B1E23', trilho: '#292D34', linha: '#30353D', contorno: '#828B99',
+    titulo: '#F4F6F8', texto: '#CDD3DB', apagado: '#A5ADB8',
+    casa: '#5F6A7E', positivo: '#8FD3B4', negativo: '#FFC9C9',
+    veu: 'rgba(6, 7, 9, 0.66)', sombra: '0 18px 48px rgba(0, 0, 0, 0.5)',
   },
+};
+
+/**
+ * A terceira cor: a mistura das duas. Azul e rosa ficam lado a lado, com um respiro pérola no meio;
+ * fundidos direto, virariam roxo. Não é de nenhuma das pessoas.
+ * inicio/meio/fim: preenchimento, com `TINTA` por cima · azul/rosa: traço fino, metade de cada.
+ */
+export const MISTURA = {
+  claro: { inicio: '#8CC4F2', meio: '#F0EDF2', fim: '#FBA6C3', azul: '#3F83C4', rosa: '#D4567F' },
+  escuro: { inicio: '#8CC4F2', meio: '#ECEAEE', fim: '#FBA6C3', azul: '#6FB1EC', rosa: '#F08DAE' },
 };
 
 /** O jeito de quem está usando: fundo, cor de ação e cantos. */
@@ -33,36 +37,36 @@ export const JEITOS = {
   azul: {
     raio: '10px', raioMenor: '8px', raioMaior: '16px',
     claro: { fundo: '#FBFCFE', acao: '#28608F', acaoTexto: '#FFFFFF', acaoSuave: '#EAF4FD' },
-    escuro: { fundo: '#151A26', acao: '#A9D0F3', acaoTexto: '#14202E', acaoSuave: '#24344A' },
+    escuro: { fundo: '#111418', acao: '#A9D0F3', acaoTexto: '#14202E', acaoSuave: '#202A33' },
   },
   rosa: {
     raio: '20px', raioMenor: '14px', raioMaior: '24px',
     claro: { fundo: '#FFF9FB', acao: '#A23B63', acaoTexto: '#FFFFFF', acaoSuave: '#FDEEF3' },
-    escuro: {
-      fundo: '#1D1722', acao: '#F5B3C8', acaoTexto: '#2E1320', acaoSuave: '#412838',
-      superficie: '#291F2F', trilho: '#392D41', linha: '#45374E',
-    },
+    escuro: { fundo: '#141315', acao: '#F7B4C8', acaoTexto: '#33141F', acaoSuave: '#2C272B' },
   },
 };
 
 /**
  * Tons de cada pessoa. `2` é o da segunda pessoa quando as duas escolheram a mesma cor.
- * suave: preenchimento grande · fundo: painel · forte: marca fina · texto: texto sobre `fundo`.
+ * vivo: círculo, avatar e barra, com `--tinta` por cima; é o tom bebê nos dois temas · suave: preenchimento
+ * grande com texto do tema por cima · fundo: painel · forte: marca fina · texto: texto sobre `fundo`.
  */
 export const PESSOAS = {
   claro: {
-    azul: { suave: '#BFDDF6', fundo: '#EAF4FD', forte: '#5590CB', texto: '#28608F', linha: '#CFE2F3' },
-    rosa: { suave: '#FACBDB', fundo: '#FDEEF3', forte: '#D2708F', texto: '#A23B63', linha: '#F5D5E0' },
-    azul2: { suave: '#99C3EA', fundo: '#DCEAF8', forte: '#1D5E97', texto: '#1F4E76', linha: '#BDD5EC' },
-    rosa2: { suave: '#F1A7C0', fundo: '#FBE0E9', forte: '#9A3A60', texto: '#82294C', linha: '#EFC3D2' },
+    azul: { vivo: '#BFDDF6', suave: '#BFDDF6', fundo: '#EAF4FD', forte: '#5590CB', texto: '#28608F', linha: '#CFE2F3' },
+    rosa: { vivo: '#FACBDB', suave: '#FACBDB', fundo: '#FDEEF3', forte: '#D2708F', texto: '#A23B63', linha: '#F5D5E0' },
+    azul2: { vivo: '#99C3EA', suave: '#99C3EA', fundo: '#DCEAF8', forte: '#1D5E97', texto: '#1F4E76', linha: '#BDD5EC' },
+    rosa2: { vivo: '#F1A7C0', suave: '#F1A7C0', fundo: '#FBE0E9', forte: '#9A3A60', texto: '#82294C', linha: '#EFC3D2' },
   },
   escuro: {
-    azul: { suave: '#35597C', fundo: '#1F2D3F', forte: '#5A95CE', texto: '#A9D0F3', linha: '#2F4258' },
-    rosa: { suave: '#7D4059', fundo: '#362330', forte: '#CC7391', texto: '#F5B3C8', linha: '#523442' },
-    azul2: { suave: '#22405F', fundo: '#1A2636', forte: '#A9D0F3', texto: '#C6E0F7', linha: '#2A3C52' },
-    rosa2: { suave: '#552539', fundo: '#2D1B26', forte: '#F5B3C8', texto: '#F9CEDB', linha: '#472A38' },
+    azul: { vivo: '#9CC8EE', suave: '#28465F', fundo: '#1C242B', forte: '#5E9FDB', texto: '#A9D0F3', linha: '#31404D' },
+    rosa: { vivo: '#F4B3C7', suave: '#5C3543', fundo: '#262124', forte: '#E0769A', texto: '#F7B4C8', linha: '#48363D' },
+    azul2: { vivo: '#6699C9', suave: '#1E354A', fundo: '#182027', forte: '#A9D0F3', texto: '#C6E0F7', linha: '#293743' },
+    rosa2: { vivo: '#CF7D99', suave: '#462935', fundo: '#241C1F', forte: '#F7B4C8', texto: '#FACEDB', linha: '#3F2F35' },
   },
 };
+/** Letra sobre `vivo` e sobre a mistura: escura nos dois temas. */
+export const TINTA = { claro: '#2A3450', escuro: '#1A1F2B' };
 
 /** Largura em que a navegação desce para a barra inferior e as colunas viram uma só. */
 export const CELULAR = '760px';
@@ -82,11 +86,20 @@ const TIPOGRAFIA = {
 const kebab = (nome) => nome.replace(/[A-Z]/g, (l) => `-${l.toLowerCase()}`);
 const paraCss = (variaveis) => Object.entries(variaveis).map(([nome, valor]) => `${nome}: ${valor};`).join('\n');
 
-/** Variáveis que não dependem do jeito: neutros e tons das pessoas. */
+const cssDaMistura = ({ inicio, meio, fim, azul, rosa }) => ({
+  '--mistura': `linear-gradient(105deg, ${inicio} 6%, ${meio} 50%, ${fim} 94%)`,
+  '--mistura-fina': `linear-gradient(90deg, ${azul} 50%, ${rosa} 50%)`,
+});
+
+/** Variáveis que não dependem do jeito: neutros, mistura e tons das pessoas. */
 export const cssDoTema = (tema) => paraCss({
   ...Object.fromEntries(Object.entries(NEUTROS[tema]).map(([nome, valor]) => [`--${kebab(nome)}`, valor])),
-  // Marca-texto atrás de letra clara tem de ser discreto; atrás de letra escura, pode brilhar.
-  '--marca-texto': tema === 'claro' ? '0.75' : '0.32',
+  ...cssDaMistura(MISTURA[tema]),
+  '--tinta': TINTA[tema],
+  // Marca-texto: atrás de letra clara, os tons grandes das pessoas, que já garantem o contraste.
+  '--marca-texto': tema === 'claro' ? 'var(--mistura)'
+    : 'linear-gradient(105deg, var(--p-azul-suave) 10%, var(--trilho) 50%, var(--p-rosa-suave) 90%)',
+  '--luz': tema === 'claro' ? 'rgba(255, 255, 255, 0.7)' : 'rgba(255, 255, 255, 0.12)',
   ...Object.fromEntries(Object.entries(PESSOAS[tema]).flatMap(([tom, cores]) =>
     Object.entries(cores).map(([nome, valor]) => [`--p-${tom}-${nome}`, valor]))),
 });

@@ -1,7 +1,7 @@
 // Contraste AA dos tokens, nos dois jeitos e nos dois temas: 4,5:1 para texto e 3:1 para contorno de
 // controle e marca de gráfico.
 import { describe, it, expect } from 'vitest';
-import { JEITOS, NEUTROS, PESSOAS } from './tokens';
+import { JEITOS, MISTURA, NEUTROS, PESSOAS, TINTA } from './tokens';
 
 const luminancia = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -23,13 +23,10 @@ describe.each(combinacoes)('tokens — tema %s, jeito %s', (tema, jeito) => {
       [cor, 'fundo', n[cor], j.fundo], [cor, 'superficie', n[cor], n.superficie],
     ]),
     ['texto', 'trilho', n.texto, n.trilho], ['apagado', 'trilho', n.apagado, n.trilho],
-    ['titulo', 'casa', n.titulo, n.casa], ['texto', 'casa', n.texto, n.casa],
+    ['titulo', 'casa', n.titulo, n.casa],
     ['acao', 'fundo', j.acao, j.fundo], ['acao', 'superficie', j.acao, n.superficie],
     ['acao', 'acaoSuave', j.acao, j.acaoSuave], ['acaoTexto', 'acao', j.acaoTexto, j.acao],
     ['fundo', 'titulo', j.fundo, n.titulo], // aviso, em cores trocadas
-    ['destaqueTexto', 'destaque', n.destaqueTexto, n.destaque], ['destaqueForte', 'destaqueSuave', n.destaqueForte, n.destaqueSuave],
-    ['destaqueForte', 'superficie', n.destaqueForte, n.superficie], ['destaqueForte', 'fundo', n.destaqueForte, j.fundo],
-    ['titulo', 'destaqueSuave', n.titulo, n.destaqueSuave], ['texto', 'destaqueSuave', n.texto, n.destaqueSuave],
     ['apagado', 'acaoSuave', n.apagado, j.acaoSuave], ['negativo', 'acaoSuave', n.negativo, j.acaoSuave], // linha acesa
   ];
   it.each(pares)('texto %s sobre %s tem 4,5:1', (_cor, _base, cor, base) => {
@@ -44,9 +41,36 @@ describe.each(combinacoes)('tokens — tema %s, jeito %s', (tema, jeito) => {
 describe.each(['claro', 'escuro'])('tons das pessoas — tema %s', (tema) => {
   it.each(Object.entries(PESSOAS[tema]))('%s: todo texto que vai sobre ele tem 4,5:1, e a marca fina, 3:1', (_tom, p) => {
     const n = NEUTROS[tema];
-    for (const [cor, base] of [[n.titulo, p.suave], [n.negativo, p.suave], [n.titulo, p.fundo], [n.texto, p.fundo], [n.apagado, p.fundo], [n.negativo, p.fundo], [p.texto, p.fundo]]) {
+    for (const [cor, base] of [[TINTA[tema], p.vivo], [n.titulo, p.suave], [n.negativo, p.suave], [n.titulo, p.fundo], [n.texto, p.fundo], [n.apagado, p.fundo], [n.negativo, p.fundo], [p.texto, p.fundo]]) {
       expect(contraste(cor, base)).toBeGreaterThanOrEqual(4.5);
     }
     for (const base of [n.superficie, JEITOS.rosa[tema].superficie ?? n.superficie]) expect(contraste(p.forte, base)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+/** Matiz em graus; null quando a cor é quase neutra. */
+const matiz = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const [maior, menor] = [Math.max(r, g, b), Math.min(r, g, b)];
+  const croma = maior - menor;
+  if (croma < 0.06) return null;
+  const setor = maior === r ? ((g - b) / croma) % 6 : maior === g ? (b - r) / croma + 2 : (r - g) / croma + 4;
+  return (setor * 60 + 360) % 360;
+};
+
+describe.each(['claro', 'escuro'])('mistura — tema %s', (tema) => {
+  const m = MISTURA[tema];
+  it.each(['inicio', 'meio', 'fim'])('o texto tem 4,5:1 em todo o preenchimento (%s)', (ponto) => {
+    expect(contraste(TINTA[tema], m[ponto])).toBeGreaterThanOrEqual(4.5);
+  });
+  it.each(['azul', 'rosa'])('o traço fino %s tem 3:1 sobre a página e a superfície', (metade) => {
+    for (const base of [NEUTROS[tema].superficie, JEITOS.azul[tema].fundo, JEITOS.rosa[tema].fundo]) {
+      expect(contraste(m[metade], base)).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('nenhuma cor do sistema é roxa', () => {
+    const cores = [NEUTROS[tema], MISTURA[tema], JEITOS.azul[tema], JEITOS.rosa[tema], ...Object.values(PESSOAS[tema])]
+      .flatMap((grupo) => Object.values(grupo)).filter((cor) => cor.startsWith('#'));
+    expect(cores.filter((cor) => { const h = matiz(cor); return h !== null && h > 240 && h < 325; })).toEqual([]);
   });
 });

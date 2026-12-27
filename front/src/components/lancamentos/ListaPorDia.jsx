@@ -16,8 +16,8 @@ const Dia = styled.h3`
   ${(p) => p.$hoje && css`
     color: var(--titulo);
     &::before {
-      content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--destaque);
-      box-shadow: 0 0 0 4px var(--destaque-suave); animation: ${acender} ${DUR_CSS.slow} ${EASE_CSS.mola};
+      content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--mistura-fina);
+      box-shadow: 0 0 0 4px var(--trilho); animation: ${acender} ${DUR_CSS.slow} ${EASE_CSS.mola};
       @media (prefers-reduced-motion: reduce) { animation: none; }
     }
   `}

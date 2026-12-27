@@ -28,17 +28,17 @@ export const comMovimento = (...regra) => css`@media (prefers-reduced-motion: no
 
 /**
  * Linha de lista que acende sob o mouse, sem empurrar nada. Ocupa o `::before`.
- * `clicavel` acrescenta a marca de destaque à esquerda: só para a linha que é um link inteiro.
+ * `clicavel` acrescenta a marca na cor de ação à esquerda: só para a linha que é um link inteiro.
  */
 export const linhaViva = ({ clicavel = false } = {}) => css`
   position: relative; isolation: isolate;
   &::before {
     content: ''; position: absolute; z-index: -1; inset: 0 -12px; border-radius: var(--raio-menor); pointer-events: none;
-    background: ${clicavel ? 'linear-gradient(90deg, var(--destaque) 0 4px, transparent 4px), ' : ''}var(--realce, var(--acao-suave));
+    background: ${clicavel ? 'linear-gradient(90deg, var(--acao) 0 4px, transparent 4px), ' : ''}var(--realce, var(--acao-suave));
     opacity: 0; transition: opacity ${DUR_CSS.fast};
   }
   @media (hover: hover) { &:hover::before { opacity: 1; } }
-  ${clicavel && css`&:active::before { opacity: 1; background: var(--destaque-suave); }`}
+  ${clicavel && css`&:active::before { opacity: 1; background: color-mix(in srgb, var(--acao) 18%, var(--superficie)); }`}
 `;
 
 export const riscar = keyframes`from { transform: scaleX(0); }`;
@@ -48,8 +48,8 @@ export const pousar = keyframes`from { transform: scale(0.8); } 60% { transform:
 export const marcaTexto = css`
   position: relative; isolation: isolate; white-space: nowrap;
   &::before {
-    content: ''; position: absolute; z-index: -1; inset: 48% -3px 2px; border-radius: 3px 8px 4px 7px; background: var(--destaque);
-    opacity: var(--marca-texto, 0.75); transform-origin: left; animation: ${riscar} 0.55s 0.35s ${EASE_CSS.out} backwards;
+    content: ''; position: absolute; z-index: -1; inset: 48% -3px 2px; border-radius: 3px 8px 4px 7px; background: var(--marca-texto);
+    transform-origin: left; animation: ${riscar} 0.55s 0.35s ${EASE_CSS.out} backwards;
   }
   @media (prefers-reduced-motion: reduce) { &::before { animation: none; } }
 `;

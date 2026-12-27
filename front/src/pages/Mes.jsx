@@ -76,7 +76,7 @@ const Conta = styled.dl`
   div { align-items: center; ${linhaViva()} }
   dt { display: flex; align-items: center; gap: 10px; color: var(--texto); } dd { margin: 0; }
   dt span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--trilho); color: var(--texto); }
-  div:last-child { dt { font-weight: 700; color: var(--titulo); } dt span { background: var(--destaque); color: var(--destaque-texto); } }
+  div:last-child { dt { font-weight: 700; color: var(--titulo); } dt span { background: var(--mistura); color: var(--tinta); } }
 `;
 
 export default function Mes() {

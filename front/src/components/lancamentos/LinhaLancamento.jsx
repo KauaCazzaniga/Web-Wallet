@@ -41,7 +41,7 @@ const Etiqueta = styled.button`
   svg { flex: none; transition: transform ${DUR_CSS.base} ${EASE_CSS.mola}; }
   /* Linha acesa: a etiqueta mostra que é um botão. */
   @media (hover: hover) { ${Linha}:hover & { background: var(--superficie); box-shadow: inset 0 0 0 1px var(--acao); } }
-  ${comMouse`${Linha}:hover &:hover { background: var(--destaque); color: var(--destaque-texto); box-shadow: inset 0 0 0 1px var(--destaque); }`}
+  ${comMouse`${Linha}:hover &:hover { background: var(--mistura); color: var(--tinta); box-shadow: none; }`}
   @media (prefers-reduced-motion: no-preference) {
     &:active { transform: scale(0.95); }
     @media (hover: hover) { &:hover svg { transform: rotate(-10deg) scale(1.15); } }
