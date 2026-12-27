@@ -1,47 +1,20 @@
 # components/relatorios/
 
-Responsabilidade: componentes visuais exclusivos da página Relatórios.
-Todos recebem dados já processados — nenhum faz chamada à API diretamente.
+Responsabilidade: os blocos da página Relatórios. Todos recebem `linhas` e categorias prontas de `utils/relatorio`;
+nenhum soma lançamento nem chama a API.
 
-## Arquivos
-
-### `FiltroMes.jsx`
-Dois inputs `type="month"` (De / Até), até `max` (mês atual).
-Valores padrão: últimos 6 meses até o mês atual (`getDefaultReportRange()`).
-
-### `CardsResumo.jsx`
-Quatro cards de KPI: receitas totais, despesas totais, resultado do período e
-média mensal de gastos. Props: `{ dados }` (array de meses processados).
-
-### `GraficoBarrasMensal.jsx`
-Recharts `BarChart` com barras lado a lado: receita (azul) × despesa (vermelho)
-por mês. Props: `{ data }` (array `{ mes, label, receita, despesa }`).
-
-### `GraficoSaldoAcumulado.jsx`
-Recharts `ComposedChart` com linha + área preenchida mostrando o **resultado acumulado** mês
-a mês. Não é saldo de conta, e a descrição do gráfico diz isso. Props: `{ data }`.
-
-### `GraficoInvestimentos.jsx`
-Aportes e resgates por mês, com sinal de `utils/aportes` (saída soma, entrada subtrai). Com os ativos
-congelados (RP-12) a curva some e fica só a lista.
-
-### `TabelaComparativo.jsx`
-Tabela mensal com colunas: mês, receita, despesa, saldo, variação % receita,
-variação % despesa. Primeira linha sem variação (sem mês anterior).
-Props: `{ data }`.
-
-### `CardTaxaPoupanca.jsx`
-Card com taxa de poupança mensal `(receita - despesa) / receita * 100`.
-Barras coloridas por faixa (verde ≥ 10%, âmbar < 10%), badge de média e
-alerta visual para meses abaixo de 10%. Props: `{ data }`.
+| Componente | O que mostra |
+|---|---|
+| `GastosPorMes` | uma coluna por mês, dividida em "só" de cada pessoa e casa. Cada coluna é um botão: escolher um mês faz a tela inteira falar dele. Até 760 px as colunas viram linhas de 44 px com o valor |
+| `EmQue` | categorias, do maior gasto ao menor. No período, a parte no total; com um mês escolhido, o quanto mudou |
+| `MesAMes` | tabela de comparação; no celular, lista. Os papéis de tabela são declarados à mão, porque `display: grid` os apagaria |
+| `Mudanca` | "R$ 40,00 a mais (12%)". Sem verde nem vermelho: gastar mais não é erro |
 
 ## Regras
 
-- **Transferência não é receita nem despesa** (RP-9): usar `utils/movimentos`, nunca `else`.
-- **Nenhum componente aqui faz fetch** — dados chegam todos via props da página
-  `Relatorios.jsx` que centraliza o estado.
-- Usar `formatCurrencyBRL` de `relatorioCalc.js` para todos os valores monetários.
-- Cores de gráfico: receita `#22c55e`, despesa `#ef4444`, saldo `#60a5fa` —
-  manter consistência com o tema geral.
-- Responsividade: usar `<ResponsiveContainer width="100%" height={...}>` do
-  Recharts em todos os gráficos.
+- **HTML e CSS, sem biblioteca de gráfico.** Uma coluna empilhada não justifica os 100 KB do recharts.
+- **Um eixo só**, com marcas redondas (`marcasDoEixo`) e valor abreviado (`valorCurto`). O valor inteiro está sempre
+  no topo da tela, na tabela e no nome acessível da coluna.
+- Pessoa em `corDe(pessoa, 'forte')`, casa em `--casa`, sempre entre as duas. `--destaque` só no mês em curso.
+- **O mês em curso não é comparado** nem entra na média: metade de um mês contra um mês inteiro pareceria economia.
+- Exportar fica em Configurações; aportes, em Investimentos.

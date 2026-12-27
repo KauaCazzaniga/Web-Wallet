@@ -7,8 +7,9 @@ import React, { useContext, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Botao from '../components/base/Botao';
 import { Erro, TituloTela } from '../components/base/Texto';
-import { CampoCodigo, CampoEmail, Rodape } from '../components/entrada/campos';
+import { CampoCodigo, CampoEmail } from '../components/entrada/campos';
 import Moldura from '../components/entrada/Moldura';
+import Rodape from '../components/entrada/Rodape';
 import { AuthContext } from '../contexts/AuthContext';
 
 const mensagemDe = (erro, padrao) => erro?.response?.data?.error || padrao;

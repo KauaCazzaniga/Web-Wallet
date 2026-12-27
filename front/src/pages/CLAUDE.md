@@ -106,15 +106,15 @@ metadados (`tipo`, `nome`, `taxa`, `mesInicio`) — mandar `valor` devolve `400`
 mudar o saldo existe a ação **Aportar** (`aportarAtivo` → `PATCH /investments/:id/aportar`), que
 cria a transação vinculada. Na criação o `valor` é o saldo pré-existente e vira `saldoBase`.
 
-### `Relatorios.jsx`
-Relatórios mensais. Busca os meses do período com `carregarMeses` e monta `mesesProcessados` via
-`processarMeses()`. Mês que não carregou é nomeado no `AvisoFalha`, fica fora de totais e médias e
-bloqueia o CSV; sem mês nenhum, o erro substitui os cartões. O período não passa do mês atual. Compõe:
-`FiltroMes`, `CardsResumo`, `GraficoBarrasMensal`, `GraficoSaldoAcumulado`,
-`CardTaxaPoupanca`, `TabelaComparativo`.
+### `Relatorios.jsx` (`/relatorios`)
 
-Transferência fica fora de receita e despesa, e o mês é sempre o da `competencia`. O CSV usa
-`rotuloTipo`, assim como a exportação de `Configuracoes.jsx`.
+Quanto gastamos, em quê e quem, em 3, 6 ou 12 meses. Contas em `utils/relatorio`, blocos em
+`components/relatorios`. Escolher um mês no gráfico troca o período por ele e o compara com o anterior.
+
+- Mês que não carregou é nomeado, aparece como "Não carregou" e fica fora de totais, média e comparação.
+- A lista começa no primeiro mês com lançamento. Não há mês futuro: só teria parcela a vencer.
+- Lê `/contas` para saber o que é conta conjunta; se falhar, avisa que a divisão está incompleta.
+- Não exporta (Configurações) nem mostra aportes (Investimentos).
 
 ### `Configuracoes.jsx`
 - **Metas**: leitura e gravação no servidor, no mês atual (`services/metas`). Sem conseguir ler, não há

@@ -11,7 +11,7 @@ import { FinanceContext } from '../context/FinanceContext';
 import api from '../services/api';
 import { esquecerExtratos } from '../services/extratos';
 import { LIMITE_DO_MES, competenciaHoje } from '../components/dashboard/dashboardUtils';
-import { shiftMonthKey } from '../utils/relatorioCalc';
+import { somarMeses as shiftMonthKey } from '../utils/relatorio';
 import Configuracoes from './Configuracoes';
 
 vi.mock('../components/base/Navegacao', () => ({ default: () => null }));

@@ -6,8 +6,9 @@ import React, { useContext, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import Botao from '../components/base/Botao';
 import { Erro, Nota, TituloTela } from '../components/base/Texto';
-import { CampoEmail, CampoSenha, Rodape } from '../components/entrada/campos';
+import { CampoEmail, CampoSenha } from '../components/entrada/campos';
 import Moldura from '../components/entrada/Moldura';
+import Rodape from '../components/entrada/Rodape';
 import { AuthContext } from '../contexts/AuthContext';
 import { destinoAposEntrar, receberConvite } from '../utils/convite';
 

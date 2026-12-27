@@ -98,8 +98,8 @@ Recebem contas prontas de `utils/mes`; nenhum soma lançamento por conta própri
 
 ## `entrada/`
 
-Telas sem sessão. `Moldura { titulo }` (marca, fundo e título da aba) e `campos.jsx`: `CampoEmail`, `CampoSenha`,
-`CampoCodigo` e `Rodape`.
+Telas sem sessão. `Moldura { titulo }` (marca, fundo e título da aba) e `campos.jsx`: `CampoEmail`, `CampoSenha`
+e `CampoCodigo`. `Rodape` agrupa os links do fim.
 
 ## `assinaturas/`
 

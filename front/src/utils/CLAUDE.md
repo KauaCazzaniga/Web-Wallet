@@ -87,26 +87,14 @@ minuto; sem internet ou na segunda falha, lança o erro para o `ErrorBoundary`.
 `normalizeTransaction` e `dataCivil`. **Data sem hora vem como meia-noite UTC**: usar
 `dataCivil`, porque `new Date()` no fuso do Brasil mostraria o dia anterior.
 
-### `relatorioCalc.js`
+### `relatorio.js`
 
-Cálculos e formatação usados na página Relatórios.
-
-| Export | Descrição |
-|--------|-----------|
-| `formatCurrencyBRL(value)` | Formata em R$ arredondando antes |
-| `formatCompactCurrency(value)` | Ex: `R$ 12,5k` |
-| `getCurrentMonthKey()` | "YYYY-MM" do mês atual |
-| `shiftMonthKey(monthKey, offset)` | Desloca N meses |
-| `getDefaultReportRange()` | `{ inicio, fim }` — últimos 6 meses |
-| `listMonthsBetween(inicio, fim)` | Array "YYYY-MM" no intervalo |
-| `processarMeses(transacoes, inicio, fim, semDados?)` | Array com receita, despesa, saldo, variações %; `semDados` são os meses que não carregaram, que ficam fora |
-| `listarNomesDeMeses(meses)` | "janeiro de 2026 e março de 2026" |
-
-`processarMeses` retorna objetos com:
-`{ mes, label, labelCompleto, receita, despesa, saldo, saldoAcumulado, varReceita, varDespesa, mesAnteriorLabel }`
-
-O mês de cada transação é a `competencia`; a data só serve de reserva. Parcela tem a data da
-compra e pertence ao mês da cobrança. `saldoAcumulado` é resultado acumulado, não saldo de conta.
+| Export | Regra |
+|--------|-------|
+| `montarRelatorio(...)` | `{ linhas, total, media }`. Usa `dividirGastos` e `montarCategorias` de `mes.js`: Relatórios e Mês nunca dão números diferentes. Mês sem dados fica fora de tudo |
+| `comparar(agora, antes)` | `{ valor, percentual }`; percentual `null` sobre base zero ou negativa |
+| `mesesAte`, `somarMeses`, `listarNomesDeMeses` | Meses do período e nomes para frase |
+| `valorCurto`, `marcasDoEixo` | "R$ 1,2 mil" e marcas redondas. Só para eixo e topo de coluna |
 
 ### `geminiParser.js`
 
@@ -211,8 +199,8 @@ carregou (`aporte: null`).
 ## Regras
 
 - **Funções puras** — nenhum import de React, nenhuma chamada de hook aqui.
-- **Nunca exibir floats sem arredondar** — usar `Math.round(v * 100) / 100`
-  ou `formatCurrencyBRL` antes de exibir qualquer valor monetário.
+- **Nunca exibir floats sem arredondar** — usar `fmtCurrency` (`dashboardUtils`)
+  antes de exibir qualquer valor monetário.
 - `parseBankStatement` é caro (chamada de API) — não chamar por transação
   individual, sempre passar o texto completo do extrato.
 - `gerarChaveTransacao` normaliza acentos e ignora case para deduplicação —
