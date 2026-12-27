@@ -1,0 +1,48 @@
+// Contraste AA dos tokens, nos dois jeitos e nos dois temas: 4,5:1 para texto e 3:1 para contorno de
+// controle e marca de gráfico.
+import { describe, it, expect } from 'vitest';
+import { JEITOS, NEUTROS, PESSOAS } from './tokens';
+
+const luminancia = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contraste = (a, b) => {
+  const [claro, escuro] = [luminancia(a), luminancia(b)].sort((x, y) => y - x);
+  return (claro + 0.05) / (escuro + 0.05);
+};
+
+const combinacoes = ['claro', 'escuro'].flatMap((tema) => ['azul', 'rosa'].map((jeito) => [tema, jeito]));
+
+describe.each(combinacoes)('tokens — tema %s, jeito %s', (tema, jeito) => {
+  const n = NEUTROS[tema];
+  const j = JEITOS[jeito][tema];
+  const pares = [
+    ...['titulo', 'texto', 'apagado', 'positivo', 'negativo'].flatMap((cor) => [
+      [cor, 'fundo', n[cor], j.fundo], [cor, 'superficie', n[cor], n.superficie],
+    ]),
+    ['texto', 'trilho', n.texto, n.trilho], ['apagado', 'trilho', n.apagado, n.trilho],
+    ['titulo', 'casa', n.titulo, n.casa], ['texto', 'casa', n.texto, n.casa],
+    ['acao', 'fundo', j.acao, j.fundo], ['acao', 'superficie', j.acao, n.superficie],
+    ['acao', 'acaoSuave', j.acao, j.acaoSuave], ['acaoTexto', 'acao', j.acaoTexto, j.acao],
+    ['fundo', 'titulo', j.fundo, n.titulo], // aviso, em cores trocadas
+  ];
+  it.each(pares)('texto %s sobre %s tem 4,5:1', (_cor, _base, cor, base) => {
+    expect(contraste(cor, base)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('contorno de controle tem 3:1 sobre o fundo e a superfície', () => {
+    expect(contraste(n.contorno, j.fundo)).toBeGreaterThanOrEqual(3);
+    expect(contraste(n.contorno, n.superficie)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe.each(['claro', 'escuro'])('tons das pessoas — tema %s', (tema) => {
+  it.each(Object.entries(PESSOAS[tema]))('%s: todo texto que vai sobre ele tem 4,5:1, e a marca fina, 3:1', (_tom, p) => {
+    const n = NEUTROS[tema];
+    for (const [cor, base] of [[n.titulo, p.suave], [n.titulo, p.fundo], [n.texto, p.fundo], [n.apagado, p.fundo], [n.negativo, p.fundo], [p.texto, p.fundo]]) {
+      expect(contraste(cor, base)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contraste(p.forte, n.superficie)).toBeGreaterThanOrEqual(3);
+  });
+});

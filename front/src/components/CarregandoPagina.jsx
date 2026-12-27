@@ -1,10 +1,9 @@
 // Componente: CarregandoPagina
 // Responsabilidade: estado de espera enquanto o código de uma rota é baixado
-// Depende de: ThemeContext, styled-components
+// Depende de: styled-components, tokens (variáveis CSS)
 
-import React, { useContext } from 'react';
+import React from 'react';
 import styled, { keyframes } from 'styled-components';
-import { ThemeContext } from '../contexts/ThemeContext';
 
 const aparecer = keyframes`
   from { opacity: 0; }
@@ -17,7 +16,8 @@ const Espera = styled.div`
   display: flex;
   align-items: center;
   justify-content: center;
-  color: ${p => p.$cor};
+  background: var(--fundo);
+  color: var(--texto);
   font-size: 0.95rem;
   animation: ${aparecer} 0.2s ease 0.25s both;
 
@@ -25,6 +25,5 @@ const Espera = styled.div`
 `;
 
 export default function CarregandoPagina() {
-  const { theme } = useContext(ThemeContext);
-  return <Espera role="status" $cor={theme.bodyText}>Carregando…</Espera>;
+  return <Espera role="status">Carregando…</Espera>;
 }

@@ -1,6 +1,6 @@
 # contexts/
 
-Responsabilidade: contextos de infraestrutura da aplicação (auth e tema).
+Responsabilidade: contextos de infraestrutura da aplicação (sessão, tema, casa e avisos).
 Diferente de `context/` (dados financeiros), aqui ficam os contextos transversais.
 
 ## Arquivos
@@ -32,19 +32,39 @@ Hook de acesso: `useAuth()`
 
 Provider: `ThemeProvider`
 
-Hook de acesso: `useTheme()`
+Acesso: `useContext(ThemeContext)`. Publica `data-tema` no `<html>` antes da pintura; as cores vêm de `styles/tokens`.
 
 | Export | Tipo | Descrição |
 |--------|------|-----------|
 | `isDark` | boolean | true = modo escuro |
 | `toggleTheme()` | fn | Alterna e salva em localStorage |
-| `theme` | Object | Tokens de cor (usado para passar ao AppContainer) |
 
-**Chave do localStorage:** `@WebWallet:theme` (`"dark"` ou `"light"`)
+**Chave do localStorage:** `@WebWallet:theme` (`"dark"` ou `"light"`, padrão claro)
+
+### `EspacoContext.jsx`
+
+`useEspaco()`: quem são as pessoas da casa e o jeito de cada uma (EC-11). Publica `data-jeito` no `<html>`.
+
+| Export | Descrição |
+|--------|-----------|
+| `pessoas` | membros com `curto`, `inicial`, `tom` (ver `utils/pessoas`); sempre inclui quem entrou |
+| `eu` / `outra` / `pessoaDe(id)` | `outra` é `null` para quem usa sozinho |
+| `temEspaco`, `convite`, `podeConvidar` | situação da casa |
+| `definirJeito({ cor?, formato? })` | muda na hora e **lança** se o servidor recusar (e volta atrás) |
+| `receber(dados)` | guarda a resposta de aceitar convite, sem outro pedido |
+| `recarregar()`, `carregando`, `falhou` | falha não bloqueia: a tela segue com a pessoa logada |
+
+`@WebWallet:jeito` guarda o último jeito do aparelho, só para não abrir com a cor errada.
+
+### `AvisoContext.jsx`
+
+`useAviso()`: `avisar(mensagem, { tipo: 'ok'|'erro', acoes: [{ nome, aoClicar }] })`. Um por vez; 5 s, ou 12 s com
+ação, e o tempo para com o mouse ou o foco nele. `notify(mensagem, 'error')` é o formato que os hooks e
+componentes antigos esperam.
 
 ## Regras
 
-- Ordem dos providers em `App.jsx`: `ThemeProvider > AuthProvider > FinanceGate`.
+- Ordem dos providers em `App.jsx`: `ThemeProvider > AuthProvider > FinanceGate > EspacoProvider > AvisoProvider`.
 - `loading` do AuthContext deve bloquear a renderização de rotas protegidas para
   evitar flash de redirect antes de verificar o token.
 - Não usar `window.alert` para erros de autenticação — lançar o erro para o

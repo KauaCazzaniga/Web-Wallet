@@ -4,6 +4,9 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import { AuthContext } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { EspacoProvider } from './contexts/EspacoContext';
+import { AvisoProvider } from './contexts/AvisoContext';
+import EstiloGlobal from './styles/EstiloGlobal';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { FinanceProvider } from './context/FinanceContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -42,8 +45,11 @@ export default function App() {
     return (
         <BrowserRouter>
             <ThemeProvider>
+                <EstiloGlobal />
                 <AuthProvider>
                     <FinanceGate>
+                    <EspacoProvider>
+                    <AvisoProvider>
                         <ErrorBoundary>
                         <Routes>
                             <Route path="/" element={tela('Index', <Index />)} />
@@ -93,6 +99,8 @@ export default function App() {
                             <Route path="*" element={<Navigate to="/" replace />} />
                         </Routes>
                         </ErrorBoundary>
+                    </AvisoProvider>
+                    </EspacoProvider>
                     </FinanceGate>
                 </AuthProvider>
             </ThemeProvider>

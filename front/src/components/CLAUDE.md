@@ -2,11 +2,29 @@
 
 Responsabilidade: componentes React reutilizáveis fora do escopo de uma única página.
 
+## `base/`: o sistema visual em componentes
+
+Tokens e regras em `styles/CLAUDE.md`. Tela nova usa estes; não criar botão, janela ou aviso próprio.
+
+| Componente | Uso |
+|---|---|
+| `Casca` `{ titulo, aoLancar? }` | moldura da tela: navegação, largura, título da aba |
+| `Navegacao` `{ aoLancar? }` | única navegação. Topo no computador, barra inferior até 760 px. Sem `aoLancar`, "Lançar" abre `/lancamentos` com o formulário. Tela nova entra em `PRINCIPAIS` ou `DEMAIS` |
+| `Botao` `$variante` | `principal` (uma por tela), `contorno` (padrão), `texto`, `perigo` (só excluir). `BotaoIcone` exige `aria-label` |
+| `Segmento` `{ rotulo, opcoes, valor, aoMudar }` | uma entre poucas opções à vista (`aria-pressed`) |
+| `Campo` `{ rotulo, dica, erro }` | liga rótulo, dica e erro ao controle filho |
+| `Dialogo` `{ titulo, aoFechar, bloqueado, largura }` | janela: prende e devolve o foco, Esc e clique fora fecham, exceto com `bloqueado`. Botões em `Acoes` |
+| `Painel` `$pessoa` | agrupa um assunto; com `$pessoa`, na cor dela. Não aninhar |
+| `Avatar` `{ pessoa, decorativo }` | cor e inicial; `decorativo` quando o nome já está ao lado |
+| `Texto` | `TituloTela`, `TituloSecao`, `Nota`, `Valor`, `SoLeitor` |
+| `IconeCategoria` `{ categoria }` | traço do sistema, ou o emoji da categoria criada pela pessoa |
+
+Aviso depois de uma ação: `useAviso().avisar(mensagem, { tipo, acoes })` (`contexts/AvisoContext`).
+
 ## Arquivos raiz
 
 ### `ProtectedRoute.jsx`
-Guarda de rota — lê `authenticated` do `AuthContext`. Se falso, redireciona para
-`/login` com `<Navigate replace>`. Envolve todas as rotas privadas em `App.jsx`.
+Guarda de rota: sem sessão, leva a `/login` com o endereço pedido em `state.de`, e o login volta a ele. Envolve todas as rotas privadas em `App.jsx`.
 
 ### `CarregandoPagina.jsx`
 Espera enquanto o código de uma rota é baixado (`role="status"`). Só aparece depois de 250 ms.
