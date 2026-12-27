@@ -68,6 +68,16 @@ export function formatarMomento(iso, agora = new Date()) {
 }
 
 /**
+ * De quando são os dados de cada banco: a hora em que a Pluggy leu o banco, não a em que o app leu a Pluggy.
+ * @param {Array<{ nome: string, dadosDe?: string|null }>} conexoes
+ * @returns {string|null} "Santander hoje às 12:28, BTG Pactual ontem às 15:11"
+ */
+export function resumirIdadeDosDados(conexoes, agora = new Date()) {
+  const partes = (conexoes || []).map(({ nome, dadosDe }) => [nome, formatarMomento(dadosDe, agora)]).filter(([, momento]) => momento);
+  return partes.length ? partes.map((p) => p.join(' ')).join(', ') : null;
+}
+
+/**
  * Resumo de uma rodada de sincronização. Com coleta `solicitada` o banco ainda vai
  * responder, então o texto não promete que tudo já chegou.
  *
@@ -86,6 +96,9 @@ export function resumirSincronizacao(resultados) {
   }
   if (concluidas.some((r) => r.coleta === 'solicitada')) {
     partes.push('Pedimos dados novos ao banco, e eles podem levar alguns minutos. Sincronize de novo daqui a pouco para vê-los.');
+  }
+  if (concluidas.some((r) => r.coleta === 'automatica')) {
+    partes.push('O Meu Pluggy busca nos bancos sozinho, uma vez por dia. Com pressa? Atualize o banco no Meu Pluggy e volte aqui para atualizar de novo.');
   }
   if (concluidas.some((r) => r.coleta === 'indisponivel')) {
     partes.push('Não foi possível pedir dados novos ao banco agora. Mostramos os últimos já recebidos.');

@@ -23,12 +23,14 @@ const VALIDADE_CHAVE_MS = 110 * 60 * 1000;
 const MAX_PAGINAS = 60;
 
 class ErroPluggy extends Error {
-    constructor(mensagem, statusOrigem = null) {
+    constructor(mensagem, statusOrigem = null, codigo = null) {
         super(mensagem);
         this.name = 'ErroPluggy';
         /** 502 sempre: um 401 daqui derrubaria a sessão do usuário no frontend. */
         this.status = 502;
         this.statusOrigem = statusOrigem;
+        /** `codeDescription` da Pluggy, como MEU_PLUGGY_ITEM_UPDATE_NOT_ALLOWED. */
+        this.codigo = codigo;
     }
 }
 
@@ -38,7 +40,8 @@ const traduzirErro = (erro) => {
     if (status === 401 || status === 403) return new ErroPluggy('A Pluggy recusou as credenciais de acesso.', status);
     if (status === 404) return new ErroPluggy('A Pluggy não encontrou esta conexão. Refaça a conexão do banco.', status);
     if (status === 429) return new ErroPluggy('A Pluggy limitou as consultas. Tente de novo em um minuto.', status);
-    return new ErroPluggy('A Pluggy não respondeu como esperado. Tente de novo em instantes.', status);
+    const codigo = erro?.response?.data?.codeDescription;
+    return new ErroPluggy('A Pluggy não respondeu como esperado. Tente de novo em instantes.', status, typeof codigo === 'string' ? codigo : null);
 };
 
 /** `maxRedirects: 0`: um redirecionamento levaria o X-API-KEY para outro host. */

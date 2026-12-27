@@ -10,7 +10,7 @@ export const TEMPO_LIMITE_SINCRONIZACAO_MS = 120_000;
 /**
  * @returns {Promise<{ disponivel: boolean, configurado: boolean, precisaSincronizar: boolean,
  *   conexoes: Array<{ id: string, nome: string, status: string,
- *                     ultimaSincronizacao: string|null, erro: string|null }> }>}
+ *                     ultimaSincronizacao: string|null, dadosDe: string|null, erro: string|null }> }>}
  */
 export const obterStatusPluggy = async () => {
   const { data } = await api.get('/pluggy/status');

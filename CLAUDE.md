@@ -153,6 +153,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   extinta na Pluggy (404) é solta nessa hora, para o banco refeito reaproveitar conta e histórico (RP-17). Idempotente
   por `(usuario_id, idExterno)`, com trava de 5 min por conexão e por espaço (EC-9). A chave temporária
   da Pluggy (`X-API-KEY`) vive presa ao cliente de cada credencial: **nunca** guardá-la em variável do módulo. Falha da Pluggy vira 502, **nunca 401** (derrubaria a sessão).
+  **O app não consegue forçar a busca no banco**: conexão do Meu Pluggy recusa o `PATCH` (`coleta: 'automatica'`). O Meu
+  Pluggy busca uma vez por dia; o app relê a Pluggy ao abrir (1 h) ou pelo botão. `dadosDe` é a idade dos dados do banco.
   Documentos e contas de terceiros nunca são gravados em campo próprio, logados nem devolvidos; a
   descrição do banco é gravada como veio. Compra parcelada conta no mês da compra + (n − 1).
   O `balance` do cartão é o **limite usado**, não a fatura: a fatura atual vem de

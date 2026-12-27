@@ -93,6 +93,11 @@ export default function ConectarBanco({ banco, temEspaco }) {
               ))}
             </Conexoes>
           )}
+          <Nota>
+            O Meu Pluggy busca nos bancos sozinho, uma vez por dia, e o Waltrix traz o que chegou quando você abre o app. Para ver
+            um gasto de agora, atualize o banco no <a href="https://meu.pluggy.ai" target="_blank" rel="noopener noreferrer">Meu Pluggy</a> e
+            depois toque em Atualizar agora.
+          </Nota>
           <Nota as="div" role="status">{banco.sincronizando ? 'Buscando no banco. Pode levar um minuto.' : banco.mensagem}</Nota>
           <Botoes>
             {cadastrado && <Botao $variante="principal" onClick={() => setJanela('adicionar')}><Plus size={18} aria-hidden="true" />Adicionar outro banco</Botao>}

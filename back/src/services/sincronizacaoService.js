@@ -29,7 +29,8 @@ const _deps = { pluggy: pluggyService, logger, agora: () => new Date() };
 
 const MESES_HISTORICO = 12;
 const VALIDADE_TRAVA_MS = 5 * 60 * 1000;
-const VALIDADE_SINCRONIZACAO_MS = 6 * 60 * 60 * 1000;
+/** Curta: a leitura é barata, e quem atualiza o banco no Meu Pluggy espera ver o resultado ao abrir o app. */
+const VALIDADE_SINCRONIZACAO_MS = 60 * 60 * 1000;
 /** Tempo para a Pluggy terminar uma coleta antes de valer a pena reler. */
 const ESPERA_COLETA_MS = 2 * 60 * 1000;
 
@@ -51,6 +52,7 @@ const serializarConexao = (conexao, agora = _deps.agora()) => ({
     nome: conexao.nome,
     status: travada(conexao, agora) ? 'sincronizando' : conexao.status,
     ultimaSincronizacao: conexao.ultimaSincronizacao || null,
+    dadosDe: conexao.dadosDe || null,
     erro: conexao.ultimoErro || null,
 });
 
@@ -448,14 +450,17 @@ const lerDaPluggy = async (cliente, itemId, desde) => {
     };
 };
 
+/** Conexão feita pelo Meu Pluggy: ele busca no banco uma vez por dia, e a API não deixa antecipar. */
+const COLETA_SO_AUTOMATICA = 'MEU_PLUGGY_ITEM_UPDATE_NOT_ALLOWED';
+
 /** Tenta uma coleta nova. Recusa não impede a leitura do que a Pluggy já tem. */
 const pedirColeta = async (cliente, itemId, forcar) => {
     if (!forcar) return 'nao_solicitada';
     try {
         await cliente.solicitarColeta(itemId);
         return 'solicitada';
-    } catch {
-        return 'indisponivel';
+    } catch (erro) {
+        return erro?.codigo === COLETA_SO_AUTOMATICA ? 'automatica' : 'indisponivel';
     }
 };
 
@@ -493,6 +498,8 @@ const executar = async (conexao, { forcarColeta, agora, acesso, membros }) => {
             nome: contas.length ? nomeDaConexao(contas) : conexao.nome,
             status: aviso ? 'atencao' : 'ok',
             ultimoErro: aviso,
+            // Sem a data da Pluggy não há o que afirmar sobre a idade dos dados.
+            ...(item?.lastUpdatedAt ? { dadosDe: atualizadaEm } : {}),
             coletaPendente: coleta === 'solicitada' || item?.status === 'UPDATING',
             // Leitura com falha não conta como feita: a próxima abertura do app tenta de novo.
             ...(houveFalha ? {} : { ultimaSincronizacao: agora }),

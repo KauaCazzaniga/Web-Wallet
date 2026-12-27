@@ -13,7 +13,7 @@ import { Caminho, Item, Lista, Secao, Total } from '../base/Lista';
 import { Nota, TituloSecao, Valor } from '../base/Texto';
 import AvisoFalha from '../ui/AvisoFalha';
 import { useEspaco } from '../../contexts/EspacoContext';
-import { formatarMomento, resumirContas } from '../../utils/contas';
+import { resumirContas, resumirIdadeDosDados } from '../../utils/contas';
 import { diaPorExtenso } from '../../utils/lancamentos';
 import { diaHoje, fmtCurrency } from '../dashboard/dashboardUtils';
 
@@ -43,8 +43,8 @@ export default function SaldosEFaturas({ banco, ehDe }) {
   const { contas, carregandoContas, erroContas, recarregarContas, conexoes, sincronizando, mensagem, sincronizarAgora } = banco;
   const { bancarias, cartoes, disponivel, faturas, temRepetida } = resumirContas(contas, ehDe);
   const comProblema = conexoes.filter((c) => c.erro || c.status === 'atencao');
-  // A mais antiga: "atualizado hoje" não pode esconder um banco parado há dias.
-  const momento = conexoes.map((c) => c.ultimaSincronizacao).filter(Boolean).sort()[0];
+  // Banco a banco: "atualizado hoje" não pode esconder um que está parado há dias.
+  const idade = resumirIdadeDosDados(conexoes);
 
   return (
     <>
@@ -80,7 +80,7 @@ export default function SaldosEFaturas({ banco, ehDe }) {
           {comProblema.length > 0 && !sincronizando && <Caminho to="/casa">Ver a conexão em Nossa casa</Caminho>}
           {conexoes.length > 0 && (
             <>
-              {momento && <Nota>Atualizado {formatarMomento(momento)}</Nota>}
+              {idade && <Nota>Última busca nos bancos: {idade}.</Nota>}
               {/* aria-disabled em vez de disabled: o foco do teclado não se perde ao clicar. */}
               <Botao aria-disabled={sincronizando} onClick={() => { if (!sincronizando) sincronizarAgora(); }}>
                 <RefreshCw size={18} aria-hidden="true" />{sincronizando ? 'Buscando no banco…' : 'Atualizar'}

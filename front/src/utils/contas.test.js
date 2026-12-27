@@ -2,7 +2,7 @@
 // Domínio: contas bancárias e textos da sincronização.
 
 import { describe, it, expect } from 'vitest';
-import { formatarMomento, resumirSincronizacao, rotuloConta, separarContas, resumirContas } from './contas';
+import { formatarMomento, resumirIdadeDosDados, resumirSincronizacao, rotuloConta, separarContas, resumirContas } from './contas';
 
 describe('separarContas', () => {
   it('nunca mistura dívida de cartão com dinheiro disponível', () => {
@@ -36,7 +36,25 @@ describe('formatarMomento', () => {
   });
 });
 
+describe('resumirIdadeDosDados', () => {
+  const agora = new Date(2026, 11, 27, 13, 0);
+  it('diz de quando são os dados de cada banco e omite o que ainda não se sabe', () => {
+    expect(resumirIdadeDosDados([
+      { nome: 'Banco A', dadosDe: new Date(2026, 11, 27, 12, 28).toISOString() },
+      { nome: 'Banco B', dadosDe: new Date(2026, 11, 26, 15, 11).toISOString() },
+      { nome: 'Banco C', dadosDe: null, ultimaSincronizacao: agora.toISOString() },
+    ], agora)).toBe('Banco A hoje às 12:28, Banco B ontem às 15:11');
+    expect(resumirIdadeDosDados([], agora)).toBeNull();
+  });
+});
+
 describe('resumirSincronizacao', () => {
+  it('banco do Meu Pluggy: explica a busca diária, sem tratar como falha', () => {
+    const texto = resumirSincronizacao([{ situacao: 'ok', novos: 0, coleta: 'automatica' }]);
+    expect(texto).toMatch(/uma vez por dia/);
+    expect(texto).not.toMatch(/Não foi possível/);
+  });
+
   it('coleta solicitada avisa que os dados podem levar alguns minutos', () => {
     const texto = resumirSincronizacao([{ situacao: 'ok', novos: 0, coleta: 'solicitada' }]);
     expect(texto).toMatch(/podem levar alguns minutos/);

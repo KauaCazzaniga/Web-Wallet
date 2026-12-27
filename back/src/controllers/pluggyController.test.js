@@ -128,17 +128,32 @@ describe('status das conexões', () => {
     const { _body } = await status();
     expect(_body.precisaSincronizar).toBe(true);
     expect(_body.conexoes).toHaveLength(2);
-    expect(Object.keys(_body.conexoes[0]).sort()).toEqual(['erro', 'id', 'nome', 'status', 'ultimaSincronizacao']);
+    expect(Object.keys(_body.conexoes[0]).sort()).toEqual(['dadosDe', 'erro', 'id', 'nome', 'status', 'ultimaSincronizacao']);
     expect(_body.conexoes[0].status).toBe('nunca');
     expect(JSON.stringify(_body)).not.toContain('item-1');
   });
 
-  it('só pede nova sincronização depois de 6 horas', async () => {
+  it('só pede nova sincronização depois de 1 hora', async () => {
     process.env.PLUGGY_ITEM_IDS = 'item-1';
     await sincronizar();
     expect((await status())._body.precisaSincronizar).toBe(false);
-    depois(6 * HORA + 1);
+    depois(HORA + 1);
     expect((await status())._body.precisaSincronizar).toBe(true);
+  });
+
+  it('informa a idade dos dados do banco, e não a hora em que o app leu', async () => {
+    process.env.PLUGGY_ITEM_IDS = 'item-1';
+    itens['item-1'].lastUpdatedAt = '2026-12-25T18:11:00.000Z';
+    await sincronizar();
+    const [conexao] = (await status())._body.conexoes;
+    expect(new Date(conexao.dadosDe).toISOString()).toBe('2026-12-25T18:11:00.000Z');
+    expect(new Date(conexao.ultimaSincronizacao).toISOString()).toBe(AGORA.toISOString());
+  });
+
+  it('sem a data da Pluggy, não inventa a idade dos dados', async () => {
+    process.env.PLUGGY_ITEM_IDS = 'item-1';
+    await sincronizar();
+    expect((await status())._body.conexoes[0].dadosDe).toBeNull();
   });
 });
 
@@ -369,6 +384,15 @@ describe('forçar coleta', () => {
   it('recusa da Pluggy não impede a leitura', async () => {
     sincronizacao._deps.pluggy.solicitarColeta.mockRejectedValue(new pluggy.ErroPluggy('não'));
     expect((await sincronizar({ body: { forcarColeta: true } }))._body).toMatchObject({ coleta: 'indisponivel', novos: 1 });
+  });
+
+  it('conexão do Meu Pluggy não aceita pedido: responde que a busca é automática e lê o que já chegou', async () => {
+    process.env.PLUGGY_ITEM_IDS = 'item-1';
+    sincronizacao._deps.pluggy.solicitarColeta.mockRejectedValue(new pluggy.ErroPluggy('não', 400, 'MEU_PLUGGY_ITEM_UPDATE_NOT_ALLOWED'));
+    const { _body } = await sincronizar({ body: { forcarColeta: true } });
+    expect(_body).toMatchObject({ coleta: 'automatica', novos: 1, conexao: { status: 'ok', erro: null } });
+    depois(3 * 60 * 1000); // nada pendente: não adianta reler em seguida
+    expect((await status())._body.precisaSincronizar).toBe(false);
   });
 });
 

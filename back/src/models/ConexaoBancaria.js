@@ -20,7 +20,10 @@ const conexaoSchema = new mongoose.Schema(
         /** `sincronizando` não é gravado: deriva da trava, senão um processo morto o deixaria preso. */
         status: { type: String, enum: ['nunca', 'ok', 'erro', 'atencao'], default: 'nunca' },
 
+        /** Quando o Waltrix leu a Pluggy. */
         ultimaSincronizacao: { type: Date, default: null },
+        /** Quando a Pluggy leu o banco: é a idade dos dados que a pessoa vê. */
+        dadosDe: { type: Date, default: null },
         ultimoErro: { type: String, default: null },
 
         /** A Pluggy ainda coletava do banco na última leitura: vale ler de novo em breve. */
