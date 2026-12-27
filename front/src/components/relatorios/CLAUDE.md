@@ -15,6 +15,7 @@ nenhum soma lançamento nem chama a API.
 - **HTML e CSS, sem biblioteca de gráfico.** Uma coluna empilhada não justifica os 100 KB do recharts.
 - **Um eixo só**, com marcas redondas (`marcasDoEixo`) e valor abreviado (`valorCurto`). O valor inteiro está sempre
   no topo da tela, na tabela e no nome acessível da coluna.
-- Pessoa em `corDe(pessoa, 'forte')`, casa em `--casa`, sempre entre as duas. `--destaque` só no mês em curso.
+- Barra e amostra usam `marcaDe(pessoa)` (tom vivo com filete forte); `marcaDe(null)` é a casa, sempre entre as duas. O mês em
+  curso leva um ponto em `--acao`.
 - **O mês em curso não é comparado** nem entra na média: metade de um mês contra um mês inteiro pareceria economia.
 - Exportar fica em Configurações; aportes, em Investimentos.

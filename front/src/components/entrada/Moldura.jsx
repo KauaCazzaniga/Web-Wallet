@@ -19,7 +19,7 @@ const Fundo = styled.div`
   background:
     radial-gradient(46rem 26rem at 100% -4rem, var(--p-rosa-fundo), transparent 72%),
     radial-gradient(46rem 26rem at 0 -4rem, var(--p-azul-fundo), transparent 72%), var(--fundo);
-  ::selection { background: var(--destaque); color: var(--destaque-texto); }
+  ::selection { background: var(--acao); color: var(--acao-texto); }
   @media (max-width: 900px) {
     grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: var(--e5); padding: var(--e5) 18px;
   }
@@ -29,16 +29,16 @@ const Marca = styled.div`
   span { font: 600 40px / 1 var(--f-titulo); color: var(--titulo); }
   /* O ponto da marca, como na navegação. */
   span::after {
-    content: ''; display: inline-block; width: 0.32em; height: 0.32em; margin-left: 0.14em; border-radius: 50%; background: var(--destaque);
+    content: ''; display: inline-block; width: 0.32em; height: 0.32em; margin-left: 0.14em; border-radius: 50%; background: var(--mistura-fina);
   }
   p { margin: 0; font-size: var(--t-destaque); max-width: 26ch; text-wrap: balance; }
   @media (max-width: 900px) { gap: var(--e2); span { font-size: 26px; } p { display: none; } }
 `;
 const Circulos = styled.svg`
   display: block; width: min(380px, 100%); height: auto; overflow: visible;
-  .a { fill: var(--p-azul-suave); animation: ${daEsquerda} 0.7s ${EASE_CSS.out} both; }
-  .b { fill: var(--p-rosa-suave); animation: ${daDireita} 0.7s ${EASE_CSS.out} both; }
-  .casa { fill: var(--casa); animation: ${keyframes`from { opacity: 0; }`} ${DUR_CSS.slow} 0.45s both; }
+  .a { fill: var(--p-azul-vivo); animation: ${daEsquerda} 0.7s ${EASE_CSS.out} both; }
+  .b { fill: var(--p-rosa-vivo); animation: ${daDireita} 0.7s ${EASE_CSS.out} both; }
+  .casa { fill: url(#encontro-da-marca); animation: ${keyframes`from { opacity: 0; }`} ${DUR_CSS.slow} 0.45s both; }
   @media (max-width: 900px) { width: 116px; }
   @media (prefers-reduced-motion: reduce) { .a, .b, .casa { animation: none; } }
 `;
@@ -59,6 +59,9 @@ export default function Moldura({ titulo, children }) {
     <Fundo>
       <Marca>
         <Circulos viewBox="0 0 310 200" aria-hidden="true">
+          <linearGradient id="encontro-da-marca">
+            <stop offset="0.1" stopColor="var(--p-azul-fundo)" /><stop offset="0.5" stopColor="var(--superficie)" /><stop offset="0.9" stopColor="var(--p-rosa-fundo)" />
+          </linearGradient>
           <circle className="a" cx="100" cy="100" r="100" />
           <circle className="b" cx="210" cy="100" r="100" />
           <path className="casa" d={INTERSECAO} />

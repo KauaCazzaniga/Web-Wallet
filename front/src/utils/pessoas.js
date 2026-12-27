@@ -5,8 +5,13 @@
 
 const primeiroNome = (nome) => String(nome || '').trim().split(/\s+/)[0] || '';
 
-/** Cor em CSS de uma pessoa. `tom`: suave (preenchimento), fundo, forte (marca fina), texto, linha. */
+/** Cor em CSS de uma pessoa. `tom`: vivo (círculo, barra), suave (área grande), fundo, forte (marca fina), texto, linha. */
 export const corDe = (pessoa, tom = 'suave') => `var(--p-${pessoa?.tom || 'azul'}-${tom})`;
+
+/** Estilo de barra e de amostra. O filete dá os 3:1 que o tom vivo não tem no claro. Sem pessoa: a casa. */
+export const marcaDe = (pessoa) => (pessoa
+  ? { background: corDe(pessoa, 'vivo'), boxShadow: `inset 0 0 0 1px ${corDe(pessoa, 'forte')}` }
+  : { background: 'var(--casa)', boxShadow: 'inset 0 0 0 1px var(--contorno)' });
 
 /**
  * @param {Array<{ id, nome, email, voce, cor, formato }>} membros - na ordem do espaço, que é a mesma

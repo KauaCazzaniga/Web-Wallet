@@ -22,7 +22,7 @@ import { marcaTexto } from '../motion/efeitos';
 import { aoLimparExtratos, carregarMeses } from '../services/extratos';
 import { listarContas } from '../services/pluggy';
 import { nomeDoMes } from '../utils/mes';
-import { corDe } from '../utils/pessoas';
+import { marcaDe } from '../utils/pessoas';
 import { listarNomesDeMeses, mesesAte, montarRelatorio, somarMeses } from '../utils/relatorio';
 
 const PERIODOS = [{ valor: '3', nome: '3 meses' }, { valor: '6', nome: '6 meses' }, { valor: '12', nome: '12 meses' }];
@@ -114,11 +114,11 @@ export default function Relatorios() {
   const nome = (mes) => nomeDoMes(mes, hoje);
   const partes = temEspaco && !filtro
     ? [
-      { nome: `Só ${pessoas[0].curto}`, cor: corDe(pessoas[0], 'forte'), valorDe: (l) => l.so[pessoas[0].id] },
-      { nome: 'Casa', cor: 'var(--casa)', valorDe: (l) => l.casa },
-      { nome: `Só ${pessoas[1].curto}`, cor: corDe(pessoas[1], 'forte'), valorDe: (l) => l.so[pessoas[1].id] },
+      { nome: `Só ${pessoas[0].curto}`, estilo: marcaDe(pessoas[0]), valorDe: (l) => l.so[pessoas[0].id] },
+      { nome: 'Casa', estilo: marcaDe(null), valorDe: (l) => l.casa },
+      { nome: `Só ${pessoas[1].curto}`, estilo: marcaDe(pessoas[1]), valorDe: (l) => l.so[pessoas[1].id] },
     ]
-    : [{ nome: 'Gastos', cor: corDe(pessoa || pessoas[0], 'forte'), valorDe: (l) => l.gasto }];
+    : [{ nome: 'Gastos', estilo: marcaDe(pessoa || pessoas[0]), valorDe: (l) => l.gasto }];
   const mudarPeriodo = (definir) => (valor) => { setMesFocado(null); definir(valor); };
 
   return (
@@ -188,7 +188,7 @@ export default function Relatorios() {
             <div>
               {partes.length > 1 && (
                 <Legenda aria-label="Quem gastou">
-                  {partes.map((p) => <div key={p.nome}><dt><i style={{ background: p.cor }} />{p.nome}</dt><dd>{fmtCurrency(p.valorDe(visto))}</dd></div>)}
+                  {partes.map((p) => <div key={p.nome}><dt><i style={p.estilo} />{p.nome}</dt><dd>{fmtCurrency(p.valorDe(visto))}</dd></div>)}
                 </Legenda>
               )}
               <GastosPorMes linhas={linhas} partes={partes} foco={foco?.mes || null} aoFocar={setMesFocado} />

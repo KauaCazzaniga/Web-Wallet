@@ -33,7 +33,7 @@ const Tabela = styled.table`
 const Mes = styled(Link)`
   display: inline-flex; align-items: center; min-height: 44px; min-width: 48px; font: 500 var(--t-corpo) var(--f-titulo); color: var(--acao);
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; white-space: nowrap;
-  @media (hover: hover) { &:hover { text-decoration-thickness: 3px; text-decoration-color: var(--destaque); } }
+  @media (hover: hover) { &:hover { text-decoration-thickness: 3px; } }
 `;
 
 /** @param {{ linhas: object[] }} props - de `montarRelatorio`, em ordem */
