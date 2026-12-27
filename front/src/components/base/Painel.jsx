@@ -10,7 +10,7 @@ const Painel = styled.section`
   border-radius: var(--raio); padding: var(--e5); background: var(--superficie);
   box-shadow: inset 0 0 0 1px var(--linha);
   ${(p) => p.$pessoa && css`
-    background: ${corDe(p.$pessoa, 'fundo')}; box-shadow: none; --linha: ${corDe(p.$pessoa, 'linha')};
+    background: ${corDe(p.$pessoa, 'fundo')}; box-shadow: none; --realce: color-mix(in srgb, var(--superficie) 62%, transparent); --linha: ${corDe(p.$pessoa, 'linha')};
   `}
   @media (max-width: 760px) { padding: 18px; }
 `;

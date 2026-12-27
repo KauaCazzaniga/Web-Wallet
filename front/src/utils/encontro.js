@@ -28,6 +28,20 @@ const distanciaPara = (ra, rb, alvo) => {
 };
 
 /**
+ * O contorno da parte comum, como `d` de um <path>, começando no cruzamento de cima.
+ * @returns {string|null} null quando os círculos não se cruzam (separados ou um dentro do outro)
+ */
+export const contornoDoEncontro = ({ ra, rb, xa, xb, y }) => {
+  const d = xb - xa;
+  const x = (d * d + ra * ra - rb * rb) / (2 * d);
+  const h = Math.sqrt(ra * ra - x * x);
+  if (!(d > 0) || !(h > 0)) return null;
+  const [cx, cima, baixo] = [xa + x, y - h, y + h].map((v) => Math.round(v * 100) / 100);
+  // A direita da parte comum é borda do primeiro círculo; a esquerda, do segundo.
+  return `M${cx} ${cima}A${ra} ${ra} 0 ${x < 0 ? 1 : 0} 1 ${cx} ${baixo}A${rb} ${rb} 0 ${d - x < 0 ? 1 : 0} 1 ${cx} ${cima}Z`;
+};
+
+/**
  * @param {{ a: number, b: number, casa: number }} valores - só da primeira, só da segunda, da casa.
  *   Negativo (mais estorno do que gasto) conta como zero no desenho.
  * @returns {{ ra, rb, xa, xb, y, largura, altura, meio, cabeTexto }|null} null sem nada a desenhar

@@ -12,7 +12,8 @@ import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
 import { BotaoIcone } from './Botao';
 import { TituloSecao } from './Texto';
 
-const surgir = keyframes`from { opacity: 0; transform: translateY(12px); }`;
+const surgir = keyframes`from { opacity: 0; transform: translateY(18px) scale(0.97); }`;
+const subir = keyframes`from { transform: translateY(40%); }`;
 const clarear = keyframes`from { opacity: 0; }`;
 
 const Fundo = styled.div`
@@ -28,7 +29,7 @@ const Janela = styled.div`
   animation: ${surgir} ${DUR_CSS.base} ${EASE_CSS.out};
   &:focus { outline: none; }
   @media (max-width: 760px) {
-    width: 100%; max-height: 92dvh; border-radius: var(--raio-maior) var(--raio-maior) 0 0;
+    width: 100%; max-height: 92dvh; border-radius: var(--raio-maior) var(--raio-maior) 0 0; animation-name: ${subir};
   }
   @media (prefers-reduced-motion: reduce) { animation: none; }
 `;
@@ -36,6 +37,7 @@ const Topo = styled.div`
   display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e3);
   padding: var(--e5) var(--e5) var(--e3);
   > button { margin: -8px -8px 0 0; }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) { > button:hover svg { transform: rotate(90deg); } }
   h2 { overflow-wrap: anywhere; }
 `;
 const Corpo = styled.div`

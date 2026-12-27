@@ -3,14 +3,24 @@
 // Depende de: LinhaLancamento, EspacoContext, utils/lancamentos
 
 import React, { useMemo } from 'react';
-import styled from 'styled-components';
+import styled, { css, keyframes } from 'styled-components';
+import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
 import LinhaLancamento from './LinhaLancamento';
 import { useEspaco } from '../../contexts/EspacoContext';
 import { diaHoje } from '../dashboard/dashboardUtils';
 import { agruparPorDia, tituloDoDia } from '../../utils/lancamentos';
 
+const acender = keyframes`from { transform: scale(0); }`;
 const Dia = styled.h3`
   margin: 0; padding: 22px 0 var(--e2); font: 700 var(--t-mini) / 1.4 var(--f-texto); color: var(--apagado);
+  ${(p) => p.$hoje && css`
+    color: var(--titulo);
+    &::before {
+      content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--destaque);
+      box-shadow: 0 0 0 4px var(--destaque-suave); animation: ${acender} ${DUR_CSS.slow} ${EASE_CSS.mola};
+      @media (prefers-reduced-motion: reduce) { animation: none; }
+    }
+  `}
 `;
 const Lista = styled.ul`margin: 0; padding: 0; list-style: none;`;
 
@@ -23,7 +33,7 @@ export default function ListaPorDia({ lancamentos, contas = [], aoTrocarCategori
 
   return grupos.map(({ dia, itens }) => (
     <section key={dia || 'sem-data'}>
-      <Dia>{tituloDoDia(dia, hoje)}</Dia>
+      <Dia $hoje={dia === hoje}>{tituloDoDia(dia, hoje)}</Dia>
       <Lista>
         {itens.map((l) => (
           <LinhaLancamento

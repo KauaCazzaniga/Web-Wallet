@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import styled, { keyframes } from 'styled-components';
-import { LayoutGrid, List } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Equal, LayoutGrid, List } from 'lucide-react';
 import Casca from '../components/base/Casca';
 import Botao from '../components/base/Botao';
 import { Caminho, Item, Lista, Secao } from '../components/base/Lista';
@@ -30,6 +30,7 @@ import { useMigracaoDeImportacoes } from '../hooks/useMigracaoDeImportacoes';
 import { useSincronizacaoBancaria } from '../hooks/useSincronizacaoBancaria';
 import { useTransactions } from '../hooks/useTransactions';
 import { useTrocaDeCategoria } from '../hooks/useTrocaDeCategoria';
+import { linhaViva } from '../motion/efeitos';
 import { limparExtratos } from '../services/extratos';
 import { getSubscriptions } from '../services/subscriptionService';
 import { calcularTotais } from '../utils/movimentos';
@@ -72,7 +73,10 @@ const Osso = styled.div`
 const Conta = styled.dl`
   margin: var(--e2) 0 0;
   div { display: flex; justify-content: space-between; gap: var(--e3); padding: 11px 0; border-top: 1px solid var(--linha); }
-  dt { color: var(--texto); } dd { margin: 0; }
+  div { align-items: center; ${linhaViva()} }
+  dt { display: flex; align-items: center; gap: 10px; color: var(--texto); } dd { margin: 0; }
+  dt span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--trilho); color: var(--texto); }
+  div:last-child { dt { font-weight: 700; color: var(--titulo); } dt span { background: var(--destaque); color: var(--destaque-texto); } }
 `;
 
 export default function Mes() {
@@ -221,9 +225,9 @@ export default function Mes() {
                 <Secao aria-labelledby="entrou-saiu">
                   <TituloSecao id="entrou-saiu">Entrou e saiu</TituloSecao>
                   <Conta>
-                    <div><dt>Entrou</dt><dd><Valor>{fmtCurrency(totais.receitas)}</Valor></dd></div>
-                    <div><dt>Saiu</dt><dd><Valor>{fmtCurrency(totais.despesas)}</Valor></dd></div>
-                    <div><dt>Resultado</dt><dd><Valor>{fmtCurrency(totais.resultado)}</Valor></dd></div>
+                    <div><dt><span><ArrowDownLeft size={17} aria-hidden="true" /></span>Entrou</dt><dd><Valor>{fmtCurrency(totais.receitas)}</Valor></dd></div>
+                    <div><dt><span><ArrowUpRight size={17} aria-hidden="true" /></span>Saiu</dt><dd><Valor>{fmtCurrency(totais.despesas)}</Valor></dd></div>
+                    <div><dt><span><Equal size={17} aria-hidden="true" /></span>Resultado</dt><dd><Valor>{fmtCurrency(totais.resultado)}</Valor></dd></div>
                   </Conta>
                   <Nota>Transferências e aportes não contam.</Nota>
                 </Secao>
