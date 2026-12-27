@@ -9,7 +9,7 @@ const loginLimiter = rateLimit({
     max: 10,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: 'Muitas tentativas de login. Tente novamente em 15 minutos.' },
+    message: { error: 'Muitas tentativas. Tente de novo em 15 minutos.' },
 });
 
 // Limita o envio de códigos por e-mail (reset de senha e reenvio de verificação) — anti-spam por IP
@@ -18,7 +18,7 @@ const emailCodeLimiter = rateLimit({
     max: 5,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: 'Muitas solicitacoes de codigo. Tente novamente em 15 minutos.' },
+    message: { error: 'Muitos pedidos de código. Tente de novo em 15 minutos.' },
 });
 
 // Cadastro e conferência do código: teto por IP, além do teto por conta que vive no controller
@@ -27,11 +27,11 @@ const cadastroLimiter = rateLimit({
     max: 20,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: 'Muitas tentativas. Tente novamente em 15 minutos.' },
+    message: { error: 'Muitas tentativas. Tente de novo em 15 minutos.' },
     skip: () => process.env.NODE_ENV === 'test',
 });
 
-// Rota para Cadastro: POST /api/auth/register
+// Cadastro, só com convite (EC-12): POST /api/auth/register { name, email, password, convite }
 router.post('/register', cadastroLimiter, authController.register);
 
 // Rota para Login: POST /api/auth/login (limitada a 10 tentativas / 15 min por IP)

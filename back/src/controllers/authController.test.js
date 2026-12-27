@@ -1,4 +1,5 @@
-// Testes: authController — register, verifyEmail/resendVerification e forgot/resetPassword (fluxo por código)
+// Testes: authController — verifyEmail/resendVerification e forgot/resetPassword (fluxo por código).
+// O cadastro é testado pela rota, com convite, em testes/espaco.entrada.test.js.
 // Abordagem: monkey-patch via vi.spyOn nos objetos reais (evita ESM/CJS interop issue)
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import crypto from 'crypto';
@@ -8,7 +9,7 @@ import crypto from 'crypto';
 // usamos a ponte CJS (authController.testdeps.js) para obter a MESMA instância do controller.
 import User from '../models/User';
 import emailService from './authController.testdeps.js';
-import { register, forgotPassword, resetPassword, verifyEmail, resendVerification } from './authController.js';
+import { forgotPassword, resetPassword, verifyEmail, resendVerification } from './authController.js';
 
 // Curto-circuita connectDB: o database.js retorna cedo se já houver conexão em cache
 // (global.mongoose.conn), evitando qualquer mongoose.connect real durante os testes.
@@ -19,7 +20,6 @@ global.mongoose.conn = global.mongoose.conn || {};
 // Spy nos objetos reais antes dos testes (mesmo objeto module.exports do controller)
 beforeAll(() => {
   vi.spyOn(User, 'findOne');
-  vi.spyOn(User, 'create');
   // Reenvio e contagem de tentativas são operações atômicas; os tetos estão em authController.limites.test.js.
   vi.spyOn(User, 'findOneAndUpdate').mockResolvedValue({});
   vi.spyOn(emailService, 'sendPasswordResetEmail').mockResolvedValue(undefined);
@@ -47,7 +47,7 @@ describe('forgotPassword', () => {
     await forgotPassword(mockReq({ email: 'naoexiste@test.com' }), res);
 
     expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('codigo') })
+      expect.objectContaining({ message: expect.stringContaining('código') })
     );
     expect(emailService.sendPasswordResetEmail).not.toHaveBeenCalled();
   });
@@ -82,7 +82,7 @@ describe('resetPassword', () => {
 
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ error: expect.stringContaining('invalido') })
+      expect.objectContaining({ error: expect.stringContaining('inválido') })
     );
   });
 
@@ -106,71 +106,6 @@ describe('resetPassword', () => {
 
 });
 
-// --- register (envio do código de verificação) ---
-describe('register', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('cria o usuário com hash do código e envia o código de 6 dígitos por e-mail', async () => {
-    User.findOne.mockResolvedValue(null); // e-mail ainda não cadastrado
-    const criado = { email: 'novo@test.com', name: 'Novo', password: 'hash' };
-    User.create.mockResolvedValue(criado);
-
-    const res = mockRes();
-    await register(mockReq({ name: 'Novo', email: 'novo@test.com', password: 'segredo123' }), res);
-
-    // O documento criado guarda o HASH do código (nunca o código em texto puro) e zera tentativas
-    const payloadCriacao = User.create.mock.calls[0][0];
-    expect(payloadCriacao.emailVerified).toBe(false);
-    expect(payloadCriacao.emailVerificationToken).toMatch(/^[a-f0-9]{64}$/);
-    expect(payloadCriacao.emailVerificationAttempts).toBe(0);
-
-    expect(emailService.sendVerificationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: 'novo@test.com', code: expect.stringMatching(/^\d{6}$/) })
-    );
-    expect(res.status).toHaveBeenCalledWith(201);
-  });
-
-  it('não devolve senha, código nem prazo do código no cadastro', async () => {
-    User.findOne.mockResolvedValue(null);
-    User.create.mockImplementation(async (dados) => ({ _id: 'u1', ...dados }));
-    const res = mockRes();
-
-    await register(mockReq({ name: 'Ana', email: 'ana@test.com', password: 'senha-forte' }), res);
-
-    expect(res.status).toHaveBeenCalledWith(201);
-    expect(res.json.mock.calls[0][0].user).toEqual({ _id: 'u1', name: 'Ana', email: 'ana@test.com' });
-  });
-
-  it('rejeita recadastro de e-mail já verificado (400, sem código)', async () => {
-    User.findOne.mockResolvedValue({ email: 'existe@test.com', emailVerified: true });
-    const res = mockRes();
-
-    await register(mockReq({ name: 'X', email: 'existe@test.com', password: 'segredo123' }), res);
-
-    expect(res.status).toHaveBeenCalledWith(400);
-    expect(User.create).not.toHaveBeenCalled();
-    expect(emailService.sendVerificationEmail).not.toHaveBeenCalled();
-  });
-
-  it('conta existente não verificada → reenvia código e responde needsVerification', async () => {
-    const existente = { email: 'pendente@test.com', name: 'Pendente', emailVerified: false };
-    User.findOne.mockResolvedValue(existente);
-    const res = mockRes();
-
-    await register(mockReq({ name: 'Pendente', email: 'pendente@test.com', password: 'segredo123' }), res);
-
-    expect(User.create).not.toHaveBeenCalled();
-    expect(User.findOneAndUpdate.mock.calls[0][1].$set.emailVerificationToken).toMatch(/^[a-f0-9]{64}$/);
-    expect(emailService.sendVerificationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: 'pendente@test.com', code: expect.stringMatching(/^\d{6}$/) })
-    );
-    expect(res.status).toHaveBeenCalledWith(200);
-    expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ needsVerification: true, email: 'pendente@test.com' })
-    );
-  });
-});
-
 // --- verifyEmail (código) ---
 describe('verifyEmail', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -179,19 +114,6 @@ describe('verifyEmail', () => {
     const res = mockRes();
     await verifyEmail(mockReq({ email: '', code: '' }), res);
     expect(res.status).toHaveBeenCalledWith(400);
-  });
-
-  it('é idempotente: e-mail já verificado responde sucesso sem erro', async () => {
-    const fakeUser = { emailVerified: true };
-    User.findOne.mockReturnValue({ select: vi.fn().mockResolvedValue(fakeUser) });
-    const res = mockRes();
-
-    await verifyEmail(mockReq({ email: 'user@test.com', code: '123456' }), res);
-
-    expect(res.status).not.toHaveBeenCalledWith(400);
-    expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('verificado') })
-    );
   });
 
   it('incrementa tentativas e retorna 400 quando o código está errado', async () => {
@@ -249,7 +171,7 @@ describe('verifyEmail', () => {
     expect(fakeUser.emailVerificationAttempts).toBeUndefined();
     expect(saveMock).toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('sucesso') })
+      expect.objectContaining({ message: expect.stringContaining('confirmado') })
     );
   });
 });

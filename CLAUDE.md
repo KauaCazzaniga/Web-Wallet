@@ -115,7 +115,7 @@ Web-Wallet/
 All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset require JWT via
 `authMiddleware` (injects `req.usuarioId`). Input validated with Joi in `middlewares/validate.js`.
 
-- **Espaço do casal** (`/api/espaco`) — até 2 pessoas. Regras EC-1 a EC-11, decisão e motivo em
+- **Espaço do casal** (`/api/espaco`) — até 2 pessoas. Regras EC-1 a EC-13, decisão e motivo em
   `back/src/controllers/CLAUDE.md`. O essencial:
   - **Toda consulta de leitura monta o filtro com `filtroDono(membrosDe(req))`** (`utils/escopo.js`), ou
     `donosDaLeitura(req)` quando aceita `?membro=`. Nunca escrever `{ usuario_id: ... }` à mão com valor
@@ -127,8 +127,10 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
     exclusão, ativos e assinaturas são da dona. Item criado é sempre de quem está logado.
   - Orçamento é **um por casa**: o de quem convidou (`membros[0]`, EC-6).
   - Cada pessoa tem `cor` e `formato` (`PATCH /espaco/preferencias`, EC-11), que saem nos membros do `GET`.
+  - Sair (`POST /espaco/sair`, EC-13) apaga só o vínculo: cada pessoa fica com o que é seu.
 - **Categorias aprendidas** (`/api/regras-categoria`, EC-10) — "usar sempre para <destinatário>", da casa toda.
   Alcança só o que veio do banco e ninguém editou à mão; aplicada também em cada sincronização. Sem documento.
+  Na importação de PDF vale como sugestão (`POST /sugerir`), que a pessoa confere antes de gravar.
 
 - **Lançamentos** (`/api/wallet/*`, mesmas rotas de antes) — coleção `lancamentos`. O resumo do mês é
   calculado na leitura e **não há saldo encadeado**: `saldo_inicial` = 0 e `saldo_atual` =
@@ -184,8 +186,9 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `status ∈ {ativo, pausado, cancelado}`. Só acompanhamento: a
   cobrança chega pelo banco, então não existe mais `lancar`. `next_charge_date` vencida é avançada
   só na resposta (RP-14). Soft-delete.
-- **Auth** (`/api/auth`) — `register`, `login` (rate-limit 10/15min/IP), `me`. `register` devolve só
-  `_id`, `name` e `email`: o documento criado traz o hash do código, quebrável por tentativa. Email verification
+- **Auth** (`/api/auth`) — `register`, `login` (rate-limit 10/15min/IP), `me`. **Cadastro só com
+  convite** (EC-12): `register` exige o token do convite no corpo e o mesmo e-mail convidado, não gasta o convite e
+  responde igual exista ou não a conta. `login` também não diz se o e-mail tem conta. Email verification
   and password reset both use a 6-digit numeric code, stored as sha256 hash, with expiry, max 5
   attempts (`429`) and constant-time compare (`crypto.timingSafeEqual`). O código de verificação tem
   ainda teto **por conta**: 5 envios em 24 h, somando cadastro repetido e reenvio (redefinição de senha:
@@ -390,7 +393,7 @@ Ana e Bia e falha em rota não simulada. Aviso é procurado pelo texto: `role="s
   o timeout** em vez de falhar com mensagem. O próprio `bcbService` ainda expõe `_deps`
   (`axios`, `RateSeries`, `agora`) para o teste do serviço nunca tocar a rede.
 
-**Espaço do casal**: `testes/espaco.rotas.test.js` e `testes/espaco.pluggy.test.js` sobem o app real em
+**Espaço do casal**: `testes/espaco.rotas.test.js`, `testes/espaco.pluggy.test.js` e `testes/espaco.entrada.test.js` sobem o app real em
 porta livre, com JWT e `bancoFalso` (`testes/espacoServidor.js`). Rota nova que lê ou altera dados entra ali
 com quatro casos: a dona, a outra pessoa do espaço, um terceiro e alguém sem espaço.
 

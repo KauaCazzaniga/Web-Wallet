@@ -3,27 +3,35 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import User from '../models/User';
+import ConviteEspaco from '../models/ConviteEspaco';
 import { instalarBanco, semConexao, makeRes } from '../testes/bancoFalso';
 import emailService from './authController.testdeps.js';
 import { register, resendVerification, verifyEmail, forgotPassword, resetPassword } from './authController.js';
 
 semConexao();
 const EMAIL = 'ana@teste.com';
+const CONVITE = 'token-de-teste';
 const HORA = 3600000;
 let banco;
 let enviados;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T12:00:00Z') });
-  banco = instalarBanco([{ Model: User, unico: ['email'] }]);
+  banco = instalarBanco([{ Model: User, unico: ['email'] }, { Model: ConviteEspaco }]);
+  // Convite em aberto durante todos os testes: aqui a regra é o teto, e não o convite (EC-12).
+  banco.semear(ConviteEspaco, {
+    convidadoPor: 'a1a1a1a1a1a1a1a1a1a1a1a1', email: EMAIL, tokenHash: crypto.createHash('sha256').update(CONVITE).digest('hex'),
+    expiraEm: new Date('2027-12-26'), usadoEm: null, canceladoEm: null,
+  });
   enviados = [];
   vi.spyOn(emailService, 'sendVerificationEmail').mockImplementation(async ({ code }) => { enviados.push(code); });
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const chamar = async (fn, body) => { const res = makeRes(); await fn({ body }, res); return res; };
-const cadastrar = () => chamar(register, { name: 'Ana', email: EMAIL, password: 'segredo123' });
+const cadastrar = () => chamar(register, { name: 'Ana', email: EMAIL, password: 'segredo123', convite: CONVITE });
 const reenviar = () => chamar(resendVerification, { email: EMAIL });
 const conferir = (code) => chamar(verifyEmail, { email: EMAIL, code });
 const conta = () => banco.docs(User)[0];
@@ -55,17 +63,19 @@ describe('teto de códigos por conta', () => {
     expect((await conferir(enviados[0]))._status).toBe(200);
   });
 
-  it('teto atingido não revela a conta no reenvio e leva à tela do código no cadastro', async () => {
+  it('teto atingido não muda a resposta do reenvio nem a do cadastro', async () => {
     const normal = (await chamar(resendVerification, { email: 'ninguem@teste.com' }))._body;
+    const cadastro = await cadastrar();
     for (let i = 0; i < 6; i += 1) await cadastrar();
     expect((await reenviar())._body).toEqual(normal);
-    expect((await cadastrar())._body).toMatchObject({ needsVerification: true, email: EMAIL });
+    const noTeto = await cadastrar();
+    expect([noTeto._status, noTeto._body]).toEqual([cadastro._status, cadastro._body]);
   });
 });
 
 describe('e-mail cadastrado antes por outra pessoa', () => {
   it('vale a senha do cadastro cujo código foi enviado, não a de quem chegou primeiro', async () => {
-    await chamar(register, { name: 'Intruso', email: EMAIL, password: 'senha-do-intruso' });
+    await chamar(register, { name: 'Intruso', email: EMAIL, password: 'senha-do-intruso', convite: CONVITE });
     await cadastrar();
     expect((await conferir(enviados[0]))._status).toBe(400); // o código antigo deixou de valer
     expect((await conferir(enviados[1]))._status).toBe(200);
@@ -78,7 +88,8 @@ describe('e-mail cadastrado antes por outra pessoa', () => {
     await cadastrar();
     await conferir(enviados[0]);
     const antes = conta().password;
-    expect((await chamar(register, { name: 'X', email: EMAIL, password: 'outra' }))._status).toBe(400);
+    await chamar(register, { name: 'X', email: EMAIL, password: 'outra-senha', convite: CONVITE });
+    expect(enviados).toHaveLength(1);
     expect(conta().password).toBe(antes);
   });
 });

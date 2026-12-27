@@ -7,7 +7,7 @@ Responsabilidade: mapear URLs para controllers e encadear middlewares.
 ### `authRoutes.js`
 Rotas públicas (sem autenticação):
 ```
-POST /api/auth/register             # cria conta + envia código de verificação por e-mail
+POST /api/auth/register             # { name, email, password, convite } — só com convite (EC-12)
 POST /api/auth/login                # rate-limit: 10 / 15 min por IP
 POST /api/auth/verify-email         # { email, code } — verifica e-mail por código
 POST /api/auth/resend-verification  # rate-limit: 5 / 15 min por IP — reenvia código de verificação
@@ -70,6 +70,7 @@ Protegidas por `authMiddleware`. Prefixo `/api/espaco`. Os `POST` têm `limitePo
 | POST | `/convites/consultar` | `espacoController.consultar` |
 | POST | `/convites/aceitar` | `espacoController.aceitar` |
 | DELETE | `/convites/:id` | `espacoController.cancelar` |
+| POST | `/sair` | `espacoController.sair` (EC-13, sem corpo) |
 
 O token vai no **corpo**, nunca na URL: caminho e query acabam em log de servidor.
 
@@ -92,7 +93,8 @@ Prefixo `/api/categorias`: GET `/`, POST `/` (`{ nome, icone? }`), PATCH `/:id`,
 
 ### `regraCategoriaRoutes.js`
 Prefixo `/api/regras-categoria` (EC-10), com `authMiddleware` e `resolverEspaco`: GET `/`, POST `/`
-(`{ transacaoId, categoria }`, o destinatário sai do lançamento, nunca do corpo) e DELETE `/:id` (desfaz).
+(`{ transacaoId, categoria }`, o destinatário sai do lançamento, nunca do corpo), POST `/sugerir`
+(`{ lancamentos: [{ descricao, tipo }] }` → `{ sugestoes }` na mesma ordem, até 1.000, sem gravar) e DELETE `/:id` (desfaz).
 
 ### `subscriptionRoutes.js`
 CRUD de assinaturas em `/api/subscriptions`. A listagem aceita `?membro=`. A rota `/:id/lancar` foi removida (RP-14).

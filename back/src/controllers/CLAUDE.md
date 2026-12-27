@@ -6,15 +6,18 @@ modelos, retorna JSON.
 ## Arquivos
 
 ### `authController.js`
-- `register` — cria usuário (bcrypt na senha via pre-save do model User) + envia **código** de
-  verificação por e-mail (não falha o cadastro se o e-mail não sair). Repetido em conta não verificada, grava
-  nome e senha **junto** com o código novo, senão valeria a senha de quem cadastrou o e-mail antes. No teto de
-  envios responde igual, sem gravar nem enviar
+- `register` — `{ name, email, password, convite }`, **só com convite** (EC-12). Cria usuário (bcrypt na senha via
+  pre-save do model User) + envia **código** de verificação por e-mail (não falha o cadastro se o e-mail não sair).
+  Repetido em conta não verificada, grava nome e senha **junto** com o código novo, senão valeria a senha de quem
+  cadastrou o e-mail antes. A resposta é a mesma (200) para conta nova, à espera do código, no teto de envios e já
+  confirmada: quem convida escolhe o e-mail, então a diferença diria a ela quem tem conta
 - **Teto de códigos (por conta)** — 5 envios em 24 h somando `register` e `resend-verification` (10 no `forgot-password`), e 5 tentativas
   por código. Os dois contadores são `findOneAndUpdate` com o limite no filtro, então requisições simultâneas
   não passam juntas
-- `login` — valida credenciais e retorna JWT assinado com `JWT_SECRET`; **403** se `emailVerified` false
-- `verifyEmail` — `{ email, code }`: confirma o e-mail por código (idempotente, limite de tentativas→429, `timingSafeEqual`)
+- `login` — valida credenciais e retorna JWT assinado com `JWT_SECRET`. Senha errada e e-mail sem conta respondem
+  igual, com o mesmo trabalho de bcrypt; **403** com `needsVerification: true` se `emailVerified` false
+- `verifyEmail` — `{ email, code }`: confirma o e-mail por código (limite de tentativas→429, `timingSafeEqual`). Conta já
+  confirmada responde como código inválido, igual a e-mail sem conta
 - `resendVerification` — `{ email }` (rate-limit): regenera e reenvia o código; resposta genérica (anti-enumeration)
 - `forgotPassword` — gera **código de 6 dígitos**, salva o hash sha256 + expiração (15 min),
   zera `resetPasswordAttempts` e envia o código por e-mail (Resend). Resposta sempre genérica
@@ -27,7 +30,7 @@ modelos, retorna JSON.
 > de testes no `CLAUDE.md` raiz: `vi.mock` não intercepta `require()` aqui; use o curto-circuito
 > de `global.mongoose.conn` e a ponte CJS `authController.testdeps.js`.
 
-### Espaço do casal (EC-1 a EC-11)
+### Espaço do casal (EC-1 a EC-13)
 
 **Decisão (2026-12-26, aceita): o acesso é filtrado pelos IDs das pessoas do espaço, resolvidos no banco a cada
 requisição. Nenhum documento ganha `espaco_id`.**
@@ -55,10 +58,24 @@ requisição. Nenhum documento ganha `espaco_id`.**
 | **EC-9** | Uma sincronização por vez no espaço, porque a conciliação lê os lançamentos das duas. Trava atômica que expira em 5 min e é solta no `finally` |
 | **EC-10** | Categoria aprendida: "usar sempre para <destinatário>". Vale para a casa, uma por destinatário e tipo. Ver abaixo |
 | **EC-11** | O jeito de cada um (`cor` azul/rosa, `formato` linhas/blocos) fica no `User` e só a própria pessoa muda. Sem escolha gravada: azul/linhas para quem convidou, rosa/blocos para quem aceitou. Nunca decidir por nome |
+| **EC-12** | Cadastro só com convite: token e e-mail do mesmo convite, em aberto. Não gasta o convite (quem gasta é o aceite). Toda recusa é o mesmo 403. O token vai no corpo e o log só leva `err.name` |
+| **EC-13** | Sair do espaço: qualquer uma das duas, sem depender da outra, com efeito na requisição seguinte. Só o documento `Espaco` é apagado. Ver abaixo |
+
+**EC-13 em detalhe** (`espacoService.sair`). Nada é apagado nem reescrito, porque todo documento já tem dona:
+- o orçamento da casa é o de `membros[0]` (EC-6), então fica com quem convidou;
+- `conjunta` continua gravada na conta, mas `contaController` só a devolve dentro de um espaço. Se as duas voltarem a
+  dividir, a marca volta junto;
+- Pix entre as duas que já virou transferência (EC-8) continua transferência; os novos voltam a ser receita e despesa;
+- lançamento em categoria criada pela outra pessoa mantém o nome da categoria;
+- repetir não é erro: na saída simultânea, a segunda encontra o espaço já desfeito e recebe a mesma resposta;
+- uma sincronização que já estava em andamento termina com os membros que leu no começo.
+
+Suíte de EC-12 e EC-13: `testes/espaco.entrada.test.js`, com o caminho inteiro da convidada.
 
 **EC-10 em detalhe** (`services/regraCategoriaService.js`). O destinatário sai da descrição do banco por
 `utils/destinatario.js`, sem nenhum número: documento nunca chega à regra. Só alcança lançamento de origem `pluggy`,
-receita ou despesa, que ninguém editou à mão (RP-7); digitado e PDF já tiveram a categoria escolhida por alguém. A
+receita ou despesa, que ninguém editou à mão (RP-7); digitado e PDF já tiveram a categoria escolhida por alguém. No
+PDF a regra entra antes, como sugestão: `sugerir` devolve a categoria de cada linha e quem importa confere. A
 sincronização aplica as regras **depois** de `classificar`, senão ela desfaria a categoria aprendida. Desfazer
 recalcula a categoria sugerida (`categoriaDoApp`), sem guardar a anterior. Qualquer das duas pessoas ensina, troca e
 desfaz. Suíte: `testes/espaco.regras.test.js`.

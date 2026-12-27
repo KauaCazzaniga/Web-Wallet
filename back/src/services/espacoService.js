@@ -134,6 +134,19 @@ const obterConviteValido = async (usuario_id, token, agora) => {
     return convite;
 };
 
+/**
+ * O cadastro é só para quem foi convidado (EC-12): token e e-mail precisam ser do mesmo convite em
+ * aberto. Não consome o convite, que só se gasta no aceite. A resposta não diz o motivo da recusa.
+ * @returns {Promise<boolean>}
+ */
+const podeCadastrar = async (token, email, agora = new Date()) => {
+    if (typeof token !== 'string' || !token) return false;
+    const convite = await ConviteEspaco.findOne({
+        tokenHash: hashDoToken(token), email: normalizarEmail(email), ...PENDENTE, expiraEm: { $gt: agora },
+    }).lean();
+    return Boolean(convite);
+};
+
 /** Quem convidou, para a pessoa conferir antes de abrir os próprios dados. */
 const consultarConvite = async (usuario_id, token, agora = new Date()) => {
     const convite = await obterConviteValido(usuario_id, token, agora);
@@ -179,4 +192,19 @@ const aceitar = async (usuario_id, token, agora = new Date()) => {
     return descrever(eu, agora);
 };
 
-module.exports = { resolver, descrever, definirPreferencias, convidar, cancelarConvite, consultarConvite, aceitar };
+/**
+ * Desfaz o espaço (EC-13). Qualquer uma das duas pode, sem depender da outra, e o efeito é imediato: o
+ * espaço é lido a cada requisição. Só o vínculo some. Cada lançamento, conta, ativo, assinatura e
+ * orçamento já tem uma dona e continua com ela.
+ *
+ * Repetir não é erro: quando as duas saem ao mesmo tempo, a segunda encontra o que queria.
+ */
+const sair = async (usuario_id) => {
+    const { id } = await resolver(usuario_id);
+    if (id) await Espaco.deleteOne({ _id: id, membros: String(usuario_id) });
+    return descrever(usuario_id);
+};
+
+module.exports = {
+    resolver, descrever, definirPreferencias, convidar, cancelarConvite, podeCadastrar, consultarConvite, aceitar, sair,
+};

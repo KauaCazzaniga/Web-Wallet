@@ -17,10 +17,11 @@ const { calcularFatura } = require('../utils/faturas');
 const { diaCivil } = require('../utils/lancamentos');
 
 /** Lista branca: `idExterno`, `chaveNumero` e `conexaoId` não saem. */
-const serializar = (conta, fatura, repetida = false) => ({
+/** `noEspaco`: sem a outra pessoa não há conta conjunta, mesmo que a marca tenha ficado (EC-13). */
+const serializar = (conta, fatura, { repetida, noEspaco }) => ({
     _id: String(conta._id),
     usuario_id: String(conta.usuario_id),
-    conjunta: Boolean(conta.conjunta),
+    conjunta: Boolean(conta.conjunta && noEspaco),
     repetida,
     banco: conta.banco,
     nome: conta.nome,
@@ -79,7 +80,9 @@ module.exports = {
             )]));
 
             return res.status(200).json({
-                contas: contas.map((c) => serializar(c, faturas.get(String(c._id)) ?? null, repetidas.has(String(c._id)))),
+                contas: contas.map((c) => serializar(c, faturas.get(String(c._id)) ?? null, {
+                    repetida: repetidas.has(String(c._id)), noEspaco: membros.length > 1,
+                })),
                 totalDisponivel: somar(contas.filter((c) => c.tipo !== 'cartao')),
                 totalCartoes: somar(cartoes),
                 totalFaturas: sanitizarValor([...faturas.values()].reduce((soma, f) => soma + (f?.valor || 0), 0)),

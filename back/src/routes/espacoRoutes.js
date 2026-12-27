@@ -21,5 +21,6 @@ router.post('/convites/consultar', limite, validate(schemas.tokenDeConvite), ctr
 router.post('/convites/aceitar', limite, validate(schemas.tokenDeConvite), ctrl.aceitar);
 router.post('/convites', limite, validate(schemas.convite), ctrl.convidar);
 router.delete('/convites/:id', ctrl.cancelar);
+router.post('/sair', limite, ctrl.sair);
 
 module.exports = router;

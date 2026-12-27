@@ -39,4 +39,7 @@ module.exports = {
 
     /** POST /api/espaco/convites/aceitar  { token } */
     aceitar: responder((req) => espacoService.aceitar(req.usuarioId, req.body.token), 'Erro ao aceitar o convite.'),
+
+    /** POST /api/espaco/sair */
+    sair: responder((req) => espacoService.sair(req.usuarioId), 'Não foi possível sair da casa. Tente de novo.'),
 };

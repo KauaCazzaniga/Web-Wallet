@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const connectDB = require('../config/database');
 const emailService = require('../utils/emailService');
+const espacoService = require('../services/espacoService');
 
 const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
 
@@ -18,6 +19,11 @@ const JANELA_ENVIOS_MS = 24 * 60 * 60 * 1000;
 // O mesmo para os códigos de redefinição de senha. Mais folgado: quem atinge o teto fica sem recuperar
 // a conta até a janela virar.
 const MAX_ENVIOS_SENHA = 10;
+
+const MIN_SENHA = 6;
+const CUSTO_SENHA = 10;
+/** Comparado quando o e-mail não tem conta. Sorteado a cada início: nenhuma senha o conhece. */
+const HASH_DE_NINGUEM = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), CUSTO_SENHA);
 
 // Validade dos códigos
 const RESET_CODE_TTL_MS = 15 * 60 * 1000;       // 15 min — reset de senha
@@ -101,83 +107,82 @@ const generateToken = (id) => {
     return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '1d' });
 };
 
+/** @returns {Promise<string>} o código a enviar */
+const criarConta = async (name, email, password) => {
+    const codigo = gerarCodigoVerificacao();
+    await User.create({
+        name,
+        email,
+        password,
+        emailVerified: false,
+        emailVerificationToken: hashCodigo(codigo),
+        emailVerificationExpires: new Date(Date.now() + VERIFY_CODE_TTL_MS),
+        emailVerificationAttempts: 0,
+        emailVerificationEnvios: 1,
+        emailVerificationJanelaEm: new Date(),
+    });
+    return codigo;
+};
+
+/**
+ * Cadastro repetido. O código prova de quem é o e-mail, então confirma os dados do cadastro que o gerou:
+ * sem isto valeria a senha de quem cadastrou o e-mail primeiro, que pode não ser a dona dele.
+ * @returns {Promise<string|null>} null quando a conta já está confirmada ou atingiu o teto de envios
+ */
+const repetirCadastro = async (existente, name, password) => {
+    // Calculado também para a conta confirmada: sem o cálculo ela responderia bem mais rápido.
+    const senha = await bcrypt.hash(password, CUSTO_SENHA);
+    return existente.emailVerified ? null : renovarCodigoDeVerificacao(existente, { name, password: senha });
+};
+
+/** A mesma resposta para toda recusa: não diz se o convite existe, venceu ou é de outro e-mail. */
+const CADASTRO_SEM_CONVITE = 'Este convite não vale para este e-mail. Use o e-mail em que você foi convidado ou peça um link novo.';
+
+/**
+ * Cadastro só com convite em aberto para o mesmo e-mail (EC-12). O convite não é gasto aqui, e sim no
+ * aceite.
+ *
+ * Quem convida escolhe o e-mail e recebe o token, então poderia usar esta rota para descobrir quem tem
+ * conta. Por isso a resposta é uma só: conta nova, conta à espera do código, teto de envios atingido e
+ * conta já confirmada (que não é alterada nem recebe código).
+ */
 exports.register = async (req, res) => {
     try {
         await connectDB();
-        const { name, email, password } = req.body;
-        const normalizedEmail = normalizeEmail(email);
+        const { name, email, password, convite } = req.body || {};
+        const nome = typeof name === 'string' ? name.trim() : '';
+        const normalizedEmail = typeof email === 'string' ? normalizeEmail(email) : '';
 
-        if (!name || !normalizedEmail || !password) {
-            return res.status(400).json({ error: 'Nome, e-mail e senha sao obrigatorios.' });
+        if (!nome || !normalizedEmail || typeof password !== 'string' || !password) {
+            return res.status(400).json({ error: 'Preencha nome, e-mail e senha.' });
+        }
+        if (password.length < MIN_SENHA) {
+            return res.status(400).json({ error: `A senha precisa ter pelo menos ${MIN_SENHA} caracteres.` });
+        }
+        if (!await espacoService.podeCadastrar(convite, normalizedEmail)) {
+            return res.status(403).json({ error: CADASTRO_SEM_CONVITE });
         }
 
         const existente = await User.findOne({ email: normalizedEmail });
-        if (existente) {
-            // Conta já verificada → não dá para recadastrar; peça login.
-            if (existente.emailVerified) {
-                return res.status(400).json({ error: 'Usuario ja cadastrado.' });
-            }
-            // Conta existe mas nunca foi verificada → reenvia o código e leva à verificação,
-            // em vez de um beco sem saída. (emailVerified não é select:false, leitura é direta.)
-            const codigoReenvio = await renovarCodigoDeVerificacao(existente, {
-                // O código prova de quem é o e-mail, então confirma os dados do cadastro que o gerou. Sem
-                // isto valeria a senha de quem cadastrou o e-mail primeiro, que pode não ser a dona dele.
-                name: String(name),
-                password: await bcrypt.hash(String(password), 10),
-            });
-            if (!codigoReenvio) {
-                // Segue para a tela do código: o último enviado ainda pode valer.
-                return res.status(200).json({
-                    needsVerification: true,
-                    email: existente.email,
-                    message: 'Esta conta já existe e já recebeu vários códigos hoje. Use o último que enviamos ou tente de novo amanhã.',
-                });
-            }
-
+        const codigo = existente
+            ? await repetirCadastro(existente, nome, password)
+            : await criarConta(nome, normalizedEmail, password);
+        if (codigo) {
+            // O cadastro não falha se o e-mail não sair: a tela do código tem "reenviar".
             try {
-                await emailService.sendVerificationEmail({ to: existente.email, name: existente.name, code: codigoReenvio });
+                await emailService.sendVerificationEmail({ to: normalizedEmail, name: nome, code: codigo });
             } catch (emailErr) {
-                console.error('Falha ao reenviar e-mail de verificação:', emailErr.message);
+                console.error('Falha ao enviar e-mail de verificação:', emailErr.message);
             }
-
-            return res.status(200).json({
-                needsVerification: true,
-                email: existente.email,
-                message: 'Esta conta já existe mas não foi verificada. Enviamos um novo código para o seu e-mail.',
-            });
         }
 
-        const codigo = gerarCodigoVerificacao();
-
-        const user = await User.create({
-            name,
+        return res.status(200).json({
             email: normalizedEmail,
-            password,
-            emailVerified: false,
-            emailVerificationToken: hashCodigo(codigo),
-            emailVerificationExpires: new Date(Date.now() + VERIFY_CODE_TTL_MS),
-            emailVerificationAttempts: 0,
-            emailVerificationEnvios: 1,
-            emailVerificationJanelaEm: new Date(),
-        });
-
-        // O cadastro não falha se o e-mail não sair — o usuário pode usar "reenviar código"
-        // na tela de verificação. Apenas registramos a falha.
-        try {
-            await emailService.sendVerificationEmail({ to: user.email, name: user.name, code: codigo });
-        } catch (emailErr) {
-            console.error('Falha ao enviar e-mail de verificação:', emailErr.message);
-        }
-
-        // Só o necessário: o documento criado traz o hash do código de 6 dígitos,
-        // que qualquer um quebraria por tentativa.
-        return res.status(201).json({
-            user: { _id: user._id, name: user.name, email: user.email },
-            message: 'Conta criada! Enviamos um código de verificação para o seu e-mail.',
+            message: 'Se este e-mail ainda não tem uma conta confirmada, enviamos um código de 6 dígitos para ele.',
         });
     } catch (err) {
-        console.error('Erro no registro:', err);
-        return res.status(400).json({ error: 'Falha no registro do usuario.' });
+        console.error('Erro no registro:', err.name);
+        return res.status(500).json({ error: 'Não foi possível criar a conta. Tente de novo.' });
     }
 };
 
@@ -188,21 +193,19 @@ exports.login = async (req, res) => {
         const normalizedEmail = normalizeEmail(email);
 
         if (!normalizedEmail || !password) {
-            return res.status(400).json({ error: 'E-mail e senha sao obrigatorios.' });
+            return res.status(400).json({ error: 'Preencha o e-mail e a senha.' });
         }
 
         const user = await User.findOne({ email: normalizedEmail }).select('+password');
 
-        if (!user) {
-            return res.status(400).json({ error: 'Usuario nao encontrado.' });
-        }
-
-        if (!await bcrypt.compare(password, user.password)) {
-            return res.status(400).json({ error: 'Senha invalida.' });
+        // A mesma resposta, com o mesmo trabalho, exista ou não a conta: distinguir revelaria quem tem cadastro.
+        const confere = await bcrypt.compare(String(password), user?.password || HASH_DE_NINGUEM);
+        if (!user || !confere) {
+            return res.status(400).json({ error: 'E-mail ou senha incorretos.' });
         }
 
         if (!user.emailVerified) {
-            return res.status(403).json({ error: 'E-mail nao verificado. Confira sua caixa de entrada.' });
+            return res.status(403).json({ error: 'Falta confirmar o seu e-mail.', needsVerification: true });
         }
 
         user.password = undefined;
@@ -213,7 +216,7 @@ exports.login = async (req, res) => {
         });
     } catch (err) {
         console.error('Erro no login:', err);
-        return res.status(400).json({ error: 'Erro ao realizar login.' });
+        return res.status(400).json({ error: 'Não foi possível entrar. Tente de novo.' });
     }
 };
 
@@ -223,24 +226,17 @@ exports.verifyEmail = async (req, res) => {
         const { email, code } = req.body;
 
         if (!email || !code) {
-            return res.status(400).json({ error: 'E-mail e codigo sao obrigatorios.' });
+            return res.status(400).json({ error: 'Preencha o e-mail e o código.' });
         }
 
         const normalizedEmail = normalizeEmail(email);
         const user = await User.findOne({ email: normalizedEmail })
             .select('+emailVerificationToken +emailVerificationExpires +emailVerificationAttempts');
 
-        if (!user) {
-            return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
-        }
-
-        // Já verificado → idempotente, responde sucesso sem erro
-        if (user.emailVerified) {
-            return res.json({ message: 'E-mail ja verificado. Voce ja pode fazer login.' });
-        }
-
-        if (!user.emailVerificationToken || !user.emailVerificationExpires) {
-            return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
+        // Conta inexistente, já confirmada e sem código respondem igual: um sucesso para a já confirmada
+        // diria a qualquer um quais e-mails têm conta.
+        if (!user || user.emailVerified || !user.emailVerificationToken || !user.emailVerificationExpires) {
+            return res.status(400).json({ error: 'Código inválido ou vencido.' });
         }
 
         // Expirado → limpa o código e pede um novo
@@ -249,11 +245,11 @@ exports.verifyEmail = async (req, res) => {
             user.emailVerificationExpires = undefined;
             user.emailVerificationAttempts = undefined;
             await user.save({ validateBeforeSave: false });
-            return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
+            return res.status(400).json({ error: 'Código inválido ou vencido.' });
         }
 
         if (!await contarTentativa(user, 'emailVerification')) {
-            return res.status(429).json({ error: 'Muitas tentativas. Solicite um novo codigo.' });
+            return res.status(429).json({ error: 'Muitas tentativas. Peça um código novo.' });
         }
 
         // Comparação em tempo constante (hashes de tamanho fixo)
@@ -263,7 +259,7 @@ exports.verifyEmail = async (req, res) => {
             && crypto.timingSafeEqual(fornecido, armazenado);
 
         if (!confere) {
-            return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
+            return res.status(400).json({ error: 'Código inválido ou vencido.' });
         }
 
         user.emailVerified = true;
@@ -272,10 +268,10 @@ exports.verifyEmail = async (req, res) => {
         user.emailVerificationAttempts = undefined;
         await user.save({ validateBeforeSave: false });
 
-        return res.json({ message: 'E-mail verificado com sucesso! Voce ja pode fazer login.' });
+        return res.json({ message: 'E-mail confirmado. Agora é só entrar.' });
     } catch (err) {
         console.error('Erro no verifyEmail:', err);
-        return res.status(500).json({ error: 'Erro ao verificar e-mail.' });
+        return res.status(500).json({ error: 'Não foi possível confirmar o e-mail. Tente de novo.' });
     }
 };
 
@@ -287,7 +283,7 @@ exports.resendVerification = async (req, res) => {
         const user = await User.findOne({ email: normalizedEmail });
 
         // Resposta genérica (anti-enumeration): não revela se o e-mail existe nem se já foi verificado
-        const respostaGenerica = { message: 'Se o e-mail existir e ainda nao tiver sido verificado, enviaremos um novo codigo.' };
+        const respostaGenerica = { message: 'Se este e-mail ainda não foi confirmado, enviamos um código novo.' };
 
         if (!user || user.emailVerified) {
             return res.json(respostaGenerica);
@@ -302,7 +298,7 @@ exports.resendVerification = async (req, res) => {
         return res.json(respostaGenerica);
     } catch (err) {
         console.error('Erro no resendVerification:', err);
-        return res.status(500).json({ error: 'Erro ao reenviar codigo.' });
+        return res.status(500).json({ error: 'Não foi possível reenviar o código. Tente de novo.' });
     }
 };
 
@@ -314,7 +310,7 @@ exports.forgotPassword = async (req, res) => {
         const user = await User.findOne({ email: normalizedEmail });
 
         // Resposta genérica (anti-enumeration): não revelar se o e-mail existe
-        const respostaGenerica = { message: 'Se o e-mail existir, voce recebera um codigo em breve.' };
+        const respostaGenerica = { message: 'Se este e-mail tem uma conta, enviamos um código.' };
 
         if (!user) {
             return res.json(respostaGenerica);
@@ -329,7 +325,7 @@ exports.forgotPassword = async (req, res) => {
         return res.json(respostaGenerica);
     } catch (err) {
         console.error('Erro no forgotPassword:', err);
-        return res.status(500).json({ error: 'Erro ao processar solicitacao.' });
+        return res.status(500).json({ error: 'Não foi possível enviar o código. Tente de novo.' });
     }
 };
 
@@ -339,7 +335,10 @@ exports.resetPassword = async (req, res) => {
         const { email, code, newPassword } = req.body;
 
         if (!email || !code || !newPassword) {
-            return res.status(400).json({ error: 'E-mail, codigo e nova senha sao obrigatorios.' });
+            return res.status(400).json({ error: 'Preencha o e-mail, o código e a senha nova.' });
+        }
+        if (typeof newPassword !== 'string' || newPassword.length < MIN_SENHA) {
+            return res.status(400).json({ error: `A senha precisa ter pelo menos ${MIN_SENHA} caracteres.` });
         }
 
         const normalizedEmail = normalizeEmail(email);
@@ -348,7 +347,7 @@ exports.resetPassword = async (req, res) => {
 
         // Código inexistente ou já consumido → mensagem genérica de inválido/expirado
         if (!user || !user.resetPasswordToken || !user.resetPasswordExpires) {
-            return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
+            return res.status(400).json({ error: 'Código inválido ou vencido.' });
         }
 
         // Expirado → limpa o código e pede um novo
@@ -357,11 +356,11 @@ exports.resetPassword = async (req, res) => {
             user.resetPasswordExpires = undefined;
             user.resetPasswordAttempts = undefined;
             await user.save({ validateBeforeSave: false });
-            return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
+            return res.status(400).json({ error: 'Código inválido ou vencido.' });
         }
 
         if (!await contarTentativa(user, 'resetPassword')) {
-            return res.status(429).json({ error: 'Muitas tentativas. Solicite um novo codigo.' });
+            return res.status(429).json({ error: 'Muitas tentativas. Peça um código novo.' });
         }
 
         // Comparação em tempo constante (hashes de tamanho fixo)
@@ -371,7 +370,7 @@ exports.resetPassword = async (req, res) => {
             && crypto.timingSafeEqual(fornecido, armazenado);
 
         if (!confere) {
-            return res.status(400).json({ error: 'Codigo invalido ou expirado.' });
+            return res.status(400).json({ error: 'Código inválido ou vencido.' });
         }
 
         user.password = newPassword;
@@ -380,10 +379,10 @@ exports.resetPassword = async (req, res) => {
         user.resetPasswordAttempts = undefined;
         await user.save();
 
-        return res.json({ message: 'Senha redefinida com sucesso.' });
+        return res.json({ message: 'Senha trocada.' });
     } catch (err) {
         console.error('Erro no resetPassword:', err);
-        return res.status(500).json({ error: 'Erro ao redefinir senha.' });
+        return res.status(500).json({ error: 'Não foi possível trocar a senha. Tente de novo.' });
     }
 };
 
@@ -393,7 +392,7 @@ exports.me = async (req, res) => {
         const user = await User.findById(req.usuarioId);
 
         if (!user) {
-            return res.status(404).json({ error: 'Usuario nao encontrado.' });
+            return res.status(404).json({ error: 'Conta não encontrada.' });
         }
 
         return res.json({ user });
