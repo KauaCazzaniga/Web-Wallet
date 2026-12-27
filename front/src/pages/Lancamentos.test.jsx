@@ -1,0 +1,173 @@
+// Testes: tela Lançamentos
+// Domínio: Lancamento da casa: achar, trocar a categoria, ensinar a regra e respeitar de quem é cada um.
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import api from '../services/api';
+import { esquecerExtratos } from '../services/extratos';
+import { limparTentativas } from '../hooks/useSincronizacaoBancaria';
+import { ANA, BIA, ESPACO, erroHttp, renderizar, simularApi } from '../testes/renderizar';
+import Lancamentos from './Lancamentos';
+
+vi.mock('../services/api', () => ({
+  default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn(), defaults: { headers: {} } },
+}));
+
+const gasto = (id, usuario_id, categoria, valor, extra = {}) => ({
+  _id: id, usuario_id, categoria, valor, tipo: 'despesa', direcao: 'saida', descricao: `Compra ${id}`,
+  data: '2026-11-05', competencia: '2026-11', origem: 'pluggy', ...extra,
+});
+let lancamentos;
+const CONTAS = [
+  { _id: 'c1', usuario_id: ANA.id, banco: 'Banco Um', tipo: 'corrente', numeroFinal: '11', saldo: 1000 },
+];
+const ROTA = '/lancamentos?mes=2026-11';
+
+const montar = (rotas = {}, rota = ROTA) => {
+  const servidor = simularApi(api, {
+    'GET /espaco': ESPACO,
+    'GET /categorias': { categorias: [] },
+    'GET /wallet/meses': { meses: ['2026-11'] },
+    'GET /wallet/extrato/2026-11': () => ({ transacoes: lancamentos, limites: {} }),
+    'GET /contas': { contas: CONTAS },
+    'GET /pluggy/status': { disponivel: false },
+    'PATCH /wallet/transacao/*': ({ categoria }, caminho) => {
+      const id = caminho.split('/').pop();
+      lancamentos = lancamentos.map((l) => (l._id === id ? { ...l, categoria } : l));
+      return { transacao: lancamentos.find((l) => l._id === id) };
+    },
+    ...rotas,
+  });
+  renderizar(<Lancamentos />, { rota });
+  return { ...servidor, user: userEvent.setup() };
+};
+const enviados = (chamadas, metodo) => chamadas.filter((c) => c.rota.startsWith(metodo));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  esquecerExtratos();
+  limparTentativas();
+  lancamentos = [
+    gasto('mercado', ANA.id, 'Outros', 300, { contaId: 'c1', destinatario: 'Mercado Azul' }),
+    gasto('farmácia', BIA.id, 'Saúde', 100),
+    gasto('cinema', ANA.id, 'Lazer', 50, { origem: 'manual' }),
+  ];
+});
+
+describe('Trocar a categoria', () => {
+  it('são dois toques, e dá para desfazer', async () => {
+    const { chamadas, user } = montar();
+    await user.click(await screen.findByRole('button', { name: 'Compra mercado: Outros. Trocar categoria' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'O que foi isso?' })).getByRole('button', { name: 'Alimentação' }));
+    expect(await screen.findByRole('button', { name: 'Compra mercado: Alimentação. Trocar categoria' })).toBeInTheDocument();
+    expect(enviados(chamadas, 'PATCH')[0]).toEqual({ rota: 'PATCH /wallet/transacao/mercado', corpo: { categoria: 'Alimentação' } });
+
+    await user.click(screen.getByRole('button', { name: 'Desfazer' }));
+    expect(await screen.findByRole('button', { name: 'Compra mercado: Outros. Trocar categoria' })).toBeInTheDocument();
+  });
+
+  it('oferece usar sempre para o destinatário, conta quantos mudaram e deixa desfazer', async () => {
+    const { chamadas, user } = montar({
+      'POST /regras-categoria': { regra: { id: 'r1', destinatario: 'Mercado Azul', tipo: 'despesa', categoria: 'Alimentação' }, atualizados: 2 },
+      'DELETE /regras-categoria/r1': { mensagem: 'ok', atualizados: 2 },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Compra mercado: Outros. Trocar categoria' }));
+    await user.click(screen.getByRole('button', { name: 'Alimentação' }));
+    await user.click(await screen.findByRole('button', { name: 'Usar sempre para Mercado Azul' }));
+    expect(await screen.findByText(/Mercado Azul sempre em Alimentação\. Mais 2 lançamentos mudaram junto/)).toBeInTheDocument();
+    expect(enviados(chamadas, 'POST')[0].corpo).toEqual({ transacaoId: 'mercado', categoria: 'Alimentação' });
+    await user.click(screen.getByRole('button', { name: 'Desfazer' }));
+    await waitFor(() => expect(enviados(chamadas, 'DELETE')).toHaveLength(1));
+  });
+
+  it('sem destinatário não oferece a regra, e a falha diz o motivo', async () => {
+    const { user } = montar({ 'PATCH /wallet/transacao/*': erroHttp(409, 'Este lançamento mudou em outro aparelho.') });
+    await user.click(await screen.findByRole('button', { name: /Compra cinema: Lazer/ }));
+    await user.click(screen.getByRole('button', { name: 'Saúde' }));
+    expect(await screen.findByText('Este lançamento mudou em outro aparelho.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Usar sempre/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('De quem é o lançamento', () => {
+  it('editar e excluir só aparecem nos próprios; no do outro, só a categoria, com explicação', async () => {
+    const { user } = montar();
+    expect(await screen.findByRole('button', { name: 'Excluir Compra mercado' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Excluir Compra farmácia' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar Compra farmácia' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Compra farmácia: Saúde/ }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Este lançamento é de Bia: aqui você só troca a categoria.');
+  });
+
+  it('excluir pede confirmação dizendo o que acontece', async () => {
+    const { chamadas, user } = montar({ 'DELETE /wallet/transacao/cinema': {} });
+    await user.click(await screen.findByRole('button', { name: 'Excluir Compra cinema' }));
+    const janela = screen.getByRole('dialog', { name: 'Excluir este lançamento?' });
+    expect(janela).toHaveTextContent('Não dá para desfazer');
+    expect(enviados(chamadas, 'DELETE')).toHaveLength(0);
+    await user.click(within(janela).getByRole('button', { name: 'Excluir' }));
+    await waitFor(() => expect(enviados(chamadas, 'DELETE')).toHaveLength(1));
+  });
+});
+
+describe('Achar um lançamento', () => {
+  it('a busca ignora acento e o resumo acompanha', async () => {
+    const { user } = montar();
+    await user.type(await screen.findByLabelText('Buscar em novembro'), 'farmacia');
+    expect(screen.getByText('Compra farmácia')).toBeInTheDocument();
+    expect(screen.queryByText('Compra mercado')).not.toBeInTheDocument();
+    expect(screen.getByText(/^1 lançamento/)).toHaveTextContent('100,00');
+    await user.type(screen.getByLabelText('Buscar em novembro'), 'xyz');
+    expect(screen.getByText(/Nada com esses filtros/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(await screen.findByText('Compra mercado')).toBeInTheDocument();
+  });
+
+  it('pessoa, categoria e conta filtram e ficam no endereço', async () => {
+    const { user } = montar();
+    await screen.findByText('Compra mercado');
+    await user.click(within(screen.getByRole('group', { name: 'De quem' })).getByRole('button', { name: 'Ana' }));
+    expect(screen.queryByText('Compra farmácia')).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Conta'), 'sem');
+    expect(screen.getByText('Compra cinema')).toBeInTheDocument();
+    expect(screen.queryByText('Compra mercado')).not.toBeInTheDocument();
+    expect(screen.getByTestId('endereco')).toHaveTextContent('/lancamentos?mes=2026-11&pessoa=ana&conta=sem');
+  });
+
+  it('chega da tela Mês já filtrada pela categoria', async () => {
+    montar({}, `${ROTA}&categoria=Lazer`);
+    expect(await screen.findByText('Compra cinema')).toBeInTheDocument();
+    expect(screen.queryByText('Compra mercado')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Categoria')).toHaveValue('Lazer');
+  });
+});
+
+describe('Estados', () => {
+  it('falha não parece lista vazia', async () => {
+    montar({ 'GET /wallet/extrato/2026-11': erroHttp(500) });
+    expect(await screen.findByText('Não foi possível carregar novembro.')).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhum lançamento/)).not.toBeInTheDocument();
+  });
+
+  it('mês vazio diz o que fazer', async () => {
+    lancamentos = [];
+    montar();
+    expect(await screen.findByText(/Nenhum lançamento em novembro\. Use o botão Lançar/)).toBeInTheDocument();
+  });
+});
+
+describe('Categorias aprendidas', () => {
+  it('lista as regras da casa e deixa esquecer uma', async () => {
+    const { chamadas, user } = montar({
+      'GET /regras-categoria': { regras: [{ id: 'r1', destinatario: 'Mercado Azul', tipo: 'despesa', categoria: 'Alimentação' }] },
+      'DELETE /regras-categoria/r1': { mensagem: 'ok', atualizados: 0 },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Categorias aprendidas' }));
+    const janela = screen.getByRole('dialog', { name: 'Categorias aprendidas' });
+    expect(await within(janela).findByText('Mercado Azul')).toBeInTheDocument();
+    await user.click(within(janela).getByRole('button', { name: /Mercado Azul/ }));
+    await waitFor(() => expect(enviados(chamadas, 'DELETE')).toHaveLength(1));
+  });
+});
