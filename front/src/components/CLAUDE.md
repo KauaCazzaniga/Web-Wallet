@@ -97,6 +97,16 @@ e `CampoCodigo`. `Rodape` agrupa os links do fim.
 
 Os ícones são do sistema: nenhuma logo é buscada em site de terceiros.
 
+## `ajustes/`: seções de Configurações
+
+| Componente | O que faz |
+|---|---|
+| `ContaESenha` | conta aberta e o caminho para trocar a senha (e-mail vai no `state` da rota) |
+| `Aparencia` | tema, por aparelho. A cor de cada pessoa fica em Nossa casa |
+| `Exportar` | planilha e cópia completa (`utils/exportacao`). Mês que falha é nomeado e nenhum arquivo sai incompleto |
+| `CategoriasDaCasa` / `FormularioCategoria` | criar; renomear e remover só para quem criou (`dona`) |
+| `EscolherVisiveis` | quais categorias aparecem ao lançar, por pessoa e aparelho |
+
 ## `dashboard/`
 
 Nome antigo, mantido para não mexer em quem importa: só `dashboardUtils.js` (categorias, orçamento, dinheiro e datas de
@@ -110,10 +120,8 @@ todas as telas).
 
 - Componentes aqui devem ser **agnósticos de página** — se só faz sentido em
   uma página, fica no arquivo da página mesmo.
-- Estilização com **styled-components** e as variáveis de `styles/tokens`. `--dash-*` só no que a etapa 5
-  ainda não migrou. Sem Tailwind, sem inline style exceto valores dinâmicos pontuais.
-- Props booleanas de estilo devem ser transient (`$dark`, `$active`, `$off`).
-- **Durações e curvas de animação vêm de `motion/tokens`** (`DUR`/`EASE` no Motion,
-  `DUR_CSS`/`EASE_CSS` em CSS). Não escrever tempo solto em componente novo.
+- Estilização com **styled-components** e as variáveis de `styles/tokens`. Sem Tailwind, sem inline style exceto valores dinâmicos pontuais.
+- Props booleanas de estilo devem ser transient (`$aberto`, `$ativo`).
+- **Durações e curvas de animação vêm de `motion/tokens`** (`DUR_CSS`/`EASE_CSS`). Não escrever tempo solto em componente novo.
 - Transição CSS nova acompanha `@media (prefers-reduced-motion: reduce)` desligando-a.
 - Nunca usar `window.alert` / `window.confirm`: usar `useAviso()` e `Dialogo`.

@@ -8,8 +8,10 @@ import { limparExtratos } from './extratos';
 
 const CHAVE_LOCAL = (userKey) => `webwallet_custom_cats:${userKey}`;
 
-/** Forma usada nas telas. */
-const paraTela = ({ _id, nome, icone }) => ({ key: String(_id), label: nome, icon: icone, isDefault: false });
+/** Forma usada nas telas. `dona`: quem criou, a única pessoa que renomeia e remove. */
+const paraTela = ({ _id, usuario_id, nome, icone }) => ({
+  key: String(_id), label: nome, icon: icone, isDefault: false, dona: usuario_id ? String(usuario_id) : null,
+});
 
 export const listarCategorias = async () => {
   const { data } = await api.get('/categorias');

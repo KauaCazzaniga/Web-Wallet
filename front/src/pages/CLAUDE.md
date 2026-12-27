@@ -64,12 +64,11 @@ Quanto gastamos, em quê e quem, em 3, 6 ou 12 meses. Contas em `utils/relatorio
 - Não exporta (Configurações) nem mostra aportes (Investimentos).
 
 ### `Configuracoes.jsx`
-- **Metas**: leitura e gravação no servidor, no mês atual (`services/metas`). Sem conseguir ler, não há
-  formulário: salvar por cima apagaria o que existe.
-- **Categorias personalizadas**: no servidor, pelo `FinanceContext`. Remover pede confirmação e leva os
-  lançamentos para `Outros`.
-- **Exportar**: não oferece mês futuro e não gera arquivo se algum mês falhar. No backup, o limite único do mês
-  sai em `limiteDoMes`, fora de `metas`.
+- Quatro painéis de `components/ajustes`: conta e senha, aparência, baixar os dados e categorias. O que é de outra tela não
+  se repete: limites em Mês; cor, formato, bancos, convite e sair da casa em Nossa casa.
+- **Categorias da casa**: só quem criou renomeia ou remove, como no servidor. Remover leva os lançamentos para `Outros`.
+- **Baixar os dados** é o único lugar de exportação (Relatórios aponta para `#exportar`). Não oferece mês futuro e não gera
+  arquivo se algum mês ou parte falhar. Na cópia, o limite único do mês sai em `limiteDoMes`, fora de `metas`.
 
 ### `Login.jsx`, `Register.jsx`, `VerifyEmail.jsx`, `ForgotPassword.jsx`
 
@@ -97,5 +96,3 @@ Suíte: `entrada.test.jsx`, com o `App` inteiro e só a API simulada, do link do
 - `competenciaHoje()` retorna o mês atual em "YYYY-MM" — usar sempre que precisar
   do mês padrão sem depender de estado.
 - Não há mais saldo encadeado entre meses. Mutação chama `limparExtratos()`, e as telas abertas recarregam.
-- Relatórios, Investimentos e Configurações ainda declaram as variáveis antigas (`--dash-*`, `--rel-*`, `--cfg-*`)
-  num `AppContainer` dentro da `Casca`. É da etapa 5 trocá-las pelos tokens (passo a passo em `styles/CLAUDE.md`).
