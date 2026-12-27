@@ -4,7 +4,7 @@
 // Depende de: models RegraCategoria/Lancamento, utils/destinatario, utils/categoriasPluggy, utils/escopo
 //
 // Só alcança lançamento do banco que ninguém classificou à mão (RP-7). O que foi digitado ou veio
-// de PDF teve a categoria escolhida por alguém.
+// de PDF teve a categoria escolhida por alguém: no PDF a regra entra antes, como sugestão (`sugerir`).
 
 'use strict';
 
@@ -29,6 +29,8 @@ const destinatarioDoLancamento = (l) => (l.origem === 'pluggy' && TIPOS.includes
 /** As regras da casa. Se as duas pessoas ensinaram o mesmo antes de se juntarem, vale a mais recente. */
 const regrasDaCasa = (donos) => RegraCategoria.find(filtroDono(donos)).sort({ updatedAt: 1 }).lean();
 
+const indexar = (regras) => new Map(regras.map((r) => [`${r.tipo}|${r.chave}`, r.categoria]));
+
 /**
  * Troca a categoria sugerida pela aprendida. Muda `classes` no lugar.
  * @param {Map<string, { tipo: string, categoria: string }>} classes - por idExterno
@@ -37,7 +39,7 @@ const regrasDaCasa = (donos) => RegraCategoria.find(filtroDono(donos)).sort({ up
  */
 const aplicarRegras = (classes, lancamentos, regras) => {
     if (!regras.length) return;
-    const porChave = new Map(regras.map((r) => [`${r.tipo}|${r.chave}`, r.categoria]));
+    const porChave = indexar(regras);
     for (const { idExterno, bruto } of lancamentos) {
         const classe = classes.get(idExterno);
         const categoria = porChave.get(`${classe?.tipo}|${destinatarioDe(bruto.descricao)?.chave}`);
@@ -94,6 +96,21 @@ const ensinar = async (usuario_id, donos, { transacaoId, categoria }) => {
     return { regra: serializar(regra), atualizados: await reclassificar(donos, regra, () => categoria) };
 };
 
+/**
+ * Categoria aprendida para lançamentos que ainda não existem, lidos de um PDF. É só sugestão: quem importa
+ * confere antes de gravar, e o que foi gravado de PDF nunca é reclassificado sozinho.
+ * @param {string[]} donos
+ * @param {Array<{ descricao: string, tipo: string }>} lancamentos
+ * @returns {Promise<{ sugestoes: Array<string|null> }>} na mesma ordem
+ */
+const sugerir = async (donos, lancamentos) => {
+    const porChave = indexar(await regrasDaCasa(donos));
+    return {
+        sugestoes: lancamentos.map(({ descricao, tipo }) =>
+            porChave.get(`${tipo}|${destinatarioDe(descricao)?.chave}`) ?? null),
+    };
+};
+
 const listar = async (donos) => ({ regras: (await regrasDaCasa(donos)).map(serializar).reverse() });
 
 /** Desfaz: os lançamentos que a regra alcançou voltam para a categoria que o app sugeriria. */
@@ -112,5 +129,5 @@ const trocarCategoriaDasRegras = (donos, de, para) => (para
     : RegraCategoria.deleteMany({ ...filtroDono(donos), categoria: de }));
 
 module.exports = {
-    destinatarioDoLancamento, regrasDaCasa, aplicarRegras, ensinar, listar, esquecer, trocarCategoriaDasRegras,
+    destinatarioDoLancamento, regrasDaCasa, aplicarRegras, ensinar, sugerir, listar, esquecer, trocarCategoriaDasRegras,
 };

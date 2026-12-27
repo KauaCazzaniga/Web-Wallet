@@ -15,6 +15,8 @@ router.use(authMiddleware, resolverEspaco);
 
 router.get('/', ctrl.listar);
 router.post('/', validate(schemas.regraCategoria), ctrl.ensinar);
+// POST e não GET: descrição de extrato não pode ir na URL, que fica em log.
+router.post('/sugerir', validate(schemas.sugerirCategorias), ctrl.sugerir);
 router.delete('/:id', ctrl.esquecer);
 
 module.exports = router;

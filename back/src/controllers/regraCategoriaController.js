@@ -25,6 +25,9 @@ module.exports = {
     /** POST /api/regras-categoria  { transacaoId, categoria } */
     ensinar: responder((req) => regras.ensinar(req.usuarioId, membrosDe(req), req.body), 'Não foi possível guardar a categoria.', 201),
 
+    /** POST /api/regras-categoria/sugerir  { lancamentos: [{ descricao, tipo }] } */
+    sugerir: responder((req) => regras.sugerir(membrosDe(req), req.body.lancamentos), 'Não foi possível consultar as categorias aprendidas.'),
+
     /** DELETE /api/regras-categoria/:id */
     esquecer: responder((req) => regras.esquecer(membrosDe(req), req.params.id), 'Não foi possível desfazer.'),
 };

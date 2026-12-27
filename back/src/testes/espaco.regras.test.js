@@ -105,6 +105,39 @@ describe('EC-10 — categoria aprendida', () => {
     expect(banco.docs(RegraCategoria)).toHaveLength(0);
   });
 
+  describe('no extrato em PDF, como sugestão', () => {
+    const sugerir = (quem, lancamentos) => pedir(quem, 'POST', '/regras-categoria/sugerir', { lancamentos });
+
+    it('sugere a categoria aprendida por qualquer uma das duas, na ordem pedida e sem gravar nada', async () => {
+      juntar(banco);
+      await ensinar(BIA, lancar(BIA, 'Pix enviado Carlos Lima'), 'Saúde');
+      const antes = JSON.stringify(banco.docs(Lancamento));
+      const r = await sugerir(ANA, [
+        { descricao: 'Mercado Sol', tipo: 'despesa' },
+        { descricao: 'PIX CARLOS LIMA 123.456.789-09', tipo: 'despesa' },
+        { descricao: 'Pix recebido Carlos Lima', tipo: 'receita' },
+        { descricao: '', tipo: 'despesa' },
+      ]);
+      expect(r).toMatchObject({ status: 200, body: { sugestoes: [null, 'Saúde', null, null] } });
+      expect(JSON.stringify(banco.docs(Lancamento))).toBe(antes);
+    });
+
+    it('a terceira pessoa não recebe as regras da casa, e sem sessão não há resposta', async () => {
+      juntar(banco);
+      await ensinar(ANA, lancar(ANA, 'Pix enviado Carlos Lima'), 'Saúde');
+      const pergunta = [{ descricao: 'Pix enviado Carlos Lima', tipo: 'despesa' }];
+      expect((await sugerir(TERCEIRO, pergunta)).body).toEqual({ sugestoes: [null] });
+      expect((await sugerir(null, pergunta)).status).toBe(401);
+    });
+
+    it('recusa pedido malformado ou grande demais', async () => {
+      const linha = { descricao: 'x', tipo: 'despesa' };
+      for (const ruim of [undefined, 'x', [{ descricao: { $ne: 1 }, tipo: 'despesa' }], [{ ...linha, tipo: 'transferencia' }], Array(1001).fill(linha)]) {
+        expect((await sugerir(ANA, ruim)).status).toBe(400);
+      }
+    });
+  });
+
   it('o extrato diz a quem a categoria pode ser ensinada', async () => {
     lancar(ANA, 'Pix enviado Carlos Lima 123.456.789-09');
     lancar(ANA, 'Almoço', { origem: 'manual' });

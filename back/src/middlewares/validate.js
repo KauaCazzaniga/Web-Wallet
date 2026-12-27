@@ -197,6 +197,13 @@ const regraCategoriaSchema = Joi.object({
     categoria: categoriaSchema.required(),
 });
 
+const sugerirCategoriasSchema = Joi.object({
+    lancamentos: Joi.array().max(1000).required().items(Joi.object({
+        descricao: Joi.string().allow('').max(500).required(),
+        tipo: Joi.string().valid('receita', 'despesa').required(),
+    })).messages({ '*': 'Lançamentos inválidos.' }),
+});
+
 const tokenDeConviteSchema = Joi.object({
     token: Joi.string().max(200).required().messages({ '*': 'Convite inválido.' }),
 });
@@ -229,6 +236,7 @@ module.exports = {
         convite: conviteSchema,
         preferencias: preferenciasSchema,
         regraCategoria: regraCategoriaSchema,
+        sugerirCategorias: sugerirCategoriasSchema,
         tokenDeConvite: tokenDeConviteSchema,
         editarConta: editarContaSchema,
         credencialPluggy: credencialPluggySchema,
