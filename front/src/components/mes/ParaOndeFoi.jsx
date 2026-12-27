@@ -82,7 +82,7 @@ const Linha = styled(Link)`
   ${fichaAcesa}
   @media (hover: hover) { &:hover ${Nome} { color: var(--acao); } }
   > :last-child { text-align: right; min-width: 118px; }
-  small { display: block; color: ${(p) => (p.$passou ? 'var(--negativo)' : 'var(--apagado)')}; }
+  small { display: block; font-size: var(--t-mini); color: ${(p) => (p.$passou ? 'var(--negativo)' : 'var(--apagado)')}; }
   @media (max-width: 760px) {
     grid-template-columns: minmax(0, 1fr) auto;
     > :nth-child(2) { grid-column: 1 / -1; order: 3; }

@@ -12,8 +12,8 @@ a tela parecer amadora mesmo tendo animação.
 
 | Export | Uso |
 |--------|-----|
-| `DUR` | `{ tap: 0.10, fast: 0.16, base: 0.26, slow: 0.42 }` — segundos (Motion) |
-| `EASE` | `{ out: [0.16,1,0.3,1], inOut: [0.65,0,0.35,1] }` — bezier (Motion) |
+| `DUR` | `{ tap: 0.10, fast: 0.16, base: 0.26, slow: 0.42 }` em segundos; as telas usam `DUR_CSS` |
+| `EASE` | `{ out: [0.16,1,0.3,1], inOut: [0.65,0,0.35,1] }` em bezier; as telas usam `EASE_CSS` |
 | `SPRING` | `{ press: {420/28}, soft: {180/22} }` — já com `type: 'spring'` embutido |
 | `STAGGER` | `0.055` — intervalo da entrada escalonada |
 | `REVEAL_Y` | `12` — deslocamento vertical da entrada |
@@ -33,8 +33,7 @@ Exporta também `prefereMovimentoReduzido()` (leitura síncrona) e
 - Animar **só** `transform` e `opacity`.
 - Barra de progresso é `scaleX()` com `transform-origin: left`, **nunca** `width` — `width`
   força layout a cada quadro.
-- `will-change` só durante a animação, nunca permanente (o Motion já gerencia; não fixar
-  `will-change` em CSS).
+- `will-change` só durante a animação, nunca permanente.
 - Todo bloco com transição CSS tem `@media (prefers-reduced-motion: reduce)` desligando-a.
 
 ## Efeitos de mouse e toque
