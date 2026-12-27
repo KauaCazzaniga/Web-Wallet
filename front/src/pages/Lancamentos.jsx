@@ -36,7 +36,7 @@ import { calcularTotais, ehDespesa } from '../utils/movimentos';
 
 const POR_VEZ = 60;
 
-const Topo = styled.div`padding: 28px 0 var(--e5); > p { max-width: 60ch; margin-top: 6px; }`;
+const Topo = styled.div`padding: 28px 0 var(--e5); > p { max-width: 70ch; margin-top: 6px; text-wrap: pretty; }`;
 const Barra = styled.div`
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e3) var(--e4); margin-bottom: var(--e4);
   > div { display: flex; flex-wrap: wrap; gap: var(--e2) var(--e3); }
@@ -118,8 +118,8 @@ export default function Lancamentos() {
       <Barra>
         <SeletorDeMes selecao={selecao} />
         <div>
-          <Botao $variante="texto" onClick={() => setVendoAprendidas(true)}>Categorias aprendidas</Botao>
           <ImportarExtrato temConexaoBancaria={conexoes.length > 0} />
+          <Botao $variante="texto" onClick={() => setVendoAprendidas(true)}>Categorias aprendidas</Botao>
         </div>
       </Barra>
       {temEspaco && (

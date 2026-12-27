@@ -36,7 +36,7 @@ const Barra = styled.header`
   position: relative; z-index: 300; display: flex; align-items: center; gap: var(--e5);
   max-width: 1184px; margin: 0 auto; padding: 18px 32px; color: var(--texto);
   font: 400 var(--t-corpo) / 1.5 var(--f-texto);
-  @media (max-width: 760px) { padding: var(--e3) 18px; gap: var(--e3); }
+  @media (max-width: 760px) { padding: var(--e3) 18px; gap: var(--e3); > a { margin-right: auto; } }
 `;
 const Marca = styled(Link)`
   display: flex; align-items: center; min-height: 44px; text-decoration: none;
@@ -111,7 +111,8 @@ export default function Navegacao() {
 
   useEffect(() => {
     if (!aberto) return undefined;
-    menuRef.current?.querySelector('a, button')?.focus();
+    // O primeiro que aceitar o foco: os que já estão no topo ficam escondidos no menu.
+    [...menuRef.current.querySelectorAll('a, button')].some((e) => { e.focus(); return document.activeElement === e; });
     const foraDoMenu = (e) => {
       if (!menuRef.current?.contains(e.target) && !quemAbriuRef.current?.contains(e.target)) setAberto(false);
     };

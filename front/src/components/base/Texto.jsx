@@ -11,7 +11,7 @@ export const TituloSecao = styled.h2`
   margin: 0; font: 500 var(--t-h2) / 1.25 var(--f-titulo); color: var(--titulo);
 `;
 export const Nota = styled.p`
-  margin: 0; font-size: var(--t-mini); line-height: 1.5; color: var(--apagado); max-width: 62ch;
+  margin: 0; font-size: var(--t-mini); line-height: 1.5; color: var(--apagado); max-width: 70ch; text-wrap: pretty;
 `;
 /** Erro de um formulário. Usar com `role="alert"`. */
 export const Erro = styled.p`

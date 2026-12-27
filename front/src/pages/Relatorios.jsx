@@ -28,6 +28,7 @@ import { rotuloTipo } from '../utils/movimentos';
 
 // Só as cores antigas desta tela (etapa 5): a moldura é a Casca.
 const AppContainer = styled.div`
+  padding-top: 28px;
   color: var(--rel-heading);
   --rel-shell: ${(props) => props.$dark ? 'rgba(0,0,0,0.98)' : '#ffffff'};
   --rel-surface: ${(props) => props.$dark ? 'rgba(5,5,12,0.92)' : '#ffffff'};

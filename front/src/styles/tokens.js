@@ -17,7 +17,7 @@ export const NEUTROS = {
   escuro: {
     superficie: '#1F2534', trilho: '#2B3245', linha: '#323A50', contorno: '#7F89A8',
     titulo: '#F1F3FA', texto: '#C8CEE0', apagado: '#A3ACC5',
-    casa: '#5D4F7D', positivo: '#8FD3B4', negativo: '#F7ADC4',
+    casa: '#5D4F7D', positivo: '#8FD3B4', negativo: '#FBC1D3',
     veu: 'rgba(8, 10, 16, 0.64)', sombra: '0 18px 48px rgba(0, 0, 0, 0.42)',
   },
 };
@@ -32,7 +32,10 @@ export const JEITOS = {
   rosa: {
     raio: '20px', raioMenor: '14px', raioMaior: '24px',
     claro: { fundo: '#FFF9FB', acao: '#A23B63', acaoTexto: '#FFFFFF', acaoSuave: '#FDEEF3' },
-    escuro: { fundo: '#1D1722', acao: '#F5B3C8', acaoTexto: '#2E1320', acaoSuave: '#412838' },
+    escuro: {
+      fundo: '#1D1722', acao: '#F5B3C8', acaoTexto: '#2E1320', acaoSuave: '#412838',
+      superficie: '#291F2F', trilho: '#392D41', linha: '#45374E',
+    },
   },
 };
 

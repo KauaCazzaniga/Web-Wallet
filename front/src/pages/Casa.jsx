@@ -16,7 +16,7 @@ import { useEspaco } from '../contexts/EspacoContext';
 import { useSincronizacaoBancaria } from '../hooks/useSincronizacaoBancaria';
 import { limparExtratos } from '../services/extratos';
 
-const Topo = styled.div`padding: 28px 0 var(--e5); > p { max-width: 60ch; margin-top: 6px; }`;
+const Topo = styled.div`padding: 28px 0 var(--e5); > p { max-width: 70ch; margin-top: 6px; text-wrap: pretty; }`;
 const Grade = styled.div`
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;
   > .larga { grid-column: 1 / -1; }

@@ -42,6 +42,7 @@ const NotaEvolucao = styled.p`
 
 // Só as cores antigas desta tela (etapa 5): a moldura é a Casca.
 const AppContainer = styled.div`
+  padding-top: 28px;
   color: var(--dash-heading);
 
   --dash-shell:          ${p => p.$dark ? 'rgba(0,0,0,0.98)'      : '#ffffff'};

@@ -24,8 +24,8 @@ export default defineConfig({
         name: 'Waltrix',
         short_name: 'Waltrix',
         description: 'Controle financeiro pessoal',
-        theme_color: '#2563eb',
-        background_color: '#04101f',
+        theme_color: '#28608F',
+        background_color: '#FBFCFE',
         display: 'standalone',
         icons: [
           { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' },

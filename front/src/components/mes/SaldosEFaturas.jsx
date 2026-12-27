@@ -9,7 +9,7 @@ import styled from 'styled-components';
 import { RefreshCw } from 'lucide-react';
 import Avatar from '../base/Avatar';
 import Botao from '../base/Botao';
-import { Item, Lista, Secao, Total } from '../base/Lista';
+import { Caminho, Item, Lista, Secao, Total } from '../base/Lista';
 import { Nota, TituloSecao, Valor } from '../base/Texto';
 import AvisoFalha from '../ui/AvisoFalha';
 import { useEspaco } from '../../contexts/EspacoContext';
@@ -77,7 +77,7 @@ export default function SaldosEFaturas({ banco, ehDe }) {
           {comProblema.length > 0 && !sincronizando && (
             <ul>{comProblema.map((c) => <li key={c.id}>{c.nome}: {c.erro || PROBLEMA}</li>)}</ul>
           )}
-          {comProblema.length > 0 && !sincronizando && <Link to="/casa">Ver a conexão em Nossa casa</Link>}
+          {comProblema.length > 0 && !sincronizando && <Caminho to="/casa">Ver a conexão em Nossa casa</Caminho>}
           {conexoes.length > 0 && (
             <>
               {momento && <Nota>Atualizado {formatarMomento(momento)}</Nota>}

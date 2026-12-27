@@ -68,6 +68,7 @@ const slideRight = keyframes`
 // ── AppContainer ──────────────────────────────────────────────────────────────
 // Só as cores antigas desta tela (etapa 5): a moldura é a Casca.
 const AppContainer = styled.div`
+  padding-top: 28px;
   color: var(--cfg-heading);
 
   --cfg-shell:          ${p => p.$dark ? 'rgba(0,0,0,0.98)'      : '#ffffff'};

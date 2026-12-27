@@ -9,7 +9,7 @@ import styled, { keyframes } from 'styled-components';
 import { LayoutGrid, List } from 'lucide-react';
 import Casca from '../components/base/Casca';
 import Botao from '../components/base/Botao';
-import { Item, Lista, Secao } from '../components/base/Lista';
+import { Caminho, Item, Lista, Secao } from '../components/base/Lista';
 import Segmento from '../components/base/Segmento';
 import { Nota, TituloSecao, Valor } from '../components/base/Texto';
 import AvisoFalha from '../components/ui/AvisoFalha';
@@ -63,7 +63,6 @@ const Cabecalho = styled.div`
 const Vazio = styled.div`
   display: grid; justify-items: start; gap: var(--e3); padding: var(--e5); border-radius: var(--raio);
   background: var(--superficie); box-shadow: inset 0 0 0 1px var(--linha);
-  div { display: flex; flex-wrap: wrap; gap: var(--e3); }
 `;
 const pulsar = keyframes`50% { opacity: 0.5; }`;
 const Osso = styled.div`
@@ -179,10 +178,10 @@ export default function Mes() {
                   <Vazio>
                     <p>
                       {filtro ? `${pessoas.find((p) => p.id === filtro).curto} não tem gastos em ${nome}.` : `Ainda não há gastos em ${nome}.`}
-                      {ehAtual && !filtro && ' Conecte um banco para eles chegarem sozinhos, importe um extrato em PDF ou use o botão Lançar.'}
+                      {ehAtual && !filtro && (contas.length ? ' Eles chegam sozinhos do banco. Você também pode importar um extrato em PDF ou usar o botão Lançar.' : ' Conecte um banco para eles chegarem sozinhos, importe um extrato em PDF ou use o botão Lançar.')}
                     </p>
                     {ehAtual && !filtro && (
-                      <div><Botao as={Link} to="/casa">Conectar um banco</Botao><Botao as={Link} to="/lancamentos">Importar um extrato</Botao></div>
+                      <Botao as={Link} to="/lancamentos">Importar um extrato</Botao>
                     )}
                   </Vazio>
                 )}
@@ -214,7 +213,7 @@ export default function Mes() {
                       </Item>
                     ))}
                   </Lista>
-                  <Link to="/assinaturas">Ver assinaturas</Link>
+                  <Caminho to="/assinaturas">Ver assinaturas</Caminho>
                 </Secao>
               )}
 

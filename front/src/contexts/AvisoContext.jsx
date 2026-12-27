@@ -33,6 +33,7 @@ const Caixa = styled.div`
     background: none; color: inherit; font: 700 var(--t-corpo) / 1.25 var(--f-texto); cursor: pointer;
     text-decoration: underline; text-underline-offset: 3px;
   }
+  > :last-child { margin-left: auto; }
   button svg { display: block; margin: auto; }
   :focus-visible { outline-color: var(--fundo); outline-offset: -3px; }
 `;

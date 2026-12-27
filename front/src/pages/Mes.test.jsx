@@ -165,10 +165,11 @@ describe('Estados', () => {
   });
 
   it('mês sem gastos diz como começar', async () => {
-    montar({ 'GET /wallet/extrato/2026-12': { transacoes: [], limites: { __total__: 2000 } } });
+    montar({ 'GET /wallet/extrato/2026-12': { transacoes: [], limites: { __total__: 2000 } }, 'GET /contas': { contas: [] } });
     await pronta();
     expect(screen.getByText(/Ainda não há gastos em dezembro/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Conectar um banco' })).toHaveAttribute('href', '/casa');
+    expect(screen.getByRole('link', { name: 'Importar um extrato' })).toHaveAttribute('href', '/lancamentos');
   });
 
   it('mês futuro mostra só as parcelas a vencer', async () => {

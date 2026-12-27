@@ -33,7 +33,7 @@ const Trio = styled.dl`
   dt { font-size: var(--t-mini); color: var(--apagado); overflow-wrap: anywhere; }
   dd { margin: 0; font: 500 var(--t-destaque) / 1.4 var(--f-titulo); color: var(--titulo); }
 `;
-const Rodape = styled.div`display: grid; justify-items: center; gap: var(--e3); margin-top: var(--e4); text-align: center;`;
+const Rodape = styled.div`text-wrap: balance; display: grid; justify-items: center; gap: var(--e3); margin-top: var(--e4); text-align: center;`;
 
 /** Um círculo cheio e o lugar vago ao lado. */
 function Sozinha({ pessoa, total }) {
@@ -42,8 +42,8 @@ function Sozinha({ pessoa, total }) {
       <Desenho viewBox="-10 -4 480 308" aria-hidden="true">
         <circle className="a" cx="150" cy="150" r="150" fill={corDe(pessoa)} />
         <circle className="casa" cx="310" cy="150" r="148" fill="none" stroke="var(--contorno)" strokeWidth="2" strokeDasharray="7 8" />
-        <text className="rotulo" x="118" y="142">Já saiu</text>
-        <text x="118" y="172">{fmtCurrency(total)}</text>
+        <text className="rotulo" x="86" y="142">Já saiu</text>
+        <text x="86" y="172">{fmtCurrency(total)}</text>
       </Desenho>
       <Rodape>
         <p>Divide a casa com alguém? Convide a pessoa e vejam as contas dos dois juntas.</p>

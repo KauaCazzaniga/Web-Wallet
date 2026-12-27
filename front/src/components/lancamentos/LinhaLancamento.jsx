@@ -15,7 +15,8 @@ import { rotuloConta } from '../../utils/contas';
 
 const Linha = styled.li`
   display: grid; align-items: center; gap: 2px var(--e3); padding: 11px 0; border-top: 1px solid var(--linha);
-  grid-template-columns: 32px minmax(0, 1fr) auto auto auto; grid-template-areas: 'quem oque categoria valor acoes';
+  grid-template-columns: 32px minmax(0, 1fr) auto auto ${(p) => (p.$comAcoes ? '88px' : '')};
+  grid-template-areas: 'quem oque categoria valor${(p) => (p.$comAcoes ? ' acoes' : '')}';
   @media (max-width: 760px) {
     grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: 'quem oque valor' '. categoria acoes';
   }
@@ -35,7 +36,7 @@ const Etiqueta = styled.button`
 `;
 const Nota = styled.span`font-size: var(--t-mini); color: var(--apagado);`;
 const Quanto = styled(Valor)`grid-area: valor; text-align: right; min-width: 104px; @media (max-width: 760px) { min-width: 0; }`;
-const Botoes = styled.div`grid-area: acoes; display: flex; justify-self: end; &:empty { display: none; }`;
+const Botoes = styled.div`grid-area: acoes; display: flex; justify-self: end;`;
 
 /**
  * @param {object} props
@@ -43,7 +44,7 @@ const Botoes = styled.div`grid-area: acoes; display: flex; justify-self: end; &:
  * @param {object} props.pessoa   - dona do lançamento
  * @param {object} [props.conta]
  * @param {(lancamento: object) => void} props.aoTrocarCategoria
- * @param {React.ReactNode} [props.acoes]
+ * @param {React.ReactNode} [props.acoes] - `false`: esta linha não tem, mas a lista sim (mantém a coluna)
  */
 export default function LinhaLancamento({ lancamento, pessoa, conta, aoTrocarCategoria, acoes }) {
   const { descricao, categoria, parcela, situacao } = lancamento;
@@ -56,7 +57,7 @@ export default function LinhaLancamento({ lancamento, pessoa, conta, aoTrocarCat
   ].filter(Boolean).join(', ');
 
   return (
-    <Linha>
+    <Linha $comAcoes={acoes !== undefined}>
       <Avatar pessoa={pessoa} />
       <OQue><strong>{descricao}</strong>{detalhes && <small>{detalhes}</small>}</OQue>
       <Categoria>
@@ -69,7 +70,7 @@ export default function LinhaLancamento({ lancamento, pessoa, conta, aoTrocarCat
         {nota && !ehDespesa(lancamento) && <Nota>{nota}</Nota>}
       </Categoria>
       <Quanto>{valorComSinal(lancamento)}</Quanto>
-      <Botoes>{acoes}</Botoes>
+      {acoes && <Botoes>{acoes}</Botoes>}
     </Linha>
   );
 }

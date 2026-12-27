@@ -16,7 +16,7 @@ const contraste = (a, b) => {
 const combinacoes = ['claro', 'escuro'].flatMap((tema) => ['azul', 'rosa'].map((jeito) => [tema, jeito]));
 
 describe.each(combinacoes)('tokens — tema %s, jeito %s', (tema, jeito) => {
-  const n = NEUTROS[tema];
+  const n = { ...NEUTROS[tema], ...JEITOS[jeito][tema] };
   const j = JEITOS[jeito][tema];
   const pares = [
     ...['titulo', 'texto', 'apagado', 'positivo', 'negativo'].flatMap((cor) => [
@@ -40,9 +40,9 @@ describe.each(combinacoes)('tokens — tema %s, jeito %s', (tema, jeito) => {
 describe.each(['claro', 'escuro'])('tons das pessoas — tema %s', (tema) => {
   it.each(Object.entries(PESSOAS[tema]))('%s: todo texto que vai sobre ele tem 4,5:1, e a marca fina, 3:1', (_tom, p) => {
     const n = NEUTROS[tema];
-    for (const [cor, base] of [[n.titulo, p.suave], [n.titulo, p.fundo], [n.texto, p.fundo], [n.apagado, p.fundo], [n.negativo, p.fundo], [p.texto, p.fundo]]) {
+    for (const [cor, base] of [[n.titulo, p.suave], [n.negativo, p.suave], [n.titulo, p.fundo], [n.texto, p.fundo], [n.apagado, p.fundo], [n.negativo, p.fundo], [p.texto, p.fundo]]) {
       expect(contraste(cor, base)).toBeGreaterThanOrEqual(4.5);
     }
-    expect(contraste(p.forte, n.superficie)).toBeGreaterThanOrEqual(3);
+    for (const base of [n.superficie, JEITOS.rosa[tema].superficie ?? n.superficie]) expect(contraste(p.forte, base)).toBeGreaterThanOrEqual(3);
   });
 });
