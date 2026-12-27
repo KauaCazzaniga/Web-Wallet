@@ -247,14 +247,17 @@ function calcularResumo(subs) {
 
 // ── Componente ────────────────────────────────────────────────────────────────
 
-export default function SubscriptionPanel({ notify }) {
-  const [aberto, setAberto] = useState(() => {
+/** @param {{ notify: Function, sempreAberto?: boolean }} props - `sempreAberto`: na página própria, sem o acordeão */
+export default function SubscriptionPanel({ notify, sempreAberto = false }) {
+  const [expandido, setAberto] = useState(() => {
     try {
       return localStorage.getItem('webwallet_assinaturas_aberto') === 'true';
     } catch {
       return false;
     }
   });
+
+  const aberto = sempreAberto || expandido;
 
   const [subs, setSubs] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -270,7 +273,7 @@ export default function SubscriptionPanel({ notify }) {
     setAberto((prev) => {
       try {
         localStorage.setItem('webwallet_assinaturas_aberto', String(!prev));
-      } catch {}
+      } catch { /* sem armazenamento: vale só agora */ }
       return !prev;
     });
   }, []);
@@ -325,7 +328,7 @@ export default function SubscriptionPanel({ notify }) {
   return (
     <>
       <Panel>
-        <Header $open={aberto} onClick={toggleAberto}>
+        {!sempreAberto && <Header $open={aberto} onClick={toggleAberto}>
           <HeaderLeft>
             <span>📱</span>
             <HeaderTitle>Assinaturas</HeaderTitle>
@@ -342,7 +345,7 @@ export default function SubscriptionPanel({ notify }) {
             )}
             <Chevron $open={aberto}>▲</Chevron>
           </HeaderRight>
-        </Header>
+        </Header>}
 
         {aberto && (
           <>

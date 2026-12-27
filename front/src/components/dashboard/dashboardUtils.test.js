@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   resolveCatDisplay, CAT_ICONS, CATS, parseDate,
-  ehCategoriaDeGasto, agregarGastosPorCategoria, somarDespesasOrcaveis,
-  limitesOrcaveis, montarQuebra, dataSugerida, diaHoje,
+  ehCategoriaDeGasto, somarDespesasOrcaveis, limitesOrcaveis, dataSugerida, diaHoje,
 } from './dashboardUtils';
 import { CATEGORIAS_IMPORTACAO } from '../../utils/categorizador';
 
@@ -78,46 +77,6 @@ describe('ehCategoriaDeGasto — o que entra no orçamento mensal', () => {
 
 // ── Agregações do orçamento ───────────────────────────────────────────────────
 
-describe('agregarGastosPorCategoria', () => {
-  const transacoes = [
-    { tipo: 'despesa', categoria: 'Alimentação', valor: 300 },
-    { tipo: 'despesa', categoria: 'Alimentação', valor: 200 },
-    { tipo: 'despesa', categoria: 'Investimentos', valor: 1000 },
-    { tipo: 'despesa', categoria: 'assinaturas.netflix', valor: 40 },
-    { tipo: 'despesa', categoria: 'assinaturas.spotify', valor: 20 },
-    { tipo: 'receita', categoria: 'Salário', valor: 5000 },
-  ];
-
-  it('não cria categoria de gasto para aportes de investimento', () => {
-    expect(agregarGastosPorCategoria(transacoes)).not.toHaveProperty('Investimentos');
-  });
-
-  it('soma as despesas da mesma categoria', () => {
-    expect(agregarGastosPorCategoria(transacoes)['Alimentação']).toBe(500);
-  });
-
-  it('estorno de cartão abate da categoria e do total do orçamento (RP-20)', () => {
-    const txs = [
-      { tipo: 'despesa', direcao: 'saida', categoria: 'Compras', valor: 100 },
-      { tipo: 'despesa', direcao: 'entrada', categoria: 'Compras', valor: 30 },
-    ];
-    expect(agregarGastosPorCategoria(txs)).toEqual({ Compras: 70 });
-    expect(somarDespesasOrcaveis(txs)).toBe(70);
-  });
-
-  it('colapsa assinaturas.* em "Assinaturas Online"', () => {
-    expect(agregarGastosPorCategoria(transacoes)['Assinaturas Online']).toBe(60);
-  });
-
-  it('ignora receitas', () => {
-    expect(agregarGastosPorCategoria(transacoes)).not.toHaveProperty('Salário');
-  });
-
-  it('devolve objeto vazio para entrada inválida', () => {
-    expect(agregarGastosPorCategoria(undefined)).toEqual({});
-  });
-});
-
 describe('somarDespesasOrcaveis — total que o orçamento compara', () => {
   const transacoes = [
     { tipo: 'despesa', categoria: 'Alimentação', valor: 500 },
@@ -126,10 +85,16 @@ describe('somarDespesasOrcaveis — total que o orçamento compara', () => {
     { tipo: 'receita', categoria: 'Salário', valor: 5000 },
   ];
 
+  it('estorno de cartão abate do total (RP-20)', () => {
+    expect(somarDespesasOrcaveis([
+      { tipo: 'despesa', direcao: 'saida', categoria: 'Compras', valor: 100 },
+      { tipo: 'despesa', direcao: 'entrada', categoria: 'Compras', valor: 30 },
+    ])).toBe(70);
+  });
+
   it('transferência nunca entra no orçamento, seja qual for a categoria', () => {
     const fatura = [{ tipo: 'transferencia', direcao: 'saida', categoria: 'gastos_fixos.cartaoCredito', valor: 900 }];
     expect(somarDespesasOrcaveis(fatura)).toBe(0);
-    expect(agregarGastosPorCategoria(fatura)).toEqual({});
   });
 
   it('exclui o aporte do total comparado ao orçamento', () => {
@@ -208,28 +173,7 @@ describe('resolveCatDisplay', () => {
   });
 });
 
-describe('quebra por categoria', () => {
-  it('fecha com o total de despesas, com ocultas, desconhecidas e sem linha própria somadas em uma', () => {
-    const txs = [
-      ['Alimentação', 100], ['Lazer', 40], ['Viagem', 30], ['gastos_fixos.aluguel', 900],
-      ['gastos_fixos.energia', 80], ['gastos_fixos.antigo', 5], ['Salário', 7], ['Receita', 3],
-    ].map(([categoria, valor]) => ({ tipo: 'despesa', categoria, valor }));
-    const gastos = agregarGastosPorCategoria(txs);
-    const { comLinha, semLinha } = montarQuebra({
-      gastos, limites: {}, ocultas: ['Lazer'], fixas: ['gastos_fixos.aluguel'], personalizadas: ['Viagem'],
-    });
-    expect(comLinha).toEqual(['Alimentação']);
-    expect(semLinha.gasto).toBe(135);
-    const linhas = [...comLinha, 'Viagem', 'gastos_fixos.aluguel'].reduce((s, c) => s + gastos[c], 0);
-    expect(linhas + semLinha.gasto).toBe(somarDespesasOrcaveis(txs));
-  });
-
-  it('meta de categoria oculta entra na linha; sem gasto nem meta, não há linha', () => {
-    expect(montarQuebra({ gastos: {}, limites: { Lazer: 50 }, ocultas: ['Lazer'] }).semLinha)
-      .toEqual({ gasto: 0, meta: 50, categorias: ['Lazer'] });
-    expect(montarQuebra({ gastos: { Lazer: 0 }, limites: {}, ocultas: ['Lazer'] }).semLinha.categorias).toEqual([]);
-  });
-
+describe('limites por categoria', () => {
   it('limites seguem a forma dos gastos: sem Investimentos e com assinaturas somadas', () => {
     expect(limitesOrcaveis({ Investimentos: 9, 'assinaturas.a': 10, 'assinaturas.b': 5, Pet: 1 }))
       .toEqual({ 'Assinaturas Online': 15, Pet: 1 });

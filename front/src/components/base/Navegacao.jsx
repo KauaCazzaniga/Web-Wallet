@@ -1,10 +1,10 @@
 // Componente: Navegacao
-// Responsabilidade: a única navegação do app. No computador fica no topo; no celular, as três telas
-//   principais e o "Mais" descem para a barra inferior.
-// Depende de: react-router-dom, AuthContext, ThemeContext, EspacoContext, components/base
+// Responsabilidade: a única navegação do app, com o "Lançar", que funciona em qualquer tela. No
+//   computador fica no topo; no celular, as três telas principais e o "Mais" vão para a barra inferior.
+// Depende de: react-router-dom, AuthContext, ThemeContext, EspacoContext, components/base, NovoLancamento
 
 import React, { createElement, useContext, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import styled, { css } from 'styled-components';
 import {
   CalendarDays, ChartColumn, Ellipsis, List, LogOut, Moon, Plus, Repeat, Settings, Sun, TrendingUp, Users,
@@ -14,6 +14,8 @@ import { ThemeContext } from '../../contexts/ThemeContext';
 import { useEspaco } from '../../contexts/EspacoContext';
 import Avatar from './Avatar';
 import Botao from './Botao';
+import NovoLancamento from '../lancamentos/NovoLancamento';
+import { dataSugerida } from '../dashboard/dashboardUtils';
 
 const PRINCIPAIS = [
   { para: '/mes', nome: 'Mês', icone: CalendarDays },
@@ -96,13 +98,14 @@ const Pular = styled.a`
   &:focus { top: var(--e2); }
 `;
 
-/** @param {{ aoLancar?: () => void }} props - sem ela, "Lançar" abre a tela de lançamentos com o formulário */
-export default function Navegacao({ aoLancar }) {
+export default function Navegacao() {
   const { user, logout } = useContext(AuthContext);
   const { isDark, toggleTheme } = useContext(ThemeContext);
   const { eu } = useEspaco();
   const navegar = useNavigate();
+  const [busca] = useSearchParams();
   const [aberto, setAberto] = useState(false);
+  const [lancando, setLancando] = useState(false);
   const menuRef = useRef(null);
   const quemAbriuRef = useRef(null);
 
@@ -143,7 +146,7 @@ export default function Navegacao({ aoLancar }) {
             {desenhar(Ellipsis)}Mais
           </Mais>
         </Telas>
-        <Botao $variante="principal" onClick={aoLancar || (() => navegar('/lancamentos', { state: { lancar: true } }))}>
+        <Botao $variante="principal" onClick={() => setLancando(true)}>
           <Plus size={20} aria-hidden="true" />Lançar
         </Botao>
         <Conta type="button" aria-label="Sua conta" aria-expanded={aberto} onClick={alternar}>
@@ -164,6 +167,10 @@ export default function Navegacao({ aoLancar }) {
           </Menu>
         )}
       </Barra>
+      {lancando && (
+        // Com um mês passado aberto, sugere uma data dele.
+        <NovoLancamento dataInicial={dataSugerida(busca.get('mes') || '9999-12')} aoFechar={() => setLancando(false)} />
+      )}
     </>
   );
 }

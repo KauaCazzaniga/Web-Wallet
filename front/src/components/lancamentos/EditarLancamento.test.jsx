@@ -1,77 +1,65 @@
-// Testes: EditarTransacaoModal
+// Testes: EditarLancamento
 // Domínio: edição de categoria e tipo, incluindo marcar e desmarcar transferência.
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FinanceContext } from '../../context/FinanceContext';
-import EditarTransacaoModal from './EditarTransacaoModal';
+import EditarLancamento from './EditarLancamento';
 
-const finance = {
-  visibleCats: ['Alimentação', 'Lazer', 'Investimentos', 'Outros'], visibleCatIcons: {},
-  visibleGastosFix: [], customCats: [],
-};
+const finance = { visibleCats: ['Alimentação', 'Lazer', 'Investimentos', 'Outros'], visibleGastosFix: [], customCats: [] };
 const compra = {
   _id: 't1', descricao: 'Padaria', tipo: 'despesa', direcao: 'saida', origem: 'pluggy',
   categoria: 'Alimentação', valor: 20, data_hora: '2026-05-10T00:00:00.000Z',
 };
 
-function montar(transacao = compra) {
-  const props = { onSalvar: vi.fn(), onFechar: vi.fn(), notify: vi.fn() };
+function montar(lancamento = compra) {
+  const props = { aoSalvar: vi.fn(), aoFechar: vi.fn() };
   render(
     <FinanceContext.Provider value={finance}>
-      <EditarTransacaoModal transacao={transacao} {...props} />
+      <EditarLancamento lancamento={lancamento} {...props} />
     </FinanceContext.Provider>,
   );
   return { user: userEvent.setup(), ...props };
 }
 const salvar = (user) => user.click(screen.getByRole('button', { name: 'Salvar' }));
 
-describe('EditarTransacaoModal', () => {
+describe('EditarLancamento', () => {
   it('altera só a categoria', async () => {
-    const { user, onSalvar } = montar();
+    const { user, aoSalvar } = montar();
     await user.selectOptions(screen.getByLabelText('Categoria'), 'Lazer');
     await salvar(user);
-    expect(onSalvar).toHaveBeenCalledWith({ categoria: 'Lazer' });
+    expect(aoSalvar).toHaveBeenCalledWith({ categoria: 'Lazer' });
   });
 
   it('marca uma despesa como transferência', async () => {
-    const { user, onSalvar } = montar();
+    const { user, aoSalvar } = montar();
     await user.selectOptions(screen.getByLabelText('Tipo'), 'Transferência');
     expect(screen.getByText('Não conta como receita nem despesa.')).toBeInTheDocument();
     await salvar(user);
-    expect(onSalvar).toHaveBeenCalledWith({ tipo: 'transferencia', categoria: 'Transferência' });
+    expect(aoSalvar).toHaveBeenCalledWith({ tipo: 'transferencia', categoria: 'Transferência' });
   });
 
   it('desmarca a transferência e volta para despesa', async () => {
-    const { user, onSalvar } = montar({ ...compra, tipo: 'transferencia', categoria: 'Transferência' });
+    const { user, aoSalvar } = montar({ ...compra, tipo: 'transferencia', categoria: 'Transferência' });
     await user.selectOptions(screen.getByLabelText('Tipo'), 'Despesa');
     await salvar(user);
-    expect(onSalvar).toHaveBeenCalledWith({ tipo: 'despesa', categoria: 'Outros' });
+    expect(aoSalvar).toHaveBeenCalledWith({ tipo: 'despesa', categoria: 'Outros' });
   });
 
   it('salvar sem mudar nada apenas fecha', async () => {
-    const { user, onSalvar, onFechar } = montar();
+    const { user, aoSalvar, aoFechar } = montar();
     await salvar(user);
-    expect(onSalvar).not.toHaveBeenCalled();
-    expect(onFechar).toHaveBeenCalledOnce();
+    expect(aoSalvar).not.toHaveBeenCalled();
+    expect(aoFechar).toHaveBeenCalledOnce();
   });
 
-  it('recusa valor zerado', async () => {
-    const { user, onSalvar, notify } = montar();
+  it('recusa valor zerado e diz isso junto do campo', async () => {
+    const { user, aoSalvar } = montar();
     await user.clear(screen.getByLabelText('Valor (R$)'));
     await salvar(user);
-    expect(onSalvar).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith('Informe um valor maior que zero', 'error');
-  });
-
-  it('mantém o foco do teclado dentro do diálogo', async () => {
-    const { user } = montar();
-    screen.getByRole('button', { name: 'Salvar' }).focus();
-    await user.tab();
-    expect(screen.getByRole('button', { name: 'Fechar' })).toHaveFocus();
-    await user.tab({ shift: true });
-    expect(screen.getByRole('button', { name: 'Salvar' })).toHaveFocus();
+    expect(aoSalvar).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Valor (R$)')).toHaveAccessibleDescription('Digite um valor maior que zero.');
   });
 
   it('preserva categoria que não está mais entre as opções', () => {

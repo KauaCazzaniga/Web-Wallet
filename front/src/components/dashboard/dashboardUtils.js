@@ -1,5 +1,5 @@
-// Utilitários compartilhados do Dashboard
-// Funções puras, constantes e helpers — sem imports de React
+// Categorias, orçamento, dinheiro e datas usados em todas as telas
+// (a pasta guarda o nome da tela antiga). Funções puras, sem imports de React
 
 import { resolverGastoFixo } from '../../constants/gastosFixos';
 import { resolverCategoria } from '../../utils/categorizador';
@@ -8,24 +8,6 @@ import { CATEGORIA_TRANSFERENCIA, valorComoDespesa } from '../../utils/movimento
 import { dataCivil } from '../../utils/transaction';
 
 // ── Constantes ────────────────────────────────────────────────
-export const ITEMS_POR_PAGINA = 15;
-
-export const EMPTY_RESUMO_MES = {
-  saldo_inicial: 0,
-  total_receitas: 0,
-  total_despesas: 0,
-  resultado: 0,
-  saldo_atual: 0,
-};
-
-export const EMPTY_IMPORT_STATE = {
-  banco: null,
-  periodo: { inicio: null, fim: null },
-  transacoes: [],
-  total_transacoes: 0,
-  observacoes: null,
-};
-
 export const CAT_ICONS = {
   'Alimentação': '🍔',
   'Transporte': '🚗',
@@ -51,7 +33,7 @@ export const CATS = Object.keys(CAT_ICONS);
  * vale junto do tipo transferência, então não pode aparecer na Nova Transação (viraria
  * despesa) nem entre as categorias editáveis das Configurações.
  */
-export const ICONE_TRANSFERENCIA = '🔁';
+const ICONE_TRANSFERENCIA = '🔁';
 
 /**
  * Chave do limite único do mês da casa, guardada junto dos limites por categoria: assim ela herda o mês
@@ -77,26 +59,6 @@ export const LIMITE_DO_MES = '__total__';
  */
 export const ehCategoriaDeGasto = (categoria) =>
   ![CATEGORIA_INVESTIMENTO, CATEGORIA_TRANSFERENCIA].includes(String(categoria ?? ''));
-
-/**
- * Gasto do mês por categoria, já com as regras de agrupamento do orçamento:
- * assinaturas colapsam em "Assinaturas Online", estornos abatem e aportes ficam de fora.
- *
- * @param {Array<{tipo?: string, categoria?: string, valor?: number}>} transacoes
- * @returns {Record<string, number>}
- */
-export const agregarGastosPorCategoria = (transacoes) => {
-  const result = {};
-  if (!Array.isArray(transacoes)) return result;
-  transacoes.forEach((t) => {
-    if (t?.tipo !== 'despesa' || !ehCategoriaDeGasto(t.categoria)) return;
-    const cat = String(t.categoria || '').startsWith('assinaturas.')
-      ? 'Assinaturas Online'
-      : t.categoria;
-    result[cat] = (result[cat] || 0) + valorComoDespesa(t);
-  });
-  return result;
-};
 
 /**
  * Total de despesa que o orçamento mensal cobre. Transferências já ficam de fora pelo tipo;
@@ -126,38 +88,6 @@ export const limitesOrcaveis = (limites) => {
     result[cat] = (result[cat] || 0) + Number(valor || 0);
   });
   return result;
-};
-
-/** Categorias de renda: um gasto nelas é engano de classificação e não ganha linha própria. */
-const SEM_LINHA_PROPRIA = ['Salário', 'Receita'];
-
-/**
- * Divide a quebra por categoria de modo que a soma das linhas seja sempre o total de despesas: o que
- * está oculto, ou não tem linha própria, vai somado em `semLinha`.
- *
- * @param {object} p
- * @param {Record<string, number>} p.gastos  - de `agregarGastosPorCategoria`
- * @param {Record<string, number>} p.limites - de `limitesOrcaveis`
- * @param {string[]} p.ocultas               - categorias padrão ocultas
- * @param {string[]} p.fixas                 - `gastos_fixos.*` com linha no grupo de gastos fixos
- * @param {string[]} p.personalizadas        - com linha no grupo de personalizados
- * @returns {{ comLinha: string[], semLinha: { gasto: number, meta: number, categorias: string[] } }}
- */
-export const montarQuebra = ({ gastos, limites, ocultas = [], fixas = [], personalizadas = [] }) => {
-  const agrupadas = new Set([...fixas, ...personalizadas]);
-  const restantes = [...new Set([...Object.keys(gastos), ...Object.keys(limites)])].filter((c) => !agrupadas.has(c));
-  const temLinha = (c) =>
-    !ocultas.includes(c) && !SEM_LINHA_PROPRIA.includes(c) && !c.startsWith('gastos_fixos.');
-
-  const comLinha = restantes.filter(temLinha);
-  const semLinha = { gasto: 0, meta: 0, categorias: [] };
-  restantes.filter((c) => !temLinha(c)).forEach((c) => {
-    if (!gastos[c] && !limites[c]) return;
-    semLinha.gasto += Number(gastos[c] || 0);
-    semLinha.meta += Number(limites[c] || 0);
-    semLinha.categorias.push(c);
-  });
-  return { comLinha, semLinha };
 };
 
 // ── Formatação ────────────────────────────────────────────────

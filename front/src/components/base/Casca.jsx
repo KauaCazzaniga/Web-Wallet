@@ -11,7 +11,6 @@ const Fundo = styled.div`
   min-height: 100vh; background: var(--fundo); color: var(--texto);
   font: 400 var(--t-corpo) / 1.5 var(--f-texto); font-variant-numeric: tabular-nums;
   padding-bottom: 96px;
-  p { margin: 0; }
   @media (max-width: 760px) { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
 `;
 const Conteudo = styled.main`
@@ -20,12 +19,12 @@ const Conteudo = styled.main`
   @media (max-width: 760px) { padding-inline: 18px; }
 `;
 
-/** @param {{ titulo: string, aoLancar?: () => void }} props */
-export default function Casca({ titulo, aoLancar, children }) {
+/** @param {{ titulo: string }} props */
+export default function Casca({ titulo, children }) {
   useEffect(() => { document.title = `${titulo} · Waltrix`; }, [titulo]);
   return (
     <Fundo>
-      <Navegacao aoLancar={aoLancar} />
+      <Navegacao />
       <Conteudo id="conteudo" tabIndex={-1}>{children}</Conteudo>
     </Fundo>
   );

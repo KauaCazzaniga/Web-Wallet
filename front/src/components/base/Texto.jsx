@@ -13,6 +13,10 @@ export const TituloSecao = styled.h2`
 export const Nota = styled.p`
   margin: 0; font-size: var(--t-mini); line-height: 1.5; color: var(--apagado); max-width: 62ch;
 `;
+/** Erro de um formulário. Usar com `role="alert"`. */
+export const Erro = styled.p`
+  margin: var(--e2) 0 0; font-size: var(--t-mini); font-weight: 700; line-height: 1.5; color: var(--negativo);
+`;
 /** Dinheiro e nomes em destaque. Nunca quebra no meio do valor. */
 export const Valor = styled.span`
   font-family: var(--f-titulo); font-weight: 500; color: var(--titulo); white-space: nowrap;

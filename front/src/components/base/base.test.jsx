@@ -115,10 +115,11 @@ describe('Navegacao', () => {
     expect(screen.getByTestId('endereco')).toHaveTextContent('/login');
   });
 
-  it('"Lançar" fora da tela de lançamentos abre o formulário lá', async () => {
-    renderizar(<Navegacao />, { rota: '/relatorios' });
+  it('"Lançar" abre o formulário em qualquer tela, com uma data do mês aberto', async () => {
+    renderizar(<Navegacao />, { rota: '/relatorios?mes=2026-02' });
     await userEvent.click(screen.getByRole('button', { name: 'Lançar' }));
-    expect(screen.getByTestId('endereco')).toHaveTextContent('/lancamentos');
+    expect(screen.getByRole('dialog', { name: 'Novo lançamento' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Data').value).toMatch(/^2026-02-/);
   });
 });
 
