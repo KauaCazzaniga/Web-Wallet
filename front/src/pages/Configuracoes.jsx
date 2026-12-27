@@ -15,7 +15,7 @@ import Casca from '../components/base/Casca';
 import { TituloTela } from '../components/base/Texto';
 import AvisoFalha from '../components/ui/AvisoFalha';
 import { rotuloTipo } from '../utils/movimentos';
-import { CAT_ICONS, competenciaHoje, ehCategoriaDeGasto, formatarCompetencia } from '../components/dashboard/dashboardUtils';
+import { CAT_ICONS, LIMITE_DO_MES, competenciaHoje, ehCategoriaDeGasto, formatarCompetencia } from '../components/dashboard/dashboardUtils';
 import { resolverCategoria } from '../utils/categorizador';
 import { GASTOS_FIXOS, GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
 
@@ -1066,7 +1066,8 @@ function ExportSection() {
       const [{ limites }, { investimentos }] = await Promise.all([obterExtrato(hoje), listarInvestimentos()]);
       const metas = {};
       const gastosFixosMetas = {};
-      Object.entries(limites).forEach(([categoria, valor]) => {
+      const { [LIMITE_DO_MES]: limiteDoMes = null, ...porCategoria } = limites;
+      Object.entries(porCategoria).forEach(([categoria, valor]) => {
         if (categoria.startsWith(GASTOS_FIXOS_PREFIX)) {
           gastosFixosMetas[categoria.slice(GASTOS_FIXOS_PREFIX.length)] = valor;
         } else {
@@ -1077,6 +1078,7 @@ function ExportSection() {
         exportedAt: new Date().toISOString(),
         periodo: { de: fromMonth, ate: toMonth },
         transacoes: txs.map(t => ({ ...t, categoria: resolverCategoria(t.categoria) })),
+        limiteDoMes,
         metas,
         gastosFixosMetas,
         investimentos: investimentos || [],

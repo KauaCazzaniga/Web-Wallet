@@ -100,7 +100,7 @@ describe('Contas de cada um', () => {
     const dela = within(screen.getByRole('region', { name: 'Contas de Bia' }));
     expect(await dela.findByText(/Conjunta/)).toBeInTheDocument();
     expect(dela.queryByRole('checkbox')).not.toBeInTheDocument();
-    await user.click(minhas.getByRole('checkbox', { name: 'Conta conjunta' }));
+    await user.click(minhas.getByRole('checkbox', { name: 'Conta conjunta: Banco A, final 11' }));
     await waitFor(() => expect(minhas.getByRole('checkbox')).toBeChecked());
     expect(de(chamadas, 'PATCH')[0].corpo).toEqual({ conjunta: true });
   });

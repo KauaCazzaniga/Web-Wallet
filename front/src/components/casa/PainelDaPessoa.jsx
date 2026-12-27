@@ -8,7 +8,7 @@ import { CreditCard, Landmark } from 'lucide-react';
 import Avatar from '../base/Avatar';
 import { Item, Lista } from '../base/Lista';
 import Painel from '../base/Painel';
-import { Nota, TituloSecao } from '../base/Texto';
+import { Nota, SoLeitor, TituloSecao } from '../base/Texto';
 import { useAviso } from '../../contexts/AvisoContext';
 import { marcarConjunta } from '../../services/espaco';
 import { formatarMomento } from '../../utils/contas';
@@ -75,7 +75,10 @@ export default function PainelDaPessoa({ pessoa, outra, contas, carregando, aoMu
                     type="checkbox" checked={Boolean(c.conjunta)} disabled={salvando === c._id}
                     onChange={(e) => marcar(c, e.target.checked)}
                   />
-                  <span>{c.tipo === 'cartao' ? 'Cartão conjunto' : 'Conta conjunta'}</span>
+                  <span>
+                    {c.tipo === 'cartao' ? 'Cartão conjunto' : 'Conta conjunta'}
+                    <SoLeitor>: {c.banco || c.nome}{c.numeroFinal && `, final ${c.numeroFinal}`}</SoLeitor>
+                  </span>
                 </Marcar>
               )}
               {c.repetida && pessoa.voce && (

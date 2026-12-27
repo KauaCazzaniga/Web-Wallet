@@ -10,7 +10,7 @@ import { ThemeContext } from '../contexts/ThemeContext';
 import { FinanceContext } from '../context/FinanceContext';
 import api from '../services/api';
 import { esquecerExtratos } from '../services/extratos';
-import { competenciaHoje } from '../components/dashboard/dashboardUtils';
+import { LIMITE_DO_MES, competenciaHoje } from '../components/dashboard/dashboardUtils';
 import { shiftMonthKey } from '../utils/relatorioCalc';
 import Configuracoes from './Configuracoes';
 
@@ -120,6 +120,30 @@ describe('Exportação', () => {
     const rotas = api.get.mock.calls.map(([url]) => url);
     expect(rotas).toEqual(expect.arrayContaining([`/wallet/extrato/${anterior}`, `/wallet/extrato/${atual}`]));
     expect(rotas).not.toContain(`/wallet/extrato/${futuro}`);
+  });
+
+  it('no backup, o limite do mês sai à parte e não como categoria', async () => {
+    api.get.mockImplementation(async (url) => {
+      if (url === '/wallet/meses') return { data: { meses: [atual] } };
+      if (url === '/investments') return { data: { investimentos: [] } };
+      return { data: { transacoes: [], limites: { [LIMITE_DO_MES]: 4000, Lazer: 300 } } };
+    });
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    const clique = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const user = await abrir('Exportar dados');
+    const baixar = await screen.findByRole('button', { name: /Baixar JSON/ });
+    await waitFor(() => expect(baixar).toBeEnabled());
+    await user.click(baixar);
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
+    clique.mockRestore();
+    const texto = await new Promise((ler) => {
+      const leitor = new FileReader();
+      leitor.onload = () => ler(leitor.result);
+      leitor.readAsText(URL.createObjectURL.mock.calls[0][0]);
+    });
+    expect(JSON.parse(texto.replace(/^\uFEFF/, ''))).toMatchObject({ limiteDoMes: 4000, metas: { Lazer: 300 } });
+    expect(texto).not.toContain(LIMITE_DO_MES);
   });
 
   it('não gera arquivo incompleto quando um mês falha', async () => {
