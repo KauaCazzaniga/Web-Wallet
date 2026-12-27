@@ -5,6 +5,12 @@ compõem componentes.
 
 ## Arquivos
 
+### `Inicio.jsx` (`/`, só para quem não entrou)
+
+A página pública. Quem já entrou vai direto ao Mês, sem vê-la (`ForaDaSessao`, em `App.jsx`). Só leva a `/login` e à
+explicação do convite: **nenhum caminho para cadastro aberto** (EC-12). Não chama o servidor. Blocos em
+`components/inicio`; cores em `styles/EstiloPublico`, sempre claras.
+
 ### `Mes.jsx` (`/mes`, a principal)
 
 Responde quanto ainda dá para gastar. A página só busca, filtra e distribui: **toda conta fica em `utils/mes`** e
@@ -72,8 +78,7 @@ Quanto gastamos, em quê e quem, em 3, 6 ou 12 meses. Contas em `utils/relatorio
 
 ### `Login.jsx`, `Register.jsx`, `VerifyEmail.jsx`, `ForgotPassword.jsx`
 
-Telas de fora do app, montadas com `components/entrada` (`Moldura` e os campos de e-mail, senha e código). **Não existe
-página pública:** `/` leva ao Mês com sessão aberta e a Entrar sem ela.
+Telas de fora do app, montadas com `components/entrada` (`Moldura` e os campos de e-mail, senha e código).
 
 - **Entrar** volta à rota pedida ou ao convite em aberto (`destinoAposEntrar`). `needsVerification` da resposta, e não
   o texto do erro, é o que oferece confirmar o e-mail.

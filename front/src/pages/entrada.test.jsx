@@ -1,5 +1,5 @@
 // Testes: entrar no Waltrix, com o app inteiro (rotas e sessão reais, API simulada)
-// Domínio: Auth: cadastro só com convite (EC-12), código por e-mail, troca de senha; e "/" sem página pública.
+// Domínio: Auth: cadastro só com convite (EC-12), código por e-mail, troca de senha; e quem já entrou não volta às telas de fora.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -120,9 +120,9 @@ describe('Sem convite', () => {
   });
 });
 
-describe('Endereço "/"', () => {
-  it('sem sessão leva a Entrar', async () => {
-    abrir('/');
+describe('Endereços de fora do app', () => {
+  it('sem sessão, um endereço que não existe leva a Entrar', async () => {
+    abrir('/endereco-que-nao-existe');
     await titulo('Entrar');
     expect(window.location.pathname).toBe('/login');
   });

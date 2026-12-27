@@ -7,6 +7,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { EspacoProvider } from './contexts/EspacoContext';
 import { AvisoProvider } from './contexts/AvisoContext';
 import EstiloGlobal from './styles/EstiloGlobal';
+import EstiloPublico from './styles/EstiloPublico';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { FinanceProvider } from './context/FinanceContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -14,6 +15,7 @@ import CarregandoPagina from './components/CarregandoPagina';
 import { carregarPagina } from './utils/carregarPagina';
 
 // Cada página é um pedaço próprio, baixado ao entrar na rota.
+const Inicio = lazy(carregarPagina(() => import('./pages/Inicio')));
 const Login = lazy(carregarPagina(() => import('./pages/Login')));
 const Register = lazy(carregarPagina(() => import('./pages/Register')));
 const ForgotPassword = lazy(carregarPagina(() => import('./pages/ForgotPassword')));
@@ -46,11 +48,11 @@ function FinanceGate({ children }) {
     );
 }
 
-/** "/" não é uma tela: leva ao Mês, ou a entrar. */
-function Inicio() {
+/** Quem já entrou vai ao Mês; os demais veem `children`. Espera a sessão ser lida, para nada piscar. */
+function ForaDaSessao({ children }) {
     const { authenticated, loading } = useContext(AuthContext);
     if (loading) return <CarregandoPagina />;
-    return <Navigate to={authenticated ? '/mes' : '/login'} replace />;
+    return authenticated ? <Navigate to="/mes" replace /> : children;
 }
 
 export default function App() {
@@ -64,7 +66,10 @@ export default function App() {
                     <AvisoProvider>
                         <ErrorBoundary>
                         <Routes>
-                            <Route path="/" element={<Inicio />} />
+                            <Route path="/" element={(
+                                // O estilo fica fora do Suspense: a espera já é clara, mesmo com o app no escuro.
+                                <ForaDaSessao><EstiloPublico />{tela('Inicio', <Inicio />)}</ForaDaSessao>
+                            )} />
                             <Route path="/login" element={tela('Login', <Login />)} />
                             <Route path="/register" element={tela('Register', <Register />)} />
                             <Route path="/forgot-password" element={tela('ForgotPassword', <ForgotPassword />)} />
@@ -85,7 +90,7 @@ export default function App() {
                             {/* Endereço antigo, guardado em favoritos e no app instalado */}
                             <Route path="/dashboard" element={<Navigate to="/mes" replace />} />
 
-                            <Route path="*" element={<Navigate to="/" replace />} />
+                            <Route path="*" element={<ForaDaSessao><Navigate to="/login" replace /></ForaDaSessao>} />
                         </Routes>
                         </ErrorBoundary>
                     </AvisoProvider>

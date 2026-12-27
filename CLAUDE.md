@@ -26,7 +26,9 @@ set monthly spending goals, import bank-statement PDFs via AI (Gemini/Groq/Mistr
 + local parser), manage recurring subscriptions, keep an investment portfolio, and track net-worth reports.
 Feito para um casal: cada pessoa entra com a própria conta e os dois veem tudo. Telas: **Mês** (`/mes`, a principal),
 **Lançamentos**, **Nossa casa** (`/casa`), **Assinaturas**, **Investimentos**, **Relatórios** e **Configurações**.
-O Dashboard foi substituído; `/dashboard` redireciona. Não há página pública: `/` leva a Mês ou a Entrar.
+O Dashboard foi substituído; `/dashboard` redireciona. `/` é a **página pública** (`pages/Inicio`) para quem não entrou e
+leva ao Mês quem entrou. **O cadastro continua fechado** (EC-12): ela leva a `/login` e explica o convite, sem link para
+`/register`. É sempre clara e bege, sem mudar o tema salvo (`styles/EstiloPublico`). Endereço que não existe leva a Mês ou a Entrar.
 
 ### DDD — main aggregates
 
@@ -75,7 +77,7 @@ Web-Wallet/
 │   ├── App.jsx                  # Router + providers (Theme > Auth > FinanceGate > Espaco > Aviso)
 │   ├── pages/                   # Mes, Lancamentos, Casa, AceitarConvite, Assinaturas, Relatorios,
 │   │                            #   Investimentos, Configuracoes, Login, Register, ForgotPassword,
-│   │                            #   VerifyEmail ("/" leva a Mês ou a Login)
+│   │                            #   VerifyEmail, Inicio (pública, em "/")
 │   ├── components/              # base/ (sistema visual), mes/, lancamentos/, casa/, investimentos/, relatorios/,
 │   │                            #   assinaturas/, ajustes/ (Configurações), entrada/ (telas sem sessão)
 │   ├── styles/                  # tokens.js (cores, raios, espaços, tipografia), EstiloGlobal.jsx

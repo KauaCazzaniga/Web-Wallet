@@ -37,6 +37,14 @@ Três escolhas independentes, cada uma num lugar:
 - Tipografia: `--f-titulo` (Outfit: títulos e valores), `--f-texto` (Nunito); `--t-mini` 14, `--t-corpo` 16,
   `--t-destaque` 18, `--t-h2` 22, `--t-h1` 32, `--t-livre` 76. **Nada menor que 14 px**, salvo o rótulo da barra inferior.
 
+## Página pública (`PUBLICO` e `EstiloPublico.jsx`)
+
+- `PUBLICO.claro` traz os beges de quem ainda não entrou: fundo, superfície, `--areia` (faixa e mesa), trilho, linha, contorno,
+  a ação na cor do título e as cores de café da ilustração. Exceção à regra do par no escuro: a página é sempre clara.
+- `EstiloPublico` é montado só na rota `/`, para visitante. Enquanto está na tela, vence tema e jeito no `<html>` (fundo ao puxar,
+  `color-scheme`, rolagem, foco). Não toca em `data-tema` nem no `localStorage`. `NEUTROS` e `JEITOS` não mudam.
+- `--apagado` não vai sobre `vivo` (4,2:1), e bege novo não pode puxar para o amarelo (há teste).
+
 ## Regras
 
 - O escuro é grafite neutro nos dois jeitos: a cor vem das pessoas, da ação e da mistura, nunca do fundo.

@@ -43,5 +43,6 @@ Exporta também `prefereMovimentoReduzido()` (leitura síncrona) e
   um por tela; `comMouse` e `comMovimento` envolvem a regra na media query certa.
 - `ponteiro.js` publica a posição em `--x`/`--y`: ao tocar, em todo `button` e `a`; ao mover, só em `[data-brilho]`.
   Um ouvinte para o app, ligado em `main.jsx`. Sem ele (testes), o CSS cai no centro do elemento.
+- Entrada ao rolar só existe na página pública (`aoRolar`, em `components/inicio/base`), com `animation-timeline: view()`.
 - `useDeslizar.js`: a marca do `Segmento` desliza da opção anterior até a nova (FLIP com Web Animations).
 - Hover sempre dentro de `(hover: hover)`: no celular ele gruda depois do toque. `EASE_CSS.mola` só em peça pequena.

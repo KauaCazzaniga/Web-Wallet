@@ -88,6 +88,21 @@ Recebem contas prontas de `utils/mes`; nenhum soma lançamento por conta própri
 Telas sem sessão. `Moldura { titulo }` (marca, fundo e título da aba) e `campos.jsx`: `CampoEmail`, `CampoSenha`
 e `CampoCodigo`. `Rodape` agrupa os links do fim.
 
+## `inicio/`: a página pública
+
+| Arquivo | O que faz |
+|---|---|
+| `base` | tipografia da página, `Largura`, os botões `Cheio` e `Quieto` (sobre `Botao`) e `aoRolar`, a entrada ligada à rolagem, só em CSS |
+| `Topo` / `Rodape` | marca, Entrar e "Recebi um convite"; o lembrete de que o cadastro é por convite |
+| `Abertura` / `Mesa` | a pergunta em letra grande e a ilustração em SVG: os pires são os dois círculos do sistema |
+| `Conversa`, `ComoFunciona`, `MesNoPapel` | perguntas com resposta, do convite aos gastos, e o mês em um cupom |
+| `RegrasDaCasa` | o que cada um vê e controla. Cada frase é uma regra EC do servidor: mudou a regra, muda o texto |
+| `Chamada` | Entrar e a explicação do convite (`#convite`) |
+| `exemplo.js` | o casal e os valores fictícios. Único lugar com nome de pessoa no código |
+
+Nenhum link leva a `/register` (EC-12, há teste). Afirmação nova só com o código que a comprova; sem depoimento, número de
+usuários ou preço. `aoRolar` usa `animation-timeline: view()`: sem suporte, ou com movimento reduzido, o bloco já está visível.
+
 ## `assinaturas/`
 
 | Componente | O que faz |

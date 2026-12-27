@@ -1,7 +1,7 @@
 // Contraste AA dos tokens, nos dois jeitos e nos dois temas: 4,5:1 para texto e 3:1 para contorno de
 // controle e marca de gráfico.
 import { describe, it, expect } from 'vitest';
-import { JEITOS, MISTURA, NEUTROS, PESSOAS, TINTA } from './tokens';
+import { JEITOS, MISTURA, NEUTROS, PESSOAS, PUBLICO, TINTA } from './tokens';
 
 const luminancia = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -57,6 +57,30 @@ const matiz = (hex) => {
   const setor = maior === r ? ((g - b) / croma) % 6 : maior === g ? (b - r) / croma + 2 : (r - g) / croma + 4;
   return (setor * 60 + 360) % 360;
 };
+
+describe('beges da página pública', () => {
+  const p = { ...NEUTROS.claro, ...PUBLICO.claro };
+  const bases = ['fundo', 'superficie', 'areia', 'trilho'];
+  it.each(bases)('todo texto tem 4,5:1 sobre %s, e o contorno, 3:1', (base) => {
+    for (const cor of [p.titulo, p.texto, p.apagado, p.acao, PESSOAS.claro.azul.texto, PESSOAS.claro.rosa.texto]) {
+      expect(contraste(cor, p[base])).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contraste(p.contorno, p[base])).toBeGreaterThanOrEqual(3);
+  });
+  it('o texto do botão tem 4,5:1, e os valores passam sobre a cor de cada pessoa', () => {
+    expect(contraste(p.acaoTexto, p.acao)).toBeGreaterThanOrEqual(4.5);
+    for (const tom of ['azul', 'rosa']) {
+      expect(contraste(p.texto, PESSOAS.claro[tom].vivo)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('nenhum bege puxa para o amarelo', () => {
+    const beges = [...bases, 'linha', 'contorno'].map((nome) => p[nome]);
+    for (const [r, g, b] of beges.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)))) {
+      // Matiz abaixo de 35 graus: o verde fica mais perto do azul do que do vermelho, ou no meio.
+      expect((60 * (g - b)) / (r - b)).toBeLessThan(35);
+    }
+  });
+});
 
 describe.each(['claro', 'escuro'])('mistura — tema %s', (tema) => {
   const m = MISTURA[tema];
