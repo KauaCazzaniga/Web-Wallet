@@ -25,6 +25,7 @@ import { useEspaco } from '../contexts/EspacoContext';
 import { marcaTexto } from '../motion/efeitos';
 import { aoLimparExtratos } from '../services/extratos';
 import { listarInvestimentos, obterAportesPorCompetencia, obterConfigInvestimento, removerInvestimento } from '../services/investments';
+import { AMPLO } from '../styles/tokens';
 import { resumirCarteira, totalDoAtivo } from '../utils/investimentos';
 
 const Topo = styled.div`
@@ -43,6 +44,7 @@ const Colunas = styled.div`
   display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--e8); align-items: start;
   > div { display: grid; gap: var(--e7); }
   @media (max-width: 900px) { grid-template-columns: minmax(0, 1fr); gap: var(--e7); }
+  @media (min-width: ${AMPLO}) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
 `;
 
 export default function Investimentos() {

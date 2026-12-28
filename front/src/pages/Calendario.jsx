@@ -22,6 +22,7 @@ import { useEspaco } from '../contexts/EspacoContext';
 import { listarContas } from '../services/pluggy';
 import { getSubscriptions } from '../services/subscriptionService';
 import { listarVencimentos, marcarPago } from '../services/vencimentos';
+import { AMPLO } from '../styles/tokens';
 import { diaPorExtenso } from '../utils/lancamentos';
 import { recadosDoMes, resumirMural, tambemCaem } from '../utils/vencimentos';
 
@@ -38,9 +39,13 @@ const Colunas = styled.div`
   display: grid; grid-template: auto 1fr / minmax(0, 1.75fr) minmax(0, 1fr); gap: var(--e6) var(--e7); align-items: start;
   > :nth-child(2) { grid-area: 1 / 2 / span 2; }
   @media (max-width: 960px) { grid-template: none / minmax(0, 1fr); > :nth-child(2) { grid-area: auto; } }
+  @media (min-width: ${AMPLO}) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 `;
 const Lado = styled.div`display: grid; gap: var(--e6);`;
-const Mural = styled.ul`display: grid; gap: 24px; margin: 24px 0 0; padding: 0; list-style: none;`;
+const Mural = styled.ul`
+  display: grid; gap: 24px; margin: 24px 0 0; padding: 0; list-style: none;
+  @media (min-width: ${AMPLO}) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 20px; }
+`;
 const Cabeca = styled.div`display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--e3); min-height: 44px;`;
 
 const nomeDoMes = (mes) => new Date(Number(mes.slice(0, 4)), Number(mes.slice(5)) - 1, 1).toLocaleDateString('pt-BR', { month: 'long' });

@@ -32,6 +32,7 @@ import { useTransactions } from '../hooks/useTransactions';
 import { useTrocaDeCategoria } from '../hooks/useTrocaDeCategoria';
 import { linhaViva } from '../motion/efeitos';
 import { limparExtratos } from '../services/extratos';
+import { AMPLO } from '../styles/tokens';
 import { getSubscriptions } from '../services/subscriptionService';
 import { calcularTotais } from '../utils/movimentos';
 import {
@@ -55,9 +56,20 @@ const Heroi = styled.section`
 const Colunas = styled.div`
   display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: var(--e8);
   @media (max-width: 900px) { grid-template-columns: minmax(0, 1fr); gap: var(--e7); }
+  @media (min-width: ${AMPLO}) { display: contents; }
 `;
-const Principal = styled.div`display: grid; gap: var(--e7); align-content: start;`;
-const Lado = styled.div`display: grid; gap: 36px; align-content: start;`;
+/** Na tela grande, o que está nas contas sobe para o lado do resumo, e gastos e lançamentos dividem a linha de baixo. */
+const Painel = styled.div`
+  @media (min-width: ${AMPLO}) { display: grid; grid-template: auto 1fr / minmax(0, 1fr) clamp(350px, 22vw, 420px); gap: 0 var(--e8); }
+`;
+const Principal = styled.div`
+  display: grid; gap: var(--e7); align-content: start;
+  @media (min-width: ${AMPLO}) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e8); > :only-child { grid-column: 1 / -1; } }
+`;
+const Lado = styled.div`
+  display: grid; gap: 36px; align-content: start;
+  @media (min-width: ${AMPLO}) { grid-area: 1 / 2 / span 2; padding-top: var(--e5); }
+`;
 const Cabecalho = styled.div`
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--e3) var(--e5); margin-bottom: var(--e4);
 `;
@@ -147,7 +159,7 @@ export default function Mes() {
       )}
 
       {temDados && !carregando && (
-        <>
+        <Painel>
           <Heroi aria-label="Resumo do mês">
             <div>
               <QuantoResta conta={conta} pago={divisao.pago} pessoas={pessoas} mes={mes} hoje={hoje} aoDefinirLimite={() => setDefinindoLimite(true)} />
@@ -234,7 +246,7 @@ export default function Mes() {
               )}
             </Lado>
           </Colunas>
-        </>
+        </Painel>
       )}
 
       {troca.dialogo}

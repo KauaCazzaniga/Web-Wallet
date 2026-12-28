@@ -4,7 +4,7 @@
 // Depende de: EspacoContext, hooks/useSincronizacaoBancaria, components/casa
 
 import React from 'react';
-import styled from 'styled-components';
+import styled, { css } from 'styled-components';
 import Casca from '../components/base/Casca';
 import { TituloTela } from '../components/base/Texto';
 import AvisoFalha from '../components/ui/AvisoFalha';
@@ -17,12 +17,29 @@ import SairDaCasa from '../components/casa/SairDaCasa';
 import { useEspaco } from '../contexts/EspacoContext';
 import { useSincronizacaoBancaria } from '../hooks/useSincronizacaoBancaria';
 import { limparExtratos } from '../services/extratos';
+import { AMPLO } from '../styles/tokens';
 
 const Topo = styled.div`padding: 28px 0 var(--e5); > p { max-width: 70ch; margin-top: 6px; text-wrap: pretty; }`;
 const Grade = styled.div`
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;
   > .larga { grid-column: 1 / -1; }
+  /* As duas pessoas, lado a lado, têm a mesma altura, mesmo que uma tenha menos bancos. */
+  ${(p) => p.$dois && css`> :nth-child(-n + 2) { display: grid; }`}
   @media (max-width: 760px) { grid-template-columns: minmax(0, 1fr); }
+  /*
+   * Na tela grande, as duas pessoas lado a lado, da mesma altura, e uma pilha debaixo de cada uma, para nenhum cartão
+   * ficar largo e vazio. A última linha é elástica: é ela que absorve a diferença de altura, sem abrir vão entre cartões.
+   */
+  @media (min-width: ${AMPLO}) {
+    align-items: start;
+    > .larga { grid-column: auto; }
+    ${(p) => p.$dois && css`
+      grid-template-rows: repeat(3, auto) 1fr;
+      > :nth-child(-n + 2) { align-self: stretch; }
+      > :nth-child(3) { grid-area: 2 / 1; } > :nth-child(4) { grid-area: 2 / 2 / span 2; }
+      > :nth-child(5) { grid-area: 3 / 1 / span 2; } > :nth-child(6) { grid-area: 4 / 2; }
+    `}
+  }
 `;
 
 export default function Casa() {
@@ -41,9 +58,11 @@ export default function Casa() {
         </p>
       </Topo>
       {falhou && <AvisoFalha onTentar={recarregar}>Não foi possível carregar quem está na casa.</AvisoFalha>}
+      {!carregando && banco.erroContas && (
+        <div style={{ marginBottom: 20 }}><AvisoFalha onTentar={banco.recarregarContas}>Não foi possível carregar as contas.</AvisoFalha></div>
+      )}
       {carregando ? <p role="status">Carregando a casa…</p> : (
-        <Grade>
-          {banco.erroContas && <div className="larga"><AvisoFalha onTentar={banco.recarregarContas}>Não foi possível carregar as contas.</AvisoFalha></div>}
+        <Grade $dois={temEspaco}>
           {pessoas.map((p) => (
             <div key={p.id} className={temEspaco ? '' : 'larga'}>
               <PainelDaPessoa

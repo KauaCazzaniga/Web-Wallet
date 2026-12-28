@@ -9,9 +9,11 @@ import { useEspaco } from '../../contexts/EspacoContext';
 import Avatar from './Avatar';
 import Botao from './Botao';
 import Campo from './Campo';
+import Casca from './Casca';
 import Dialogo from './Dialogo';
 import Navegacao from './Navegacao';
 import Segmento from './Segmento';
+import { AMPLO, LARGO, LARGURA } from '../../styles/tokens';
 
 vi.mock('../../services/api', () => ({
   default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn(), defaults: { headers: {} } },
@@ -120,6 +122,23 @@ describe('Navegacao', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Lançar' }));
     expect(screen.getByRole('dialog', { name: 'Novo lançamento' })).toBeInTheDocument();
     expect(screen.getByLabelText('Data').value).toMatch(/^2026-02-/);
+  });
+});
+
+describe('Casca', () => {
+  it('o conteúdo usa a tela do monitor, alinhado com o menu', () => {
+    renderizar(<Casca titulo="Mês"><p>corpo</p></Casca>);
+    const conteudo = getComputedStyle(screen.getByRole('main'));
+    const menu = getComputedStyle(screen.getByRole('banner'));
+    expect(conteudo.maxWidth).toBe(LARGURA.maxima);
+    expect(menu.maxWidth).toBe(conteudo.maxWidth);
+    // Num monitor de 1920 px, a largura máxima não pode voltar a deixar a tela com cara de celular.
+    expect(parseInt(LARGURA.maxima, 10) / 1920).toBeGreaterThan(0.9);
+  });
+
+  it('a coluna a mais só entra depois de o menu inteiro já caber no topo', () => {
+    expect(parseInt(AMPLO, 10)).toBeGreaterThan(parseInt(LARGO, 10));
+    expect(parseInt(AMPLO, 10)).toBeLessThan(1920);
   });
 });
 

@@ -68,7 +68,11 @@ Quatro escolhas independentes, cada uma num lugar:
   combinações: texto 4,5:1; contorno e marca 3:1. As cores das pessoas passaram no validador de
   daltonismo nos dois temas; ao mexer nelas, validar de novo.
 - Texto usa tinta de texto, não a cor da pessoa. A cor fica na marca ao lado.
-- Larguras: 760 px (barra inferior, uma coluna) e 1040 px (Nossa casa, Investimentos e Relatórios no topo).
+- Larguras (`tokens.js`): `CELULAR` 760 px (barra inferior, uma coluna), `LARGO` 1040 px (Nossa casa, Investimentos e Relatórios no
+  topo) e `AMPLO` 1600 px (monitor de mesa: cabe mais uma coluna).
+- **O site usa a tela toda.** Menu e conteúdo têm a mesma `LARGURA` (até 1888 px, com margem que cresce junto). Espaço que sobra vira
+  coluna, nunca texto nem cartão esticado: parágrafo segue com `max-width` em `ch`. A página pública tem largura própria.
+- Lista que aparece larga numa tela e estreita em outra se arruma por `@container`, e não pela tela (`lancamentos/ListaPorDia`).
 - Alvo de toque: 44 px. Animar só `transform` e `opacity`; barra é `scaleX`.
 - Resposta ao mouse e ao toque vem de `motion/efeitos.js` (`onda`, `linhaViva`, `comMouse`); não recriar por tela.
   Dentro de painel colorido, a linha acesa usa `--realce`, que o `Painel` define.

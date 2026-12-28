@@ -18,6 +18,7 @@ import Botao from './Botao';
 import NovoLancamento from '../lancamentos/NovoLancamento';
 import { comMouse, onda, riscar } from '../../motion/efeitos';
 import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
+import { LARGURA } from '../../styles/tokens';
 import { dataSugerida } from '../dashboard/dashboardUtils';
 
 const PRINCIPAIS = [
@@ -38,7 +39,7 @@ const desenhar = (icone) => createElement(icone, { size: 20, strokeWidth: 1.7, '
 
 const Barra = styled.header`
   position: relative; z-index: 300; display: flex; align-items: center; gap: var(--e5);
-  max-width: 1184px; margin: 0 auto; padding: 18px 32px; color: var(--texto);
+  max-width: ${LARGURA.maxima}; margin: 0 auto; padding: 18px ${LARGURA.margem}; color: var(--texto);
   font: 400 var(--t-corpo) / 1.5 var(--f-texto);
   @media (max-width: 760px) { padding: var(--e3) 18px; gap: var(--e3); > a { margin-right: auto; } }
 `;

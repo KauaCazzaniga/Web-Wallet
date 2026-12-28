@@ -1,11 +1,12 @@
 // Componente: Casca
 // Responsabilidade: a moldura de toda tela nova: navegação, largura, tipografia e espaço para a barra
 //   inferior. Define o título da aba.
-// Depende de: components/base/Navegacao, tokens (variáveis CSS)
+// Depende de: components/base/Navegacao, styles/tokens
 
 import React, { useEffect } from 'react';
 import styled from 'styled-components';
 import Navegacao from './Navegacao';
+import { LARGURA } from '../../styles/tokens';
 
 const Fundo = styled.div`
   min-height: 100vh; color: var(--texto);
@@ -20,7 +21,7 @@ const Fundo = styled.div`
   @media (max-width: 760px) { padding-bottom: calc(112px + var(--folga-da-previa, 0px) + env(safe-area-inset-bottom, 0px)); }
 `;
 const Conteudo = styled.main`
-  max-width: 1184px; margin: 0 auto; padding: 0 32px;
+  max-width: ${LARGURA.maxima}; margin: 0 auto; padding: 0 ${LARGURA.margem};
   &:focus { outline: none; }
   @media (max-width: 760px) { padding-inline: 18px; }
 `;

@@ -104,6 +104,9 @@ Suíte: `entrada.test.jsx`, com o `App` inteiro e só a API simulada, do link do
 ## Regras
 
 - **O mês aberto fica no endereço** (`hooks/useMesSelecionado`), não em contexto.
+- **A partir de 1600 px (`AMPLO`) cada tela ganha uma coluna**, com a mesma ordem de leitura do código: Mês sobe contas e faturas para
+  o lado do resumo; Lançamentos prende os filtros à esquerda; Calendário põe o mural em duas colunas; Nossa casa, uma pilha de cartões
+  debaixo de cada pessoa. Entre 760 e 1600 px, o desenho de sempre.
 - **Toda página de dentro começa por `<Casca titulo="...">`** (`components/base`): navegação, largura e título da
   aba. Nenhuma página tem menu próprio.
 - **Do Dashboard antigo:** lançar virou o botão "Lançar" de qualquer tela; importar, em Lançamentos; metas, no

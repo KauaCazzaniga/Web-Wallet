@@ -298,6 +298,8 @@ de fora por `escapar` e só usa as cores que recebe.
   `EstiloGlobal` publica tudo como variável CSS no `<html>`. **Ler `front/src/styles/CLAUDE.md` antes de criar tela.**
   Tema claro (padrão) ou escuro por aparelho; jeito azul ou rosa por pessoa (EC-11). Nunca escrever cor fora de
   `tokens.js`. O tema chega pelas variáveis: componente não lê `isDark`.
+- **Largura**: as telas de dentro usam a tela toda (`LARGURA` em `tokens.js`, a mesma no menu e no conteúdo) e ganham uma coluna a partir
+  de `AMPLO` (1600 px). Nunca pôr largura máxima própria na página. A página pública não segue isso.
 - **Componentes base** (`front/src/components/base`): toda página começa por `Casca`; botão, janela, campo, aviso e
   lista vêm daí. Alvo de toque de 44 px, contraste AA e foco visível são regra, não detalhe.
 - **A cor identifica a pessoa para os dois** (`corDe`, `utils/pessoas`), nunca sozinha: vem com inicial ou nome. Com uma cor

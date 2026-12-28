@@ -8,7 +8,7 @@ Tokens e regras em `styles/CLAUDE.md`. Tela nova usa estes; não criar botão, j
 
 | Componente | Uso |
 |---|---|
-| `Casca` `{ titulo }` | moldura da tela: navegação, largura, título da aba |
+| `Casca` `{ titulo }` | moldura da tela: navegação, largura (`LARGURA`, a mesma do menu), título da aba |
 | `Navegacao` | única navegação, com o "Lançar" (funciona em qualquer tela; com `?mes=` sugere uma data dele). Topo no computador, barra inferior até 760 px. Tela nova entra em `PRINCIPAIS` (as três da barra do celular) ou `DEMAIS` (dentro do "Mais"; com `topo`, também na barra do computador) |
 | `Botao` `$variante` | `principal` (uma por tela), `contorno` (padrão), `texto`, `perigo` (só excluir). `BotaoIcone` exige `aria-label` |
 | `Segmento` `{ rotulo, opcoes, valor, aoMudar }` | uma entre poucas opções à vista (`aria-pressed`) |
@@ -66,8 +66,8 @@ Recebem contas prontas de `utils/mes`; nenhum soma lançamento por conta própri
 
 | Componente | O que faz |
 |---|---|
-| `LinhaLancamento` | uma linha, na cor da dona. `acoes` são só da dona; `false` mantém a coluna vazia para alinhar com as outras |
-| `ListaPorDia` | agrupa por dia; `acoesDe(lancamento)` decide as ações |
+| `LinhaLancamento` | uma linha, na cor da dona. Com 1000 px ou mais de lista, vira tabela, com a conta em coluna própria. `acoes` são só da dona; `false` mantém a coluna vazia para alinhar com as outras |
+| `ListaPorDia` | agrupa por dia; é o `container` que diz à linha quanto espaço há; `acoesDe(lancamento)` decide as ações |
 | `DialogoCategoria` | troca em dois toques; na linha da outra pessoa explica o que ela permite |
 | `NovoLancamento` | gasto, receita ou aporte. Aporte exige destino (RW-1) |
 | `EditarLancamento` | envia **só os campos alterados** (RP-7), pelas regras de `utils/edicaoTransacao`. O PATCH não aceita `investimentoRef`, e a janela diz isso |

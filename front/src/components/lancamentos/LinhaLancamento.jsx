@@ -23,14 +23,24 @@ const Linha = styled.li`
   @media (max-width: 760px) {
     grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: 'quem oque valor' '. categoria acoes';
   }
+  /* Com espaço, vira tabela: a conta ganha coluna, e a categoria fica perto do nome. */
+  @container (min-width: 1000px) {
+    grid-template-columns: 32px minmax(0, 1.5fr) minmax(0, 1fr) 230px 130px ${(p) => (p.$comAcoes ? '88px' : '')};
+    grid-template-areas: 'quem oque conta categoria valor${(p) => (p.$comAcoes ? ' acoes' : '')}'; column-gap: var(--e5);
+  }
   > :first-child { grid-area: quem; }
 `;
 const OQue = styled.div`
   grid-area: oque; min-width: 0;
+  @container (min-width: 1000px) { display: contents; strong { grid-area: oque; } && small { grid-area: conta; color: var(--texto); } }
   strong { display: block; font: 500 var(--t-corpo) / 1.35 var(--f-titulo); color: var(--titulo); overflow-wrap: anywhere; }
   small { display: block; font-size: var(--t-mini); color: var(--apagado); }
 `;
-const Categoria = styled.div`grid-area: categoria; justify-self: end; @media (max-width: 760px) { justify-self: start; }`;
+const Categoria = styled.div`
+  grid-area: categoria; justify-self: end;
+  @media (max-width: 760px) { justify-self: start; }
+  @container (min-width: 1000px) { justify-self: start; }
+`;
 const Etiqueta = styled.button`
   display: inline-flex; align-items: center; gap: var(--e2); min-height: 44px; padding: 6px 14px; border: 0;
   border-radius: var(--raio); background: var(--acao-suave); color: var(--acao); text-align: left; cursor: pointer;

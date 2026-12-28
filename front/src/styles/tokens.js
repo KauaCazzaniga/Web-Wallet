@@ -108,6 +108,10 @@ export const COR_INICIAL = '#5aa5dc';
 export const CELULAR = '760px';
 /** Largura em que Nossa casa, Investimentos e Relatórios cabem no topo. */
 export const LARGO = '1040px';
+/** Largura em que cabe mais uma coluna: o monitor de mesa. Abaixo dela, a tela de sempre. */
+export const AMPLO = '1600px';
+/** Do menu e do conteúdo: quase a tela toda, com margem que cresce junto. Só num monitor gigante sobra lateral. */
+export const LARGURA = { maxima: '1888px', margem: 'clamp(32px, 3.4vw, 64px)' };
 
 /** Escala de espaço: --e1 a --e8. */
 export const ESPACOS = ['4px', '8px', '12px', '16px', '24px', '32px', '44px', '56px'];

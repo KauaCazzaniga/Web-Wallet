@@ -23,6 +23,8 @@ const Dia = styled.h3`
   `}
 `;
 const Lista = styled.ul`margin: 0; padding: 0; list-style: none;`;
+/** A linha se arruma pela largura da lista, e não da tela: a mesma lista aparece larga em Lançamentos e estreita no Mês. */
+const Dias = styled.div`container-type: inline-size;`;
 
 /** @param {{ lancamentos, contas, aoTrocarCategoria, acoesDe?: (l: object) => React.ReactNode }} props */
 export default function ListaPorDia({ lancamentos, contas = [], aoTrocarCategoria, acoesDe }) {
@@ -31,7 +33,7 @@ export default function ListaPorDia({ lancamentos, contas = [], aoTrocarCategori
   const contaPorId = useMemo(() => new Map(contas.map((c) => [String(c._id), c])), [contas]);
   const hoje = diaHoje();
 
-  return grupos.map(({ dia, itens }) => (
+  return <Dias>{grupos.map(({ dia, itens }) => (
     <section key={dia || 'sem-data'}>
       <Dia $hoje={dia === hoje}>{tituloDoDia(dia, hoje)}</Dia>
       <Lista>
@@ -43,5 +45,5 @@ export default function ListaPorDia({ lancamentos, contas = [], aoTrocarCategori
         ))}
       </Lista>
     </section>
-  ));
+  ))}</Dias>;
 }

@@ -29,6 +29,7 @@ import { useSincronizacaoBancaria } from '../hooks/useSincronizacaoBancaria';
 import { useTransactions } from '../hooks/useTransactions';
 import { useTrocaDeCategoria } from '../hooks/useTrocaDeCategoria';
 import { limparExtratos } from '../services/extratos';
+import { AMPLO } from '../styles/tokens';
 import { rotuloConta } from '../utils/contas';
 import { filtrarLancamentos } from '../utils/lancamentos';
 import { grupoDaCategoria, nomeDoGrupo, nomeDoMes } from '../utils/mes';
@@ -44,6 +45,14 @@ const Barra = styled.div`
 const Filtros = styled.div`
   display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: var(--e3); margin-bottom: var(--e4);
   @media (max-width: 760px) { grid-template-columns: 1fr 1fr; > :first-child { grid-column: 1 / -1; } }
+`;
+/** Na tela grande, o que filtra fica à esquerda e acompanha a rolagem: a lista ganha a altura toda. */
+const Painel = styled.div`
+  @media (min-width: ${AMPLO}) {
+    display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: var(--e8); align-items: start;
+    > :first-child { position: sticky; top: var(--e5); }
+    ${Filtros} { grid-template-columns: minmax(0, 1fr); gap: var(--e4); }
+  }
 `;
 const Resumo = styled.div`display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--e3); min-height: 44px;`;
 
@@ -115,6 +124,8 @@ export default function Lancamentos() {
         {outra && <Nota>Nos lançamentos de {outra.curto}, você pode trocar a categoria. Editar e excluir fica com quem lançou.</Nota>}
       </Topo>
 
+      <Painel>
+      <div>
       <Barra>
         <SeletorDeMes selecao={selecao} />
         <div>
@@ -149,7 +160,9 @@ export default function Lancamentos() {
           </select>
         </Campo>
       </Filtros>
+      </div>
 
+      <div>
       {erro && (
         <AvisoFalha onTentar={() => fetchMesSelecionado({ skipCache: true })} tentando={loadingMes}>
           {temDados ? `Não foi possível atualizar ${nome}. A lista abaixo é a última carregada.` : `Não foi possível carregar ${nome}.`}
@@ -177,6 +190,8 @@ export default function Lancamentos() {
           )}
         </>
       )}
+      </div>
+      </Painel>
 
       {troca.dialogo}
       {vendoAprendidas && <CategoriasAprendidas aoFechar={() => setVendoAprendidas(false)} />}

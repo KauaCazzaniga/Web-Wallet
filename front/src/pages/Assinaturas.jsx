@@ -20,6 +20,7 @@ import { diaHoje, fmtCurrency } from '../components/dashboard/dashboardUtils';
 import { useAviso } from '../contexts/AvisoContext';
 import { useEspaco } from '../contexts/EspacoContext';
 import { deleteSubscription, getSubscriptions, updateSubscription } from '../services/subscriptionService';
+import { AMPLO } from '../styles/tokens';
 import { estaAtiva, resumirAssinaturas } from '../utils/assinaturas';
 
 const Topo = styled.div`
@@ -30,6 +31,7 @@ const Colunas = styled.div`
   display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: var(--e8); align-items: start;
   > :first-child { grid-column: 2; }
   > :last-child { grid-column: 1; grid-row: 1; display: grid; gap: var(--e6); }
+  @media (min-width: ${AMPLO}) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
   @media (max-width: 900px) {
     grid-template-columns: minmax(0, 1fr); gap: var(--e6);
     > :first-child, > :last-child { grid-column: 1; grid-row: auto; }
