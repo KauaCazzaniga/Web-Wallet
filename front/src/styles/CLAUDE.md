@@ -38,6 +38,14 @@ Quatro escolhas independentes, cada uma num lugar:
 - Tipografia: `--f-titulo` (Outfit: títulos e valores), `--f-texto` (Nunito); `--t-mini` 14, `--t-corpo` 16,
   `--t-destaque` 18, `--t-h2` 22, `--t-h1` 32, `--t-livre` 76. **Nada menor que 14 px**, salvo o rótulo da barra inferior.
 
+## Ícone (`icone.js`)
+
+Dois "V", um de cada pessoa, que juntos formam o W. `iconeDaAba(paleta)` desenha o da aba: `EstiloDaCasa` o troca pela cor da casa, e
+dentro do SVG há uma versão para aba clara e outra para escura (quem decide é o aparelho). Sem cor, é igual a `public/favicon.svg`,
+e o teste confere. Os do celular são PNGs do mesmo desenho sobre um fundo claro: `apple-touch-icon` (iPhone, em `index.html`),
+`icon-192`, `icon-512` e `icon-maskable-512` (Android, no manifesto em `vite.config.js`). **Não mudam com a cor**: o aparelho guarda o
+ícone ao instalar. Mudou o desenho, refazer os PNGs.
+
 ## Cor da casa (`paleta.js` e `EstiloDaCasa.jsx`)
 
 - `paletaDaCasa(cor)` devolve as **mesmas variáveis** dos tokens, nos dois temas. Sem cor escolhida não publica nada, e o site é o

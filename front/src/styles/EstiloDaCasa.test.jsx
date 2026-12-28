@@ -86,6 +86,18 @@ describe('com a cor da casa', () => {
     expect([variavel('--p-azul-vivo'), variavel('--p-rosa-vivo')]).toEqual([escuro.pessoas.claro.vivo, escuro.pessoas.escuro.vivo]);
   });
 
+  it('o ícone da aba acompanha, e volta ao azul e rosa quando a cor sai', async () => {
+    comSessao();
+    const link = Object.assign(document.createElement('link'), { rel: 'icon', href: '/favicon.svg' });
+    document.head.append(link);
+    const { unmount } = abrir('/casa', { 'GET /espaco': { ...ESPACO, corDaCasa: VERDE } });
+    await naCasa();
+    await waitFor(() => expect(decodeURIComponent(link.href)).toContain(paletaDaCasa(VERDE).claro.pessoas.claro.forte));
+    unmount();
+    expect(link).toHaveAttribute('href', '/favicon.svg');
+    link.remove();
+  });
+
   it('vale antes de o servidor responder, com a última vista neste aparelho, e se ele falhar', async () => {
     comSessao();
     localStorage.setItem(CHAVE, VERDE);

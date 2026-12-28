@@ -9,10 +9,12 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      includeManifestIcons: false,
       injectRegister: 'auto',
       workbox: {
         // Arquivos do app: cache-first
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Sem PNG: os do ícone quem baixa é o aparelho, uma vez, ao instalar.
+        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         globIgnores: FORA_DA_INSTALACAO,
         runtimeCaching: REGRAS_DE_CACHE,
         // Não cacheia o sw e o manifest
@@ -20,6 +22,7 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api/],
       },
       manifest: {
+        lang: 'pt-BR',
         name: 'Waltrix',
         short_name: 'Waltrix',
         description: 'Controle financeiro pessoal',
@@ -27,7 +30,10 @@ export default defineConfig({
         background_color: '#FBFCFE',
         display: 'standalone',
         icons: [
-          { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' },
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+          // O Android recorta este no formato do aparelho: o desenho fica na área que nunca é cortada.
+          { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),
