@@ -174,6 +174,35 @@ describe('Achar um lançamento', () => {
     expect(screen.getByTestId('endereco')).toHaveTextContent('/lancamentos?mes=2026-11&pessoa=ana&conta=sem');
   });
 
+  it('mostra só as saídas, com a soma do gasto, e só as entradas', async () => {
+    lancamentos = [
+      ...lancamentos,
+      gasto('salário', ANA.id, 'Salário', 5000, { tipo: 'receita', direcao: 'entrada' }),
+      gasto('fatura', ANA.id, 'Transferência', 900, { tipo: 'transferencia' }),
+      gasto('devolvida', ANA.id, 'Outros', 30, { direcao: 'entrada' }),
+    ];
+    const { user } = montar();
+    await screen.findByText('Compra salário');
+    const botao = (nome) => within(screen.getByRole('group', { name: 'Entrou ou saiu' })).getByRole('button', { name: nome });
+
+    await user.click(botao('Saídas'));
+    for (const fora of ['Compra salário', 'Compra fatura']) expect(screen.queryByText(fora)).not.toBeInTheDocument();
+    expect(screen.getByText('Compra devolvida')).toBeInTheDocument();
+    expect(screen.getByText(/^4 lançamentos\. Saiu/)).toHaveTextContent('420,00');
+    expect(within(screen.getByLabelText('Categoria')).queryByRole('option', { name: 'Salário' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('endereco')).toHaveTextContent('mes=2026-11&natureza=saida');
+
+    await user.click(botao('Entradas'));
+    expect(screen.getByText(/^1 lançamento\. Entrou/)).toHaveTextContent('5.000,00');
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(screen.getByText(/^6 lançamentos/)).toBeInTheDocument();
+  });
+
+  it('natureza desconhecida no endereço não esconde nada', async () => {
+    montar({}, `${ROTA}&natureza=outra`);
+    expect(await screen.findByText(/^3 lançamentos/)).toBeInTheDocument();
+  });
+
   it('chega da tela Mês já filtrada pela categoria', async () => {
     montar({}, `${ROTA}&categoria=Lazer`);
     expect(await screen.findByText('Compra cinema')).toBeInTheDocument();

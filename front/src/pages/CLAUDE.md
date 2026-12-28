@@ -28,8 +28,9 @@ toda apresentação em `components/mes`.
 
 ### `Lancamentos.jsx` (`/lancamentos`)
 
-Lista por dia, com busca e filtros por pessoa, categoria e conta, que vêm e ficam no endereço (a tela Mês abre já
-filtrada). Trocar a categoria vale para qualquer lançamento; editar e excluir só aparecem nos próprios. Também
+Lista por dia, com busca e filtros por natureza (saídas ou entradas), pessoa, categoria e conta, que vêm e ficam no
+endereço (a tela Mês abre já filtrada). **Saídas** é gasto, com a devolução que o abate, então a soma é a despesa do mês;
+transferência, inclusive o pagamento de fatura de cartão conectado, só aparece em Tudo. Trocar a categoria vale para qualquer lançamento; editar e excluir só aparecem nos próprios. Também
 abriga a importação de PDF e as categorias aprendidas.
 
 ### `Calendario.jsx` (`/calendario`)

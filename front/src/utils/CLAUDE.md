@@ -80,7 +80,7 @@ Contas de cor puras: `normalizarCor` (única porta de entrada de uma cor de fora
 
 ### `lancamentos.js`
 
-`agruparPorDia`, `filtrarLancamentos` (busca sem acento, pessoa, categoria, conta), `valorComSinal`, `notaDoTipo`
+`agruparPorDia`, `filtrarLancamentos` (busca sem acento, natureza, pessoa, categoria, conta), `valorComSinal`, `notaDoTipo`
 e as datas por extenso.
 
 ### `convite.js`

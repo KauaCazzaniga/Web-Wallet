@@ -38,6 +38,7 @@ import { grupoDaCategoria, nomeDoGrupo, nomeDoMes } from '../utils/mes';
 import { calcularTotais, ehDespesa } from '../utils/movimentos';
 
 const POR_VEZ = 60;
+const NATUREZAS = [{ valor: '', nome: 'Tudo' }, { valor: 'saida', nome: 'Saídas' }, { valor: 'entrada', nome: 'Entradas' }];
 
 const Topo = styled.div`padding: 28px 0 var(--e5); > p { max-width: 70ch; margin-top: 6px; text-wrap: pretty; }`;
 const Barra = styled.div`
@@ -82,9 +83,12 @@ export default function Lancamentos() {
   useMigracaoDeImportacoes();
 
   const [busca, setBusca] = useState('');
-  // Pessoa, categoria e conta ficam no endereço: a tela Mês chega aqui já filtrada.
+  // Os filtros, menos a busca, ficam no endereço: a tela Mês chega aqui já filtrada.
   const [endereco, setEndereco] = useSearchParams();
-  const filtros = { pessoa: endereco.get('pessoa') || '', categoria: endereco.get('categoria') || '', conta: endereco.get('conta') || '' };
+  const filtros = {
+    natureza: NATUREZAS.some((n) => n.valor === endereco.get('natureza')) ? endereco.get('natureza') : '',
+    pessoa: endereco.get('pessoa') || '', categoria: endereco.get('categoria') || '', conta: endereco.get('conta') || '',
+  };
   const [mostrando, setMostrando] = useState(POR_VEZ);
   const [editando, setEditando] = useState(null);
   const [vendoAprendidas, setVendoAprendidas] = useState(false);
@@ -98,14 +102,17 @@ export default function Lancamentos() {
     }, { replace: true });
   };
 
-  const { pessoa, categoria, conta } = filtros;
+  const { natureza, pessoa, categoria, conta } = filtros;
   const visiveis = useMemo(
-    () => filtrarLancamentos(transacoesMes, { busca, pessoa, categoria, conta }, { contas, ocultas: hiddenCatLabels }),
-    [transacoesMes, busca, pessoa, categoria, conta, contas, hiddenCatLabels],
+    () => filtrarLancamentos(transacoesMes, { busca, natureza, pessoa, categoria, conta }, { contas, ocultas: hiddenCatLabels }),
+    [transacoesMes, busca, natureza, pessoa, categoria, conta, contas, hiddenCatLabels],
   );
-  const categorias = useMemo(() => categoriasDoMes(transacoesMes, hiddenCatLabels), [transacoesMes, hiddenCatLabels]);
+  const categorias = useMemo(
+    () => categoriasDoMes(filtrarLancamentos(transacoesMes, { natureza }), hiddenCatLabels),
+    [transacoesMes, natureza, hiddenCatLabels],
+  );
   const { receitas, despesas } = useMemo(() => calcularTotais(visiveis), [visiveis]);
-  const temFiltro = Boolean(busca || pessoa || categoria || conta);
+  const temFiltro = Boolean(busca || natureza || pessoa || categoria || conta);
   const alvo = delConfirm.open ? transacoesMes.find((t) => t._id === delConfirm.id) : null;
 
   // Editar e excluir são só de quem lançou (EC-4). Sem o campo, é dado antigo da própria pessoa.
@@ -136,14 +143,17 @@ export default function Lancamentos() {
           <Botao $variante="texto" onClick={() => setVendoAprendidas(true)}>Categorias aprendidas</Botao>
         </div>
       </Barra>
-      {temEspaco && (
-        <Barra>
-          <Segmento
-            rotulo="De quem" valor={pessoa} aoMudar={(valor) => filtrar({ pessoa: valor })}
-            opcoes={[{ valor: '', nome: 'Nós dois' }, ...pessoas.map((p) => ({ valor: p.id, nome: p.curto }))]}
-          />
-        </Barra>
-      )}
+      <Barra>
+        <div>
+          {temEspaco && (
+            <Segmento
+              rotulo="De quem" valor={pessoa} aoMudar={(valor) => filtrar({ pessoa: valor })}
+              opcoes={[{ valor: '', nome: 'Nós dois' }, ...pessoas.map((p) => ({ valor: p.id, nome: p.curto }))]}
+            />
+          )}
+          <Segmento rotulo="Entrou ou saiu" valor={natureza} aoMudar={(valor) => filtrar({ natureza: valor })} opcoes={NATUREZAS} />
+        </div>
+      </Barra>
       <Filtros role="search" aria-label="Buscar e filtrar lançamentos">
         <Campo rotulo={`Buscar em ${nome}`}>
           <input type="search" value={busca} onChange={(e) => { setMostrando(POR_VEZ); setBusca(e.target.value); }} />
@@ -179,9 +189,13 @@ export default function Lancamentos() {
           <Resumo>
             <Nota role="status">
               {visiveis.length === 1 ? '1 lançamento' : `${visiveis.length} lançamentos`}
-              {visiveis.length > 0 && `. Entrou ${fmtCurrency(receitas)}, saiu ${fmtCurrency(despesas)}`}
+              {visiveis.length > 0 && {
+                '': `. Entrou ${fmtCurrency(receitas)}, saiu ${fmtCurrency(despesas)}`,
+                saida: `. Saiu ${fmtCurrency(despesas)}, sem contar transferências`,
+                entrada: `. Entrou ${fmtCurrency(receitas)}, sem contar transferências`,
+              }[natureza]}
             </Nota>
-            {temFiltro && <Botao $variante="texto" onClick={() => { setBusca(''); filtrar({ pessoa: '', categoria: '', conta: '' }); }}>Limpar filtros</Botao>}
+            {temFiltro && <Botao $variante="texto" onClick={() => { setBusca(''); filtrar({ natureza: '', pessoa: '', categoria: '', conta: '' }); }}>Limpar filtros</Botao>}
           </Resumo>
           {visiveis.length === 0 && (
             <p>{temFiltro ? 'Nada com esses filtros. Tente outra palavra ou limpe os filtros.' : `Nenhum lançamento em ${nome}. Use o botão Lançar ou importe um extrato em PDF.`}</p>

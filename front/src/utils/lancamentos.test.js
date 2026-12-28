@@ -41,6 +41,14 @@ describe('busca e filtros', () => {
     expect(ids({ categoria: 'Salário' })).toEqual(['renda']);
   });
 
+  it('por natureza: saída é gasto, com a devolução que o abate; entrada é receita; transferência não é nenhum', () => {
+    const devolucao = l({ _id: 'volta', direcao: 'entrada', descricao: 'Pix devolvido' });
+    const com = (natureza) => filtrarLancamentos([...lista, devolucao], { natureza }, { contas }).map((x) => x._id);
+    expect(com('saida')).toEqual(['pao', 'luz', 'junto', 'volta']);
+    expect(com('entrada')).toEqual(['renda']);
+    expect(com('')).toHaveLength(6);
+  });
+
   it('por conta, "sem" traz o que foi digitado ou veio de PDF', () => {
     expect(ids({ conta: 'c1' })).toEqual(['junto']);
     expect(ids({ conta: 'sem' })).toHaveLength(4);

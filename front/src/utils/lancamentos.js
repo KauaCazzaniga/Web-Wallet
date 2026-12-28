@@ -47,16 +47,23 @@ export const agruparPorDia = (lancamentos) => {
 };
 
 /**
+ * O que saiu e o que entrou de verdade: transferência entre contas e pagamento de fatura não são nenhum dos dois.
+ * A devolução de um gasto fica com as saídas, para a soma da lista ser o gasto do mês (RP-20).
+ */
+const DA_NATUREZA = { saida: ehDespesa, entrada: ehReceita };
+
+/**
  * @param {object[]} lancamentos
- * @param {{ busca?: string, pessoa?: string, categoria?: string, conta?: string }} filtros - vazio não
- *   filtra. `categoria` é um grupo da tela Mês (utils/mes) ou uma categoria; `conta`, um ID ou "sem"
+ * @param {{ busca?: string, natureza?: 'saida'|'entrada'|'', pessoa?: string, categoria?: string, conta?: string }}
+ *   filtros - vazio não filtra. `categoria` é um grupo da tela Mês (utils/mes) ou uma categoria; `conta`, um ID ou "sem"
  * @param {{ contas?: object[], ocultas?: string[] }} contexto
  */
-export const filtrarLancamentos = (lancamentos, { busca = '', pessoa = '', categoria = '', conta = '' } = {}, { contas = [], ocultas = [] } = {}) => {
+export const filtrarLancamentos = (lancamentos, { busca = '', natureza = '', pessoa = '', categoria = '', conta = '' } = {}, { contas = [], ocultas = [] } = {}) => {
   const ehDe = montarEhDe(pessoa, contas);
   const termo = normalizarDescricao(busca);
   return (lancamentos || []).filter((l) => {
     if (!ehDe(l)) return false;
+    if (natureza && !DA_NATUREZA[natureza]?.(l)) return false;
     if (categoria && l.categoria !== categoria && (!ehDespesa(l) || grupoDaCategoria(l.categoria, ocultas) !== categoria)) return false;
     if (conta && (conta === 'sem' ? l.contaId : String(l.contaId) !== conta)) return false;
     if (!termo) return true;
