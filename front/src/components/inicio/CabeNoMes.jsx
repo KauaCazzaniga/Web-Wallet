@@ -1,6 +1,7 @@
 // Componente: CabeNoMes
 // Responsabilidade: a pergunta da tela Mês, para experimentar: escolher um gasto e quem paga e ver quanto ainda sobra.
 //   A conta é a mesma do app (limite, o que os dois gastaram e as assinaturas que faltam), com o mês de exemplo.
+//   No celular, o resultado, o calendário e as sugestões cabem juntos em uma tela: tocar mostra o efeito nos dois.
 // Depende de: components/inicio (base, exemplo), components/base (Avatar, Segmento, Texto), dashboardUtils (fmtCurrency)
 
 import React, { useState } from 'react';
@@ -14,16 +15,20 @@ import { fmtCurrency } from '../dashboard/dashboardUtils';
 import { Aviso, Largura } from './base';
 import { ANA, BETO, cabeNoMes, CONTAS, HOJE, LIMITE, PAGOU, PREVISTO, ULTIMO_DIA } from './exemplo';
 
+const CELULAR = '@media (max-width: 680px)';
 const Secao = styled.section`background: var(--superficie); padding-block: var(--secao);`;
 const Topo = styled.div`
   display: grid; gap: var(--e4); max-width: 640px; margin-bottom: clamp(32px, 4vw, 56px);
   h2 { font-size: clamp(44px, 7vw, 96px); letter-spacing: -0.04em; }
 `;
 const Colunas = styled.div`
-  display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: clamp(36px, 6vw, 88px); align-items: start;
-  @media (max-width: 900px) { grid-template-columns: minmax(0, 1fr); }
+  display: grid; grid-template: auto 1fr / minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--e5) clamp(36px, 6vw, 88px); align-items: start;
+  ${CELULAR} { grid-template: none / minmax(0, 1fr); gap: 12px; }
 `;
-const Painel = styled.div`display: grid; gap: var(--e5);`;
+const Painel = styled.div`
+  display: grid; gap: var(--e5);
+  ${CELULAR} { gap: 12px; }
+`;
 const Resta = styled.div`
   p { line-height: 1.35; } b { display: block; font: 500 clamp(44px, 6.4vw, 84px) / 1.04 var(--f-titulo); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
 `;
@@ -31,18 +36,24 @@ const Resta = styled.div`
 const Barra = styled.div`
   position: relative; height: 34px; border-radius: 10px; overflow: hidden; background: var(--trilho); transform-origin: left;
   > i { position: absolute; inset: 0; transform-origin: left; ${comMovimento`transition: transform ${DUR_CSS.slow} ${EASE_CSS.out};`} }
+  ${CELULAR} { height: 22px; border-radius: 8px; }
 `;
 const Legenda = styled.ul`
-  display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 15px;
+  display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 12px; font-size: 15px;
+  ${CELULAR} { gap: 0 16px; margin-top: 8px; }
   li { display: inline-flex; align-items: center; gap: 8px; } i { width: 12px; height: 12px; border-radius: 4px; }
 `;
 const Linha = styled.div`display: flex; flex-wrap: wrap; align-items: center; gap: var(--e3);`;
+const Ideias = styled(Linha)`
+  ${CELULAR} { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+`;
 const Ideia = styled.button`
   min-height: 48px; padding: 8px 18px; border: 1.5px solid var(--contorno); border-radius: 24px; background: none; color: var(--titulo);
-  font: 600 16px / 1.25 var(--f-texto); cursor: pointer; ${comMovimento`transition: transform ${DUR_CSS.base} ${EASE_CSS.mola}, background ${DUR_CSS.fast};`}
+  font: 600 16px / 1.25 var(--f-texto); cursor: pointer; > i { font-style: normal; } ${comMovimento`transition: transform ${DUR_CSS.base} ${EASE_CSS.mola}, background ${DUR_CSS.fast};`}
   ${comMouse`&:hover { transform: translateY(-3px); background: var(--fundo); }`}
   &:active { transform: scale(0.97); }
   &[aria-pressed='true'] { border-color: var(--acao); background: var(--acao); color: var(--acao-texto); }
+  ${CELULAR} { min-height: 56px; padding: 6px 4px; border-radius: 18px; > i { display: none; } > span { display: block; } }
 `;
 const Medida = styled.label`
   display: grid; gap: 4px;
@@ -51,22 +62,39 @@ const Medida = styled.label`
   input { width: 100%; height: 44px; margin: 0; accent-color: var(--acao); cursor: pointer; touch-action: pan-y; }
 `;
 
+/* No celular a folhinha se abre: o mês sobe para perto do resultado e a lista de contas desce para o fim. */
 const Folhinha = styled.div`
-  padding: 22px 22px 24px; border-radius: 6px 6px 16px 16px; background: var(--fundo); border-top: 14px solid var(--cafe-com-leite);
-  h3 { margin-bottom: 14px; font-size: 24px; }
-  @media (max-width: 900px) { max-width: 440px; }
-  @media (max-width: 600px) { padding-inline: 14px; }
+  grid-area: 1 / 2 / span 2; padding: 22px 22px 24px; border-radius: 6px 6px 16px 16px; background: var(--fundo); border-top: 14px solid var(--cafe-com-leite);
+  ${CELULAR} { display: contents; }
 `;
-const Dias = styled.div`display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 15px; font-variant-numeric: tabular-nums;`;
+const Mes = styled.div`
+  h3 { margin-bottom: 14px; font-size: 24px; }
+  ${CELULAR} {
+    padding: 0 10px 10px; border-radius: 6px 6px 16px 16px; background: var(--fundo);
+    h3 { margin: 0 -10px 6px; padding: 4px 16px 5px; border-radius: 6px 6px 0 0; background: var(--cafe-com-leite); font-size: 18px; }
+  }
+`;
+const Dias = styled.div`
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 15px; font-variant-numeric: tabular-nums;
+  ${CELULAR} { gap: 1px 4px; }
+`;
 const Dia = styled.span`
   position: relative; isolation: isolate; display: grid; place-items: center; aspect-ratio: 1; color: ${(p) => (p.$passou ? 'var(--texto)' : 'var(--titulo)')};
   ${(p) => p.$hoje && 'box-shadow: inset 0 0 0 2px var(--titulo); border-radius: 50%; font-weight: 700;'}
   > i { position: absolute; z-index: -1; inset: 3px; border-radius: 50%; background: ${(p) => p.$cor}; ${comMovimento`transition: transform ${DUR_CSS.slow} ${EASE_CSS.mola};`} }
+  ${CELULAR} { width: 32px; justify-self: center; > i { inset: 1px; } }
 `;
 const Contas = styled.ul`
   margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--linha); font-size: 16px;
+  ${CELULAR} { order: 2; margin-top: 0; padding-top: 0; border: 0; }
   li { display: flex; align-items: center; gap: 10px; padding: 5px 0; } b { min-width: 1.6em; font-variant-numeric: tabular-nums; } span { margin-left: auto; }
   i { width: 12px; height: 12px; border-radius: 50%; }
+`;
+
+/** Longe do calendário, a lista precisa dizer do que é. */
+const TituloDasContas = styled.p`
+  display: none; color: var(--titulo); font-weight: 700;
+  ${CELULAR} { display: block; order: 1; margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--linha); }
 `;
 
 const MAXIMO = 2600;
@@ -122,18 +150,43 @@ export default function CabeNoMes() {
                 <i style={{ transform: fracao(juntos), background: COR.beto }} />
                 <i style={{ transform: fracao(ana), background: COR.ana }} />
               </Barra>
-              <Legenda style={{ marginTop: 12 }}>
+              <Legenda>
                 <li><i style={{ background: COR.ana }} />{ANA.curto} {fmtCurrency(ana)}</li>
                 <li><i style={{ background: COR.beto }} />{BETO.curto} {fmtCurrency(juntos - ana)}</li>
                 <li><i style={{ background: COR.previsto }} />Assinaturas {fmtCurrency(PREVISTO)}</li>
                 <li>Limite {fmtCurrency(LIMITE)}</li>
               </Legenda>
             </div>
-            <Linha role="group" aria-label="Sugestões de gasto">
+          </Painel>
+          <Folhinha>
+            <Mes data-cena="cover">
+              <h3>Março</h3>
+              <Dias aria-hidden="true">
+                {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d, i) => <b key={i}>{d}</b>)}
+                {DIAS.map((dia) => {
+                  const marcado = AGENDA.find((c) => c.dia === dia);
+                  const novo = dia === HOJE;
+                  return (
+                    <Dia key={dia} $passou={dia < HOJE} $hoje={novo} $cor={marcado ? COR[marcado.de] : COR[quem]}>
+                      {marcado && <i data-entra="cresce" data-de={0.12 + dia * 0.008} data-ate={0.18 + dia * 0.008} />}
+                      {novo && <i style={{ transform: `scale(${gasto ? 0.6 + 0.4 * Math.min(1, gasto / 500) : 0})` }} />}
+                      {dia}
+                    </Dia>
+                  );
+                })}
+              </Dias>
+            </Mes>
+            <TituloDasContas>Contas de março</TituloDasContas>
+            <Contas>
+              {AGENDA.map((c) => <li key={c.nome}><b>{c.dia}</b>{c.nome}<i style={{ background: COR[c.de], marginLeft: 'auto' }} aria-hidden="true" /></li>)}
+            </Contas>
+          </Folhinha>
+          <Painel>
+            <Ideias role="group" aria-label="Sugestões de gasto">
               {IDEIAS.map(([nome, valor]) => (
-                <Ideia key={nome} type="button" aria-pressed={gasto === valor} onClick={() => sugerir(nome, valor)}>{nome}, {fmtCurrency(valor).replace(',00', '')}</Ideia>
+                <Ideia key={nome} type="button" aria-pressed={gasto === valor} onClick={() => sugerir(nome, valor)}>{nome}<i>,</i> <span>{fmtCurrency(valor).replace(',00', '')}</span></Ideia>
               ))}
-            </Linha>
+            </Ideias>
             <Medida>
               <span>Ou arraste o valor <output>{fmtCurrency(gasto)}</output></span>
               <input
@@ -151,26 +204,6 @@ export default function CabeNoMes() {
             <SoLeitor role="status">{aviso}</SoLeitor>
             <Aviso>Exemplo com nomes e valores inventados.</Aviso>
           </Painel>
-          <Folhinha data-cena="cover">
-            <h3>Março</h3>
-            <Dias aria-hidden="true">
-              {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d, i) => <b key={i}>{d}</b>)}
-              {DIAS.map((dia) => {
-                const marcado = AGENDA.find((c) => c.dia === dia);
-                const novo = dia === HOJE;
-                return (
-                  <Dia key={dia} $passou={dia < HOJE} $hoje={novo} $cor={marcado ? COR[marcado.de] : COR[quem]}>
-                    {marcado && <i data-entra="cresce" data-de={0.12 + dia * 0.008} data-ate={0.18 + dia * 0.008} />}
-                    {novo && <i style={{ transform: `scale(${gasto ? 0.6 + 0.4 * Math.min(1, gasto / 500) : 0})` }} />}
-                    {dia}
-                  </Dia>
-                );
-              })}
-            </Dias>
-            <Contas>
-              {AGENDA.map((c) => <li key={c.nome}><b>{c.dia}</b>{c.nome}<i style={{ background: COR[c.de], marginLeft: 'auto' }} aria-hidden="true" /></li>)}
-            </Contas>
-          </Folhinha>
         </Colunas>
       </Largura>
     </Secao>

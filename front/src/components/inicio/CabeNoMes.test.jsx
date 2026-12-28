@@ -45,4 +45,15 @@ describe('Cabe no mês?', () => {
     fireEvent.change(valor, { target: { value: '2600' } });
     expect(valor.getAttribute('aria-valuetext')).toMatch(/2\.600,00\. Não cabe: passa R\$\s500,00/);
   });
+
+  it('o resultado, o mês e as sugestões ficam em sequência: no celular, tocar em um gasto mostra o efeito nos dois', () => {
+    abrir();
+    const vemAntes = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const resultado = screen.getByText('Ainda cabem');
+    const mes = screen.getByRole('heading', { name: 'Março' });
+    const sugestoes = screen.getByRole('group', { name: 'Sugestões de gasto' });
+    expect(vemAntes(resultado, mes)).toBe(true);
+    expect(vemAntes(mes, sugestoes)).toBe(true);
+    expect(screen.getByRole('button', { name: /^Geladeira, R\$\s2\.400$/ })).toBeInTheDocument();
+  });
 });
