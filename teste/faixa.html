@@ -1,0 +1,31 @@
+<!-- Só no ambiente de teste (teste/ligar.cjs). -->
+<style>
+  #faixa-teste { position: fixed; left: 10px; bottom: 10px; z-index: 9999; font: 600 13px/1.2 Nunito, system-ui, sans-serif; }
+  #faixa-teste summary { list-style: none; cursor: pointer; padding: 8px 12px; border-radius: 999px; background: #28608F; color: #fff; box-shadow: 0 4px 14px rgb(20 40 70 / .25); width: max-content; }
+  #faixa-teste summary::-webkit-details-marker { display: none; }
+  #faixa-teste summary:focus-visible, #faixa-teste button:focus-visible, #faixa-teste a:focus-visible { outline: 3px solid #E58CB0; outline-offset: 2px; }
+  #faixa-teste div { position: absolute; bottom: 44px; left: 0; display: grid; gap: 4px; min-width: 210px; padding: 10px; border-radius: 16px; background: #fff; color: #22384C; box-shadow: 0 10px 34px rgb(20 40 70 / .25); }
+  #faixa-teste p { margin: 2px 8px 6px; font-weight: 500; color: #51677B; }
+  #faixa-teste button, #faixa-teste a { min-height: 40px; display: flex; align-items: center; padding: 0 10px; border: 0; border-radius: 10px; background: #EDF4FA; color: #1F4E76; font: inherit; text-decoration: none; cursor: pointer; }
+  @media (max-width: 899px) { #faixa-teste { bottom: 84px; } }
+  @media print { #faixa-teste { display: none; } }
+</style>
+<details id="faixa-teste">
+  <summary>Teste</summary>
+  <div>
+    <p>Dados inventados. Nada aqui é real.</p>
+    <button type="button" data-entrar="ana">Entrar como Ana</button>
+    <button type="button" data-entrar="beto">Entrar como Beto</button>
+    <a href="/api/teste/">Abrir o painel de teste</a>
+  </div>
+</details>
+<script>
+  document.getElementById('faixa-teste').addEventListener('click', async (evento) => {
+    const pessoa = evento.target.dataset.entrar;
+    if (!pessoa) return;
+    const { token, user } = await (await fetch(`/api/teste/entrar/${pessoa}`, { method: 'POST' })).json();
+    localStorage.setItem('@WebWallet:token', token);
+    localStorage.setItem('@WebWallet:user', JSON.stringify(user));
+    location.assign('/mes');
+  });
+</script>

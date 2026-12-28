@@ -1,0 +1,3 @@
+# Banco de dados local, e-mails e o programa do banco: só neste computador.
+.dados/
+.mongo/

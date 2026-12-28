@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Painel de teste · Waltrix</title>
+<style>
+  :root { --tinta: #22384C; --suave: #51677B; --azul: #28608F; --azul-claro: #E4F0F9; --rosa-claro: #FCEBF2; --linha: #DCE6EE; --erro: #A3324F; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #FBFCFE; color: var(--tinta); font: 500 16px/1.5 Nunito, system-ui, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 80px; }
+  h1 { font: 700 30px/1.15 Outfit, system-ui, sans-serif; margin: 0 0 6px; }
+  h2 { font: 700 20px/1.2 Outfit, system-ui, sans-serif; margin: 0 0 4px; }
+  p { margin: 0; color: var(--suave); }
+  section { margin-top: 32px; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; margin-top: 14px; }
+  .cartao { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--linha); border-radius: 18px; background: #fff; }
+  .cartao h3 { margin: 0; font: 700 16px/1.3 Nunito, system-ui, sans-serif; }
+  .cartao p { font-size: 15px; flex: 1; }
+  .botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--azul-claro); color: #1F4E76; font: 700 15px/1 Nunito, system-ui, sans-serif; cursor: pointer; }
+  button.cheio { background: var(--azul); color: #fff; }
+  button:hover { filter: brightness(.96); }
+  button:disabled { opacity: .55; cursor: progress; }
+  :focus-visible { outline: 3px solid #E58CB0; outline-offset: 2px; }
+  code { padding: 2px 6px; border-radius: 6px; background: var(--azul-claro); font-size: 14px; overflow-wrap: anywhere; }
+  #recado { position: sticky; top: 0; z-index: 2; margin-top: 18px; padding: 12px 16px; border-radius: 14px; background: var(--rosa-claro); font-weight: 700; }
+  #recado:empty { display: none; }
+  #recado.erro { color: var(--erro); }
+  details.email { border: 1px solid var(--linha); border-radius: 18px; background: #fff; margin-top: 10px; overflow: hidden; }
+  details.email summary { cursor: pointer; padding: 14px 16px; font-weight: 700; }
+  details.email summary span { display: block; font-weight: 500; font-size: 14px; color: var(--suave); }
+  iframe { width: 100%; height: 620px; border: 0; border-top: 1px solid var(--linha); background: #fff; }
+  ul { margin: 10px 0 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Painel de teste</h1>
+  <p>Uma cópia do Waltrix neste computador, com um casal inventado. Nada daqui chega ao site de verdade, ao seu banco ou ao seu e-mail.</p>
+  <div id="recado" role="status"></div>
+
+  <section>
+    <h2>Entrar</h2>
+    <p>Pela tela de entrar também funciona: <code>ana@teste.local</code> ou <code>beto@teste.local</code>, senha <code>teste1234</code>.</p>
+    <div class="grade">
+      <div class="cartao"><h3>Ana</h3><p>Convidou o Beto. Tem dois bancos conectados.</p><div class="botoes"><button class="cheio" data-entrar="ana">Entrar como Ana</button></div></div>
+      <div class="cartao"><h3>Beto</h3><p>Tem um banco conectado, com as chaves dele. Para testar mais um, use o código <code id="outro-banco"></code>.</p><div class="botoes"><button class="cheio" data-entrar="beto">Entrar como Beto</button></div></div>
+      <div class="cartao"><h3>Sessão vencida</h3><p>Abre o Mês como Ana, com a entrada já fora do prazo.</p><div class="botoes"><button data-entrar="ana" data-vencida="1">Abrir com a sessão vencida</button></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Situações</h2>
+    <p>O que no dia a dia leva dias para acontecer. Depois do clique, abra ou recarregue o site.</p>
+    <div class="grade">
+      <div class="cartao"><h3>O banco traz algo já lançado à mão</h3><p>Repete no banco a última despesa que alguém digitou.</p><div class="botoes"><button data-cenario="bancoTrazLancado">Trazer</button></div></div>
+      <div class="cartao"><h3>Fatura paga antes do vencimento</h3><p>Ana paga hoje a fatura inteira do cartão.</p><div class="botoes"><button data-cenario="pagarFatura">Pagar fatura</button></div></div>
+      <div class="cartao"><h3>Devolução de uma parte</h3><p>Ana paga R$ 400 e recebe R$ 150 de volta da mesma loja.</p><div class="botoes"><button data-cenario="devolucaoParcial">Devolver</button></div></div>
+      <div class="cartao"><h3>Banco parado</h3><p>O banco do Beto fica quatro dias sem atualizar.</p><div class="botoes"><button data-cenario="atrasarBeto">Parar banco do Beto</button></div></div>
+      <div class="cartao"><h3>Bancos fora do ar</h3><p>Nenhum banco responde. Clique de novo para voltar.</p><div class="botoes"><button data-cenario="bancosFora" id="fora">Tirar do ar</button><button data-cenario="bancosEmDia">Deixar tudo em dia</button></div></div>
+      <div class="cartao"><h3>Recomeçar</h3><p>Apaga o que você mexeu e volta aos dados do início.</p><div class="botoes"><button data-cenario="recomecar">Recomeçar os dados</button></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Caixa de entrada</h2>
+    <p>Todo e-mail do site de teste para aqui. Clique para enviar os avisos de contas como se fosse o dia escolhido.</p>
+    <div class="botoes" style="margin-top:14px">
+      <button data-cenario="avisos" data-corpo='{"dias":0}'>Avisos de hoje</button>
+      <button data-cenario="avisos" data-corpo='{"dias":1}'>Avisos de amanhã</button>
+      <button data-cenario="avisos" data-corpo='{"dias":2}'>Avisos de depois de amanhã</button>
+    </div>
+    <div id="emails"></div>
+  </section>
+
+  <section>
+    <h2>Saídas bloqueadas</h2>
+    <p id="barradas"></p>
+  </section>
+</main>
+<script>
+  const recado = document.getElementById('recado');
+  const avisar = (texto, erro = false) => { recado.textContent = texto; recado.classList.toggle('erro', erro); };
+  const pedir = async (caminho, opcoes) => {
+    const resposta = await fetch(`/api/teste${caminho}`, opcoes);
+    const dados = await resposta.json();
+    if (!resposta.ok) throw new Error(dados.erro);
+    return dados;
+  };
+
+  const mostrar = async () => {
+    const s = await pedir('/situacao');
+    document.getElementById('outro-banco').textContent = s.outroBanco;
+    document.getElementById('fora').textContent = s.foraDoAr ? 'Voltar ao ar' : 'Tirar do ar';
+    document.getElementById('barradas').textContent = s.barradas.length
+      ? `O site tentou sair deste computador e foi impedido: ${[...new Set(s.barradas.map((b) => b.destino))].join(', ')}.`
+      : 'Nenhuma tentativa de sair deste computador.';
+    const lista = document.getElementById('emails');
+    lista.replaceChildren(...s.emails.map((e) => {
+      const caixa = document.createElement('details');
+      caixa.className = 'email';
+      const titulo = document.createElement('summary');
+      titulo.textContent = e.subject;
+      const para = document.createElement('span');
+      para.textContent = `Para ${e.to.join(', ')}, ${new Date(e.em).toLocaleString('pt-BR')}`;
+      titulo.append(para);
+      const corpo = document.createElement('iframe');
+      corpo.setAttribute('sandbox', '');
+      corpo.title = e.subject;
+      corpo.srcdoc = e.html;
+      caixa.append(titulo, corpo);
+      return caixa;
+    }));
+    if (!s.emails.length) lista.textContent = 'Nenhum e-mail ainda.';
+  };
+
+  document.addEventListener('click', async (evento) => {
+    const botao = evento.target.closest('button');
+    if (!botao) return;
+    const { entrar, vencida, cenario, corpo } = botao.dataset;
+    botao.disabled = true;
+    try {
+      if (entrar) {
+        const { token, user } = await pedir(`/entrar/${entrar}${vencida ? '?vencida=1' : ''}`, { method: 'POST' });
+        localStorage.setItem('@WebWallet:token', token);
+        localStorage.setItem('@WebWallet:user', JSON.stringify(user));
+        location.assign('/mes');
+        return;
+      }
+      avisar('Um instante...');
+      const { mensagem } = await pedir(`/cenario/${cenario}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corpo || '{}' });
+      await mostrar();
+      avisar(mensagem);
+    } catch (erro) {
+      avisar(erro.message, true);
+    } finally {
+      botao.disabled = false;
+    }
+  });
+  mostrar().catch((erro) => avisar(erro.message, true));
+</script>
+</body>
+</html>

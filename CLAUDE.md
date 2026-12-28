@@ -63,6 +63,14 @@ domain tests. Pure, testable domain logic lives in `back/src/utils/validators.js
 **Backend** (`back/src/`): `npm install` · `node server.js` (port 3000 / `PORT`) ·
 `npm run test` (Vitest).
 
+**Ambiente de teste** (`teste/`): `npm install` · `npm start` (site em http://localhost:5180, painel em `/api/teste/`) ·
+`npm run montado` (o build, como na produção, na 5181) · `npm run celular` (também na rede Wi-Fi) · `npm test`.
+**Toda mudança é conferida aqui antes de publicar.** É a API e o site de verdade sobre MongoDB local, Pluggy simulada e caixa de
+e-mail falsa, com Ana e Beto inventados. O painel entra como cada um, recomeça os dados e provoca situações (fatura paga antes,
+banco parado, devolução). A trava (`ambiente.cjs`) recusa outro banco, não repassa variável do computador à API e
+bloqueia toda conexão para fora: **nunca** criar `.env` em `teste/` nem afrouxar isso. Regra nova que dependa do banco ou de dias
+passando ganha um cenário em `cenarios.cjs`. Já `npm run dev` com `node server.js` usa o banco do `.env`, que é o de **produção**.
+
 The frontend expects the API at `http://localhost:3000/api` (see `front/src/services/api.js`).
 On boot, `server.js` runs an idempotent `runMigrations()` (legacy categories + `saldoBase`).
 It fires from `app.listen` locally **and** at module load on Vercel (once per cold start),
@@ -75,6 +83,8 @@ see `models/CLAUDE.md`. Every migration must be idempotent *and* cheap when ther
 
 ```
 Web-Wallet/
+├── teste/                       # ambiente de teste (não vai ao ar): ligar, servidor, ambiente (trava), banco-falso (Pluggy),
+│                                #   semente, cenarios, painel.html, faixa.html (a etiqueta "Teste")
 ├── front/src/
 │   ├── App.jsx                  # Router + providers (Theme > Auth > FinanceGate > Espaco > Aviso)
 │   ├── pages/                   # Mes, Lancamentos, Calendario, Casa, AceitarConvite, Assinaturas, Relatorios,
@@ -263,13 +273,13 @@ de fora por `escapar` e só usa as cores que recebe.
   no Login. Se o pedaço sumiu por causa de uma publicação nova, `utils/carregarPagina` atualiza o service
   worker e recarrega **uma vez**. Leitor e parser de PDF entram por `import()` em `services/importacao`.
 - **Pacotes do build** (`codeSplitting` em `vite.config.js`): `vendor-react` precisa da maior
-  `priority`, senão React cai no pacote dos gráficos e toda rota passa a baixá-lo.
+  `priority`, senão React cai no pacote de outra biblioteca e toda rota passa a baixá-la.
 - **O service worker nunca guarda resposta de `/api/`** (`pwa/regrasDeCache.js`): o cache é por URL e
   ignora o token, então mostraria dados de um usuário para outro. `limparCachesDeDados()` roda ao abrir o
-  app e no logout. PDF e gráficos ficam fora da instalação do PWA.
+  app e no logout. O leitor de PDF fica fora da instalação do PWA.
 - **Cache de extratos no front** (`services/extratos`): um só, por mês, para todas as telas (Mês,
   Lançamentos, Relatórios, série de aportes, Configurações), com validade de 5 min e pedidos iguais compartilhados.
-  **Toda mutação chama `limparExtratos()`** (no `useTransactions`, `clearCache()`), nunca só o mês da tela:
+  **Toda mutação chama `limparExtratos()`**, nunca só o mês da tela:
   editar a data, sincronizar ou renomear categoria mexe em vários meses. As telas abertas recarregam
   sozinhas por `aoLimparExtratos`. Login, logout e troca de token descartam tudo.
 
@@ -277,8 +287,7 @@ de fora por `escapar` e só usa as cores que recebe.
 
 ## Code standards
 
-- **UI**: styled-components v6 for all components. Tailwind is installed but **not used** —
-  don't introduce it.
+- **UI**: styled-components v6 for all components. No Tailwind and no chart library: don't introduce them.
 - **Mistura e efeitos**: a terceira cor é `--mistura` (azul e rosa lado a lado, sem fundir em roxo): marca a ação
   principal, onde a pessoa está, o que é de hoje e o encontro dos dois. O tema escuro é grafite neutro. Resposta ao mouse e
   ao toque vem de `motion/efeitos.js` e `motion/ponteiro.js`, já embutida em `components/base/*`: tela nova usa os
@@ -473,9 +482,7 @@ convenção de 252 quebrar, ele acusa) e o que trava a **base do IR ser o pós-I
 - [ ] IGP-M (série 189 do SGS) — hoje cai em manual.
 - [ ] IPCA com pro-rata intramês, se a divergência do mês corrente incomodar.
 - [ ] Financial health score (planned).
-- [ ] `GET /wallet/total-investido` ficou sem consumidor no frontend: remover a rota e o método.
 - [ ] `front/vercel.json` devolve `index.html` com status 200 e cache de 1 ano para arquivo inexistente
       em `/assets/`: excluir `/assets/` do rewrite.
-- [ ] `recharts`, `motion` e o Tailwind estão no `package.json` sem nenhum uso: desinstalar.
 - [ ] Botão para instalar o app: hoje só pelo menu do navegador.
 - [ ] A primeira conta de um banco vazio não pode ser criada pela API (EC-12): precisa ser semeada.

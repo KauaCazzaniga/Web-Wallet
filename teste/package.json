@@ -1,0 +1,19 @@
+{
+  "name": "waltrix-ambiente-de-teste",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ambiente de teste do Waltrix: banco local, bancos e e-mails simulados. Não vai para a produção.",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node ligar.cjs",
+    "montado": "node ligar.cjs --montado",
+    "celular": "node ligar.cjs --celular",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "mongodb-memory-server-core": "12.1.0"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  }
+}
