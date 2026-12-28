@@ -51,7 +51,7 @@ const linhasDoEmail = (avisos, hoje) => {
         .sort((a, b) => a.dia.localeCompare(b.dia) || a.titulo.localeCompare(b.titulo, 'pt-BR'));
 };
 
-const avisarPessoa = async (pessoa, avisos, hoje) => {
+const avisarPessoa = async (pessoa, avisos, { hoje, cor }) => {
     const novos = [];
     const marcas = [];
     for (const aviso of avisos) {
@@ -60,7 +60,7 @@ const avisarPessoa = async (pessoa, avisos, hoje) => {
     }
     if (!novos.length) return false;
     try {
-        await emailService.sendAvisoDeVencimentos({ to: pessoa.email, name: pessoa.name, itens: linhasDoEmail(novos, hoje) });
+        await emailService.sendAvisoDeVencimentos({ to: pessoa.email, name: pessoa.name, itens: linhasDoEmail(novos, hoje), cor });
         return true;
     } catch (erro) {
         // Sem envio, a marca sai: a próxima execução tenta de novo.
@@ -74,11 +74,12 @@ const enviarAvisosDoDia = async (agora = new Date()) => {
     const hoje = diaCivil(agora);
     const resultado = { enviados: 0, falhas: 0 };
     for (const { membros, avisos } of await agruparPorCasa(hoje)) {
+        const cor = await espacoService.corDaCasaDe(membros);
         const pessoas = await User.find({ _id: { $in: membros }, emailVerified: true, avisosPorEmail: { $ne: false } })
             .select('name email').lean();
         for (const pessoa of pessoas) {
             try {
-                if (await avisarPessoa(pessoa, avisos, hoje)) resultado.enviados += 1;
+                if (await avisarPessoa(pessoa, avisos, { hoje, cor })) resultado.enviados += 1;
             } catch (erro) {
                 resultado.falhas += 1;
                 logger.error(`[AVISOS] E-mail de vencimento não enviado: ${erro.message}`);

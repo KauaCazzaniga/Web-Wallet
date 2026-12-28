@@ -80,6 +80,9 @@ const definirPreferencias = async (usuario_id, { cor, formato }) => {
     return descrever(usuario_id);
 };
 
+/** A cor da casa de quem não está em uma requisição: o e-mail da manhã. null: a original. @param {string[]} membros */
+const corDaCasaDe = async (membros) => (await User.findById(membros[0]).select('corDaCasa').lean())?.corDaCasa || null;
+
 /**
  * A cor da casa (EC-14): uma só, gravada em quem convidou, por qualquer uma das duas pessoas.
  * @param {{ membros: string[] }} espaco - de `resolverEspaco`, nunca da requisição
@@ -218,5 +221,5 @@ const sair = async (usuario_id) => {
 };
 
 module.exports = {
-    resolver, descrever, definirPreferencias, definirCorDaCasa, convidar, cancelarConvite, podeCadastrar, consultarConvite, aceitar, sair,
+    resolver, descrever, definirPreferencias, corDaCasaDe, definirCorDaCasa, convidar, cancelarConvite, podeCadastrar, consultarConvite, aceitar, sair,
 };

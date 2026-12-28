@@ -93,7 +93,8 @@ HTTP. As regras ficam em `services/vencimentoService`, `linkCalendarioService` e
   segundo, então rodar de novo não repete e-mail;
 - se o envio falhar, a reserva é solta, a execução seguinte tenta de novo e a resposta é 502;
 - `avisosPendentes` recupera o aviso de um dia em que a tarefa não rodou, enquanto o vencimento não passou;
-- pago não avisa. O assunto não leva valor, porque aparece na tela bloqueada;
+- pago não avisa. O assunto começa pelo nome da conta. Nem ele nem a linha da prévia levam valor: aparecem na tela bloqueada;
+- o visual é o da página inicial, na cor da casa (`espacoService.corDaCasaDe`, EC-14). O remetente sai como "Waltrix" (`comNome`);
 - a resposta tem só contagens (`{ enviados, falhas }`): ela vai para o log da tarefa.
 
 **CV-6 em detalhe.** Calendário assinado não envia cabeçalho nem corpo, então a chave vai no endereço. O que limita o risco:
@@ -106,7 +107,7 @@ Cada vez vira um evento próprio, do último mês ao próximo ano, com alerta à
 aparelho busca de novo é decisão dele, e a pessoa precisa deixar "Remover Alarmes" desligado ao assinar.
 
 Suítes: `testes/calendario.rotas.test.js` (dona, a outra pessoa, terceiro e sem espaço), `utils/vencimentos.test.js`,
-`utils/calendarioIcs.test.js` e `utils/emailAvisos.test.js`.
+`utils/calendarioIcs.test.js`, `utils/emailAvisos.test.js` e `utils/coresDoEmail.test.js` (as cores do e-mail são as do site).
 
 **EC-10 em detalhe** (`services/regraCategoriaService.js`). O destinatário sai da descrição do banco por
 `utils/destinatario.js`, sem nenhum número: documento nunca chega à regra. Só alcança lançamento de origem `pluggy`,

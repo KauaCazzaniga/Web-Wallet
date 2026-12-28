@@ -1,67 +1,56 @@
-// Testes: emailTemplates — invariantes de apresentação e segurança de cliente de e-mail.
-// Regra de negócio testada: o código sempre aparece (legível), o destinatário é nomeado, o
-// prazo correto é exibido por tipo de e-mail, e o HTML é seguro para clientes (sem SVG inline
-// nem <style>, com logo hospedado configurável).
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Testes: os e-mails com código (cadastro e troca de senha) e o que vale para todo e-mail do app.
+import { describe, it, expect } from 'vitest';
 import { verificationEmail, passwordResetEmail } from './emailTemplates.js';
+import { emailDeVencimentos } from './emailAvisos.js';
+import { comNome } from './emailService.js';
 
-describe('emailTemplates — código de verificação', () => {
-    it('exibe o código de 6 dígitos formatado em dois grupos (legibilidade)', () => {
-        const html = verificationEmail({ name: 'Ana', code: '284913' });
-        expect(html).toContain('284 913');
-    });
+const cadastro = (extra = {}) => verificationEmail({ name: 'Ana Souza', code: '284913', ...extra });
+const senha = (extra = {}) => passwordResetEmail({ name: 'Bia', code: '284913', ...extra });
 
-    it('nomeia o destinatário no corpo do e-mail', () => {
-        expect(verificationEmail({ name: 'Carlos', code: '111222' })).toContain('Carlos');
-        expect(passwordResetEmail({ name: 'Beatriz', code: '111222' })).toContain('Beatriz');
+describe('e-mails com código', () => {
+  it('o código aparece em dois grupos no corpo e inteiro na prévia', () => {
+    [cadastro(), senha()].forEach((html) => {
+      expect(html).toContain('284 913');
+      expect(html).toContain('O seu código é 284913');
     });
-
-    it('inclui o código no texto de pré-visualização (preheader)', () => {
-        const html = verificationEmail({ name: 'Ana', code: '777888' });
-        expect(html).toContain('777 888'.replace(' ', '')); // o preheader usa o código cru
-        expect(html).toContain('777888');
+  });
+  it('chama a pessoa pelo primeiro nome', () => {
+    expect(cadastro()).toContain('Oi, Ana. ');
+    expect(senha()).toContain('Oi, Bia. ');
+  });
+  it('cada um diz o próprio prazo: 24 horas no cadastro, 15 minutos na senha', () => {
+    expect(cadastro()).toContain('vale por 24 horas');
+    expect(cadastro()).not.toContain('15 minutos');
+    expect(senha()).toContain('vale por 15 minutos');
+    expect(senha()).not.toContain('24 horas');
+  });
+  it('diz o que fazer se não foi a pessoa que pediu', () => {
+    expect(cadastro()).toContain('Se não foi você, ignore este e-mail.');
+    expect(senha()).toContain('A sua senha continua a mesma.');
+  });
+  it('o nome não vira HTML', () => {
+    [cadastro({ name: '<img/src=x>' }), senha({ name: '<img/src=x>' })].forEach((html) => {
+      expect(html).not.toContain('<img');
+      expect(html).toContain('&lt;img');
     });
+  });
 });
 
-describe('emailTemplates — prazo por tipo de e-mail', () => {
-    it('verificação de conta expira em 24 horas', () => {
-        const html = verificationEmail({ name: 'Ana', code: '284913' });
-        expect(html).toContain('24 horas');
-        expect(html).not.toContain('15 minutos');
-    });
-
-    it('redefinição de senha expira em 15 minutos', () => {
-        const html = passwordResetEmail({ name: 'Ana', code: '284913' });
-        expect(html).toContain('15 minutos');
-        expect(html).not.toContain('24 horas');
-    });
-});
-
-describe('emailTemplates — segurança/compatibilidade de cliente de e-mail', () => {
-    it('não usa SVG inline nem blocos <style> (removidos por Gmail e afins)', () => {
-        const html = verificationEmail({ name: 'Ana', code: '284913' });
-        expect(html).not.toMatch(/<svg/i);
-        expect(html).not.toMatch(/<style/i);
-    });
-
-    it('referencia o raio da marca como imagem hospedada (logo PNG)', () => {
-        const html = verificationEmail({ name: 'Ana', code: '284913' });
-        expect(html).toMatch(/<img[^>]+email-logo\.png/i);
-    });
-});
-
-describe('emailTemplates — logo configurável por EMAIL_LOGO_URL', () => {
-    const ORIG = process.env.EMAIL_LOGO_URL;
-    beforeEach(() => { vi.resetModules(); });
-    afterEach(() => {
-        if (ORIG === undefined) delete process.env.EMAIL_LOGO_URL;
-        else process.env.EMAIL_LOGO_URL = ORIG;
-    });
-
-    it('usa a URL definida em EMAIL_LOGO_URL quando presente', async () => {
-        process.env.EMAIL_LOGO_URL = 'https://cdn.exemplo.com/raio.png';
-        const mod = await import('./emailTemplates.js');
-        const html = mod.verificationEmail({ name: 'Ana', code: '284913' });
-        expect(html).toContain('https://cdn.exemplo.com/raio.png');
-    });
+describe('todo e-mail do app', () => {
+  const todos = [
+    ['cadastro', cadastro()], ['senha', senha()],
+    ['vencimentos', emailDeVencimentos({ name: 'Ana', itens: [{ titulo: 'Luz', valor: 10, dia: '2026-03-10', faltam: 1 }] })],
+  ];
+  it.each(todos)('%s: não depende de <style>, SVG nem imagem, que o leitor pode tirar', (_nome, html) => {
+    expect(html).not.toMatch(/<svg|<img/i);
+    const corpo = html.slice(html.indexOf('<body'));
+    expect(corpo).not.toMatch(/<style|class=|var\(--/i);
+  });
+  it.each(todos)('%s: a mistura tem uma cor lisa por baixo, para quem não mostra degradê', (_nome, html) => {
+    expect(html).toMatch(/bgcolor="#f0edf2"[^>]*linear-gradient/);
+  });
+  it('o remetente leva o nome do app, e quem já tem nome fica como está', () => {
+    expect(comNome('noreply@exemplo.com')).toBe('Waltrix <noreply@exemplo.com>');
+    expect(comNome('Casa <oi@exemplo.com>')).toBe('Casa <oi@exemplo.com>');
+  });
 });

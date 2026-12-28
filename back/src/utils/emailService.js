@@ -1,7 +1,9 @@
 const { verificationEmail, passwordResetEmail } = require('./emailTemplates');
 const { assuntoDosVencimentos, emailDeVencimentos } = require('./emailAvisos');
 
-const FROM = process.env.FROM_EMAIL || 'noreply@waltrix.com.br';
+/** Só o endereço faria a caixa de entrada mostrar "noreply": o nome do app vai junto, a menos que já tenha um. */
+const comNome = (endereco) => (endereco.includes('<') ? endereco : `Waltrix <${endereco.trim()}>`);
+const FROM = comNome(process.env.FROM_EMAIL || 'noreply@waltrix.com.br');
 
 // Construção lazy do cliente Resend. O `require('resend')` também é lazy de propósito:
 // se o pacote não estiver instalado no ambiente, apenas o ENVIO de e-mail falha
@@ -26,7 +28,7 @@ async function sendVerificationEmail({ to, name, code }) {
     const { error } = await getResend().emails.send({
         from: FROM,
         to,
-        subject: 'Waltrix — Código de verificação de e-mail',
+        subject: 'Confirme o seu e-mail no Waltrix',
         html: verificationEmail({ name, code }),
     });
 
@@ -46,7 +48,7 @@ async function sendPasswordResetEmail({ to, name, code }) {
     const { error } = await getResend().emails.send({
         from: FROM,
         to,
-        subject: 'Waltrix — Código de redefinição de senha',
+        subject: 'O seu código para trocar a senha do Waltrix',
         html: passwordResetEmail({ name, code }),
     });
 
@@ -57,11 +59,12 @@ async function sendPasswordResetEmail({ to, name, code }) {
 
 /**
  * Aviso dos vencimentos do mural (CV-5).
- * @param {{ to: string, name: string, itens: Array<{ titulo: string, valor: number|null, dia: string, faltam: number }> }} params
+ * @param {{ to: string, name: string, cor?: string|null, itens: Array<{ titulo: string, valor: number|null, dia: string, faltam: number }> }} params
+ *   cor: a da casa (EC-14)
  */
-async function sendAvisoDeVencimentos({ to, name, itens }) {
+async function sendAvisoDeVencimentos({ to, name, itens, cor }) {
     const { error } = await getResend().emails.send({
-        from: FROM, to, subject: assuntoDosVencimentos(itens), html: emailDeVencimentos({ name, itens }),
+        from: FROM, to, subject: assuntoDosVencimentos(itens), html: emailDeVencimentos({ name, itens, cor }),
     });
 
     if (error) {
@@ -69,4 +72,4 @@ async function sendAvisoDeVencimentos({ to, name, itens }) {
     }
 }
 
-module.exports = { sendVerificationEmail, sendPasswordResetEmail, sendAvisoDeVencimentos };
+module.exports = { comNome, sendVerificationEmail, sendPasswordResetEmail, sendAvisoDeVencimentos };

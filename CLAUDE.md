@@ -105,7 +105,8 @@ Web-Wallet/
     │                            #   resourceOwnership, tarefaAgendada (cron da Vercel)
     ├── utils/                   # validators.js (pure domain), escopo.js (filtro de dono), cofre.js (AES-GCM),
     │                            #   taxaParser/rendimento/tributacao
-    │                            #   (motor de rendimento), emailService, emailTemplates, emailAvisos,
+    │                            #   (motor de rendimento), emailService, emailMoldura (a de todo e-mail),
+    │                            #   emailAvisos, emailTemplates (códigos), cor e coresDoEmail (cor da casa no e-mail),
     │                            #   vencimentos (dias em que cai), calendarioIcs (arquivo do iPhone)
     ├── services/                # bcbService (Banco Central), pluggyService (API), sincronizacaoService,
     │                            #   ledgerService (operações do ledger, usadas pelos controllers),
@@ -236,6 +237,9 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 
 `utils/vencimentos.js` (puro): `ocorrencias`, `avisosPendentes`, `estaPago`, `somarDias`, `diasEntre`.
 
+`utils/emailMoldura.js` (puro): a moldura de **todo** e-mail (tabela, estilo na tag, sem imagem). E-mail novo usa `moldura`, passa texto
+de fora por `escapar` e só usa as cores que recebe.
+
 `utils/escopo.js` (puro): `ehId`, `filtroDono`, `membrosDe`, `donosDaLeitura`.
 
 **Motor de rendimento (puro, sem I/O — alvo primário de teste):** `utils/taxaParser.js`
@@ -300,7 +304,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   da casa, são dois tons dela, um claro e um escuro.
 - **Cor da casa (EC-14)**: `styles/paleta.js` calcula o site inteiro a partir de uma cor, com contraste AA para **qualquer** cor. Tela
   nova acompanha sozinha se usar só as variáveis; `coresNoLugar.test.js` falha se alguma cor for escrita fora de `styles/`. Só não
-  seguem a cor: erro e acerto, os objetos da ilustração da página inicial e o e-mail. A prévia vale em todas as telas até salvar ou cancelar.
+  seguem a cor: erro e acerto, os objetos da ilustração da página inicial e os e-mails com código, que vão para quem não entrou. O
+  e-mail de vencimentos segue: `back/src/utils/coresDoEmail.js` é a gêmea de `paleta.js`, e o teste dela lê os arquivos do front. A prévia vale em todas as telas até salvar ou cancelar.
   Nunca escrever nome de pessoa no código: usar `useEspaco().pessoas`.
 - **Quanto ainda dá para gastar** (`utils/mes`): limite único da casa − gasto − assinaturas previstas que ainda não
   caíram; a que já caiu não conta duas vezes. **É da casa:** gasto fixo, categoria `Casa` e conta conjunta. O limite

@@ -59,6 +59,9 @@ interseção = casa.
 `TOM_NA_CASA` diz, com uma cor da casa, qual dos dois tons dela é de quem (EC-14).
 
 ### `cor.js`
+**Tem uma gêmea em `back/src/utils/cor.js`**, e `styles/paleta.js` tem outra, `coresDoEmail.js`: é o que põe a cor da casa no e-mail.
+Mudou a conta ou um token claro aqui, muda lá; a suíte do back compara as duas.
+
 
 Contas de cor puras: `normalizarCor` (única porta de entrada de uma cor de fora: o que não for `#rrggbb` vira `null`), `contraste`,
 `garantirContraste` (muda só a claridade, e só o que falta) e as conversões do painel. Quem monta o site é `styles/paleta`.

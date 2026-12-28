@@ -173,6 +173,17 @@ describe('CV-5: e-mail diário', () => {
       { titulo: 'Internet', valor: null, dia: '2026-03-10', faltam: 1 }, { titulo: 'Luz', valor: 180.5, dia: '2026-03-10', faltam: 1 },
     ]);
   });
+  it('o e-mail das duas vai na cor da casa; sem cor escolhida, na original (EC-14)', async () => {
+    juntar(banco);
+    await criar();
+    await app.pedir(BIA, 'PUT', '/espaco/cor', { cor: '#5fb283' });
+    await rodar();
+    expect(enviar.mock.calls.map(([e]) => e.cor)).toEqual(['#5fb283', '#5fb283']);
+    await app.pedir(ANA, 'PUT', '/espaco/cor', { cor: null });
+    vi.setSystemTime(new Date('2026-03-10T10:20:00Z'));
+    await rodar();
+    expect(enviar.mock.calls.slice(2).map(([e]) => e.cor)).toEqual([null, null]);
+  });
   it('um terceiro e quem não tem espaço não recebem o da outra pessoa', async () => {
     await criar(ANA);
     await rodar();
