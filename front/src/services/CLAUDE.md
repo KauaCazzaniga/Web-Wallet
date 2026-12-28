@@ -75,6 +75,7 @@ As credenciais da Pluggy ficam só no servidor. Nada delas passa por aqui.
 | Função | Endpoint |
 |--------|----------|
 | `obterEspaco()` / `salvarPreferencias({ cor?, formato? })` | `GET /espaco` / `PATCH /espaco/preferencias` |
+| `salvarCorDaCasa(cor)` | `PUT /espaco/cor` (`#rrggbb` ou `null`, EC-14) |
 | `criarConvite(email)` / `cancelarConvite(id)` | `POST` / `DELETE /espaco/convites` |
 | `consultarConvite(token)` / `aceitarConvite(token)` | `POST /espaco/convites/consultar` e `/aceitar` |
 | `marcarConjunta(contaId, conjunta)` | `PATCH /contas/:id` |
@@ -91,6 +92,18 @@ O token do convite vai **sempre no corpo**, nunca na URL: endereço fica em log.
 
 `lerExtrato(arquivo, importadas)` (lê o PDF e marca duplicatas), `semDestino`, `gravarImportacao` e
 `migrarImportacoesLocais`. O leitor de PDF é baixado só aqui, por `import()`.
+
+### `vencimentos.js`
+
+| Função | Endpoint |
+|--------|----------|
+| `listarVencimentos`, `criarVencimento`, `editarVencimento`, `excluirVencimento` | `/vencimentos` |
+| `marcarPago(id, dia, pago)` | `PATCH /vencimentos/:id/pago` |
+| `obterAvisos()` / `definirAvisosPorEmail(bool)` | `GET /calendario` / `PATCH /calendario/preferencias` |
+| `ligarAparelho(mostrarValor)` / `desligarAparelho(id)` | `POST` / `DELETE /calendario/aparelhos` |
+
+`enderecosDoCalendario(token)` monta o endereço secreto: `webcal:` para abrir a assinatura, `https:` para copiar. Fica só na
+memória da janela aberta. Vencimento não mexe em lançamento, então nada aqui limpa os extratos.
 
 ### `subscriptionService.js`
 

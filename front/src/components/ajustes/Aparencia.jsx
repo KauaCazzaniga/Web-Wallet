@@ -1,5 +1,5 @@
 // Componente: Aparencia
-// Responsabilidade: tema claro ou escuro, por aparelho. A cor e o formato de cada pessoa ficam em Nossa casa.
+// Responsabilidade: tema claro ou escuro, por aparelho. A cor da casa e o jeito de cada pessoa ficam em Nossa casa.
 // Depende de: ThemeContext, components/base
 
 import React, { useContext } from 'react';
@@ -22,7 +22,7 @@ export default function Aparencia() {
       <TituloSecao id="aparencia">Aparência</TituloSecao>
       <div style={{ margin: '16px 0 12px' }}><Segmento rotulo="Tema" opcoes={TEMAS} valor={themeMode} aoMudar={setThemeMode} /></div>
       <Nota>O tema vale só neste aparelho.</Nota>
-      <Caminho to="/casa">Mudar a sua cor em Nossa casa</Caminho>
+      <Caminho to="/casa">Mudar as cores em Nossa casa</Caminho>
     </Painel>
   );
 }

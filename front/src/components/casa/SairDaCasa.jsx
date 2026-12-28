@@ -10,7 +10,7 @@ import Painel from '../base/Painel';
 import { TituloSecao } from '../base/Texto';
 import { useFinance } from '../../context/FinanceContext';
 import { useAviso } from '../../contexts/AvisoContext';
-import { useEspaco } from '../../contexts/EspacoContext';
+import { useCorDaCasa, useEspaco } from '../../contexts/EspacoContext';
 import { sairDoEspaco } from '../../services/espaco';
 import { limparExtratos } from '../../services/extratos';
 
@@ -19,6 +19,7 @@ const Efeitos = styled.ul`display: grid; gap: var(--e2); margin: 0; padding-left
 /** @param {{ aoSair: () => void }} props - recarrega as contas, que mudam de lista */
 export default function SairDaCasa({ aoSair }) {
   const { pessoas, outra, receber } = useEspaco();
+  const { corDaCasa } = useCorDaCasa();
   const { recarregarCategorias } = useFinance();
   const { avisar } = useAviso();
   const [perguntando, setPerguntando] = useState(false);
@@ -52,6 +53,7 @@ export default function SairDaCasa({ aoSair }) {
             <li>Você e {outra.curto} deixam de ver as contas e os lançamentos um do outro.</li>
             <li>Nada é apagado: cada um fica com os próprios lançamentos, contas, investimentos e assinaturas.</li>
             <li>Os limites do mês ficam com {quemConvidou.voce ? 'você' : quemConvidou.curto}, que fez o convite.</li>
+            {corDaCasa && <li>A cor da casa também. Quem aceitou o convite volta à cor que tinha antes.</li>}
             <li>Conta conjunta passa a aparecer só para quem a conectou.</li>
             <li>Vale na hora para os dois. Para voltar, é só um convidar o outro de novo.</li>
           </Efeitos>

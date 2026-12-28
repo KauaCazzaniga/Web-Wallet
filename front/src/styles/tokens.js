@@ -5,6 +5,8 @@
 //
 // Duas escolhas independentes: o JEITO de quem está usando (azul ou rosa) e o TEMA (claro, que é o
 // principal, ou escuro). O tom de cada PESSOA não depende de nenhum dos dois: é o mesmo nas duas telas.
+// Com uma COR DA CASA escolhida (EC-14), styles/paleta deriva dela tudo isso, inclusive os tons das pessoas. Só os
+// cantos do jeito e o sentido de erro e de acerto ficam.
 
 /** Neutros e estados. Iguais nos dois jeitos. O escuro é grafite, sem puxar para nenhuma das duas cores. */
 export const NEUTROS = {
@@ -71,22 +73,41 @@ export const TINTA = { claro: '#2A3450', escuro: '#1A1F2B' };
 /**
  * Páginas públicas, vistas por quem ainda não entrou: beges quentes, sempre claras (sem par no escuro).
  * Só o que muda em relação ao claro; o resto vem de NEUTROS, PESSOAS e do jeito azul. A ação é a cor do título,
- * porque quem visita ainda não escolheu azul ou rosa. `areia` é faixa e mesa; `cafe*` e `folha*`, só da ilustração.
+ * porque quem visita ainda não escolheu azul ou rosa. `areia` é faixa e mesa; `cafe*`, `folha*` e `noite`, só da
+ * ilustração. Num aparelho que já viu uma cor da casa (EC-14), os degraus são os mesmos, na cor dela (styles/paleta).
  * O bege não puxa para o amarelo. `apagado` não vai sobre os tons `vivo`.
  */
 export const PUBLICO = {
   claro: {
     fundo: '#F8F4F0', superficie: '#FFFDFB', areia: '#EBE2DA', trilho: '#E9E0D8', linha: '#DDD1C7', contorno: '#8A7D74',
-    acao: '#2A3450', acaoTexto: '#FFFDFB',
+    acao: '#2A3450', acaoTexto: '#FFFDFB', noite: '#2A3450',
     cafe: '#7B6257', cafeLuz: '#A48A7E', cafeComLeite: '#C9AFA0', cafeComLeiteLuz: '#E2D0C5', sombraDaMesa: '#5B4A40',
     folha: '#9DB2A4', folhaLuz: '#BCCBC0',
   },
 };
 
+/**
+ * Cores prontas da casa (EC-14). A primeira é a original: sem cor escolhida, valem os tokens deste arquivo. Das
+ * outras só se guarda uma cor; o resto do site vem de styles/paleta. Nenhuma é amarela nem roxa (há teste).
+ */
+export const CORES_DA_CASA = [
+  { nome: 'Azul e rosa', cor: null },
+  { nome: 'Céu', cor: '#5aa5dc' },
+  { nome: 'Mar', cor: '#3fb0b0' },
+  { nome: 'Folha', cor: '#5fb283' },
+  { nome: 'Pêssego', cor: '#ee9468' },
+  { nome: 'Coral', cor: '#f07a70' },
+  { nome: 'Framboesa', cor: '#e06a92' },
+  { nome: 'Areia', cor: '#bd9a86' },
+  { nome: 'Grafite', cor: '#7d8896' },
+];
+/** De onde o painel livre parte quando a casa ainda está na original. */
+export const COR_INICIAL = '#5aa5dc';
+
 /** Largura em que a navegação desce para a barra inferior e as colunas viram uma só. */
 export const CELULAR = '760px';
-/** Largura em que Investimentos e Relatórios cabem no topo. */
-export const LARGO = '1000px';
+/** Largura em que Nossa casa, Investimentos e Relatórios cabem no topo. */
+export const LARGO = '1040px';
 
 /** Escala de espaço: --e1 a --e8. */
 export const ESPACOS = ['4px', '8px', '12px', '16px', '24px', '32px', '44px', '56px'];
@@ -98,10 +119,10 @@ const TIPOGRAFIA = {
   '--t-h2': '22px', '--t-h1': '32px', '--t-livre': '76px',
 };
 
-const kebab = (nome) => nome.replace(/[A-Z]/g, (l) => `-${l.toLowerCase()}`);
-const paraCss = (variaveis) => Object.entries(variaveis).map(([nome, valor]) => `${nome}: ${valor};`).join('\n');
+export const kebab = (nome) => nome.replace(/[A-Z]/g, (l) => `-${l.toLowerCase()}`);
+export const paraCss = (variaveis) => Object.entries(variaveis).map(([nome, valor]) => `${nome}: ${valor};`).join('\n');
 
-const cssDaMistura = ({ inicio, meio, fim, azul, rosa }) => ({
+export const cssDaMistura = ({ inicio, meio, fim, azul, rosa }) => ({
   '--mistura': `linear-gradient(105deg, ${inicio} 6%, ${meio} 50%, ${fim} 94%)`,
   '--mistura-fina': `linear-gradient(90deg, ${azul} 50%, ${rosa} 50%)`,
 });
@@ -114,6 +135,9 @@ export const cssDoTema = (tema) => paraCss({
   // Marca-texto: atrás de letra clara, os tons grandes das pessoas, que já garantem o contraste.
   '--marca-texto': tema === 'claro' ? 'var(--mistura)'
     : 'linear-gradient(105deg, var(--p-azul-suave) 10%, var(--trilho) 50%, var(--p-rosa-suave) 90%)',
+  // O clarão no topo das telas e a sombra do Lançar: uma cor de cada lado.
+  '--clarao-inicio': 'var(--p-azul-fundo)', '--clarao-fim': 'var(--p-rosa-fundo)',
+  '--brilho-inicio': 'var(--p-azul-forte)', '--brilho-fim': 'var(--p-rosa-forte)', '--brilho-erro': 'var(--p-rosa-forte)',
   '--luz': tema === 'claro' ? 'rgba(255, 255, 255, 0.7)' : 'rgba(255, 255, 255, 0.12)',
   ...Object.fromEntries(Object.entries(PESSOAS[tema]).flatMap(([tom, cores]) =>
     Object.entries(cores).map(([nome, valor]) => [`--p-${tom}-${nome}`, valor]))),

@@ -50,7 +50,7 @@ const serializarConvite = (convite) => ({
 /** O espaço, seus membros e o convite em aberto de quem pergunta. */
 const descrever = async (usuario_id, agora = new Date()) => {
     const { id, membros } = await resolver(usuario_id);
-    const pessoas = await User.find({ _id: { $in: membros } }).select('name email preferenciaCor preferenciaFormato').lean();
+    const pessoas = await User.find({ _id: { $in: membros } }).select('name email preferenciaCor preferenciaFormato corDaCasa').lean();
     const pendentes = id ? [] : await ConviteEspaco
         .find({ convidadoPor: usuario_id, ...PENDENTE, expiraEm: { $gt: agora } }).sort({ createdAt: -1 }).lean();
     return {
@@ -66,6 +66,8 @@ const descrever = async (usuario_id, agora = new Date()) => {
                 formato: pessoa?.preferenciaFormato || JEITO_PADRAO[ordem].formato,
             };
         }),
+        // EC-14: a de quem convidou. Quem não tem espaço é a primeira da própria lista.
+        corDaCasa: pessoas.find((p) => String(p._id) === membros[0])?.corDaCasa || null,
         convite: pendentes.length ? serializarConvite(pendentes[0]) : null,
         podeConvidar: !id,
     };
@@ -75,6 +77,16 @@ const descrever = async (usuario_id, agora = new Date()) => {
 const definirPreferencias = async (usuario_id, { cor, formato }) => {
     const escolhas = { ...(cor && { preferenciaCor: cor }), ...(formato && { preferenciaFormato: formato }) };
     await User.updateOne({ _id: usuario_id }, { $set: escolhas });
+    return descrever(usuario_id);
+};
+
+/**
+ * A cor da casa (EC-14): uma só, gravada em quem convidou, por qualquer uma das duas pessoas.
+ * @param {{ membros: string[] }} espaco - de `resolverEspaco`, nunca da requisição
+ * @param {string|null} cor - #rrggbb já validado; null volta à original
+ */
+const definirCorDaCasa = async (espaco, usuario_id, cor) => {
+    await User.updateOne({ _id: espaco.membros[0] }, { $set: { corDaCasa: cor } });
     return descrever(usuario_id);
 };
 
@@ -206,5 +218,5 @@ const sair = async (usuario_id) => {
 };
 
 module.exports = {
-    resolver, descrever, definirPreferencias, convidar, cancelarConvite, podeCadastrar, consultarConvite, aceitar, sair,
+    resolver, descrever, definirPreferencias, definirCorDaCasa, convidar, cancelarConvite, podeCadastrar, consultarConvite, aceitar, sair,
 };

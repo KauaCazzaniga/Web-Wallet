@@ -56,6 +56,10 @@ const userSchema = new mongoose.Schema({
     // O jeito de cada um no app. Sem escolha gravada, o padrão vem da ordem no espaço (espacoService).
     preferenciaCor: { type: String, enum: ['azul', 'rosa'] },
     preferenciaFormato: { type: String, enum: ['linhas', 'blocos'] },
+    // E-mail de vencimentos do calendário (CV-5). Sem escolha gravada: recebe.
+    avisosPorEmail: { type: Boolean },
+    // A cor da casa (EC-14), em #rrggbb. Ausente ou null é a original. No espaço vale a de quem convidou.
+    corDaCasa: { type: String, match: /^#[0-9a-f]{6}$/ },
     // Config de investimento de nível usuário (valor único, vale para todos os meses).
     // sugestaoMensal é derivado (não armazenado): rendaMensal × percentualSugestao.
     configInvestimento: {

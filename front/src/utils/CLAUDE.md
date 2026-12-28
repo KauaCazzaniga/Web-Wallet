@@ -41,6 +41,13 @@ Com filtro por pessoa, a tela não compara com o limite: ele é da casa.
 `resumirAssinaturas` (por mês, por ano e por pessoa, só ativas), `custoPorMes` (anual / 12), `categoriaPeloNome` e
 `tipoDoServico`.
 
+### `vencimentos.js`
+
+O calendário inteiro em funções puras: `ocorrencias` (dias em que cai, CV-3), `recadosDoMes`, `resumirMural` (falta pagar, com
+os sem valor à parte), `tambemCaem` (assinaturas e faturas), `semanasDoMes`, `quandoVence` e `descreverAvisos`.
+**`ocorrencias` tem uma gêmea em `back/src/utils/vencimentos.js`**, que decide e-mail e iPhone: as duas mudam juntas, e as suítes
+usam os mesmos casos.
+
 ### `encontro.js`
 
 `montarCirculos({ a, b, casa })`: posição e raio dos dois círculos. Área de cada um = só dela + casa; área da
@@ -49,6 +56,12 @@ interseção = casa.
 ### `pessoas.js`
 
 `montarPessoas(membros)` (nome curto, inicial e `tom`) e `corDe(pessoa, tom)`. Mesma cor nas duas: a segunda usa o tom 2.
+`TOM_NA_CASA` diz, com uma cor da casa, qual dos dois tons dela é de quem (EC-14).
+
+### `cor.js`
+
+Contas de cor puras: `normalizarCor` (única porta de entrada de uma cor de fora: o que não for `#rrggbb` vira `null`), `contraste`,
+`garantirContraste` (muda só a claridade, e só o que falta) e as conversões do painel. Quem monta o site é `styles/paleta`.
 
 ### `lancamentos.js`
 

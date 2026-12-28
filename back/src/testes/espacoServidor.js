@@ -16,6 +16,9 @@ import ContaBancaria from '../models/ContaBancaria';
 import ConexaoBancaria from '../models/ConexaoBancaria';
 import CategoriaPersonalizada from '../models/CategoriaPersonalizada';
 import Espaco from '../models/Espaco';
+import Vencimento from '../models/Vencimento';
+import LinkCalendario from '../models/LinkCalendario';
+import AvisoEnviado from '../models/AvisoEnviado';
 import { instalarBanco, semConexao } from './bancoFalso';
 
 export const ANA = 'a1a1a1a1a1a1a1a1a1a1a1a1';
@@ -32,6 +35,7 @@ export const montarBanco = () => {
     { Model: ContaBancaria, unico: ['usuario_id', 'idExterno'] },
     { Model: ConexaoBancaria, unico: ['usuario_id', 'itemId'] },
     { Model: CategoriaPersonalizada, unico: ['usuario_id', 'chave'] },
+    { Model: Vencimento }, { Model: LinkCalendario, unico: ['tokenHash'] }, { Model: AvisoEnviado, unico: ['_id'] },
   ]);
   for (const [_id, name] of [[ANA, 'Ana'], [BIA, 'Bia'], [TERCEIRO, 'Caio']]) {
     banco.semear(User, { _id, name, email: `${name.toLowerCase()}@teste.com`, password: 'x', emailVerified: true });
@@ -54,5 +58,5 @@ export const subir = async () => {
     const texto = await r.text();
     return { status: r.status, body: JSON.parse(texto), texto };
   };
-  return { pedir, fechar: () => new Promise((ok) => { servidor.close(ok); servidor.closeAllConnections(); }) };
+  return { base, pedir, fechar: () => new Promise((ok) => { servidor.close(ok); servidor.closeAllConnections(); }) };
 };

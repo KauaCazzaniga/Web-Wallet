@@ -1,12 +1,15 @@
 // Testes: tela Nossa casa
-// Domínio: Espaco: convite com link de uma vez só, contas de cada um, chaves do banco e o jeito de cada um.
+// Domínio: Espaco: convite com link de uma vez só, contas de cada um, chaves do banco, a cor da casa e o jeito
+//   de cada um.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import React, { useState } from 'react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import api from '../services/api';
 import { limparTentativas } from '../hooks/useSincronizacaoBancaria';
 import { ANA, BIA, ESPACO, SOZINHA, erroHttp, renderizar, simularApi } from '../testes/renderizar';
+import { useCorDaCasa } from '../contexts/EspacoContext';
 import Casa from './Casa';
 
 vi.mock('../services/api', () => ({
@@ -22,6 +25,19 @@ const conta = (id, usuario_id, extra = {}) => ({
   _id: id, usuario_id, banco: `Banco ${id}`, tipo: 'corrente', numeroFinal: '11', saldo: 100, conjunta: false, repetida: false, ...extra,
 });
 
+/** A tela, a cor que o site está mostrando e um jeito de sair dela sem desmontar os contextos. */
+function TelaComCor() {
+  const [aberta, setAberta] = useState(true);
+  const { corNoSite } = useCorDaCasa();
+  return (
+    <>
+      {aberta && <Casa />}
+      <span data-testid="no-site">{corNoSite ?? 'original'}</span>
+      <button type="button" onClick={() => setAberta(false)}>trocar de tela</button>
+    </>
+  );
+}
+
 const montar = (rotas = {}) => {
   const servidor = simularApi(api, {
     'GET /espaco': ESPACO,
@@ -31,7 +47,7 @@ const montar = (rotas = {}) => {
     'GET /pluggy/credenciais': SEM_CHAVES,
     ...rotas,
   });
-  renderizar(<Casa />, { rota: '/casa' });
+  renderizar(<TelaComCor />, { rota: '/casa' });
   return { ...servidor, user: userEvent.setup() };
 };
 const de = (chamadas, metodo) => chamadas.filter((c) => c.rota.startsWith(metodo));
@@ -234,5 +250,179 @@ describe('O jeito de cada um', () => {
     await user.click(jeito.getByRole('button', { name: 'Rosa' }));
     expect(await screen.findByText(/Não foi possível guardar a sua escolha/)).toBeInTheDocument();
     expect(document.documentElement.dataset.jeito).toBe('azul');
+  });
+});
+
+describe('A cor da casa (EC-14)', () => {
+  const VERDE = '#5fb283';
+  const abrirPainel = async (rotas = {}) => {
+    const tudo = montar({ 'PUT /espaco/cor': ({ cor }) => ({ ...ESPACO, corDaCasa: cor }), ...rotas });
+    const painel = within(await screen.findByRole('region', { name: 'A cor da casa' }));
+    return { ...tudo, painel, opcao: (name) => painel.getByRole('radio', { name }) };
+  };
+  /** O que o site mostra agora: `EstiloDaCasa` publica só isto. */
+  const noSite = () => screen.getByTestId('no-site').textContent;
+
+  it('a original vem primeiro e marcada; escolher outra só mostra a prévia, sem gravar nada', async () => {
+    const { chamadas, user, painel, opcao } = await abrirPainel();
+    expect(painel.getAllByRole('radio')[0]).toBe(opcao('Azul e rosa'));
+    expect(opcao('Azul e rosa')).toBeChecked();
+    expect(painel.queryByRole('button', { name: /Salvar/ })).not.toBeInTheDocument();
+    await user.click(opcao('Folha'));
+    expect(noSite()).toBe(VERDE);
+    expect(painel.getByRole('region', { name: 'Cor em teste' })).toHaveTextContent('Por enquanto só você está vendo esta cor.');
+    expect(de(chamadas, 'PUT')).toHaveLength(0);
+    expect(localStorage.getItem('@WebWallet:corDaCasa')).toBeNull();
+  });
+
+  it('salvar grava para os dois e fecha a prévia', async () => {
+    const { chamadas, user, painel, opcao } = await abrirPainel();
+    await user.click(opcao('Folha'));
+    await user.click(painel.getByRole('button', { name: 'Salvar para nós dois' }));
+    expect(await screen.findByText('Cor guardada. Bia vê a mudança ao abrir o app.')).toBeInTheDocument();
+    expect(de(chamadas, 'PUT').map((c) => [c.rota, c.corpo])).toEqual([['PUT /espaco/cor', { cor: VERDE }]]);
+    expect(noSite()).toBe(VERDE);
+    expect(painel.queryByRole('button', { name: /Salvar/ })).not.toBeInTheDocument();
+  });
+
+  it('cancelar volta à cor guardada, e escolher de novo a guardada não deixa nada para salvar', async () => {
+    const { user, painel, opcao } = await abrirPainel({ 'GET /espaco': { ...ESPACO, corDaCasa: VERDE } });
+    expect(opcao('Folha')).toBeChecked();
+    await user.click(opcao('Coral'));
+    await user.click(painel.getByRole('button', { name: 'Cancelar' }));
+    expect(noSite()).toBe(VERDE);
+    expect(opcao('Folha')).toBeChecked();
+    expect(document.activeElement).toHaveTextContent('A cor da casa');
+    await user.click(opcao('Coral'));
+    await user.click(opcao('Folha'));
+    expect(painel.queryByRole('button', { name: 'Cancelar' })).not.toBeInTheDocument();
+  });
+
+  it('trocar de tela não desfaz a prévia: dá para ver a cor no site inteiro antes de decidir', async () => {
+    const { user, opcao } = await abrirPainel();
+    await user.click(opcao('Coral'));
+    expect(noSite()).toBe('#f07a70');
+    await user.click(screen.getByRole('button', { name: 'trocar de tela' }));
+    expect(screen.queryByRole('region', { name: 'A cor da casa' })).not.toBeInTheDocument();
+    expect(noSite()).toBe('#f07a70');
+  });
+
+  it('se não guardar, o site volta à cor de antes, avisa e deixa tentar de novo com a mesma cor', async () => {
+    let falhar = true;
+    const { chamadas, user, painel, opcao } = await abrirPainel({
+      'PUT /espaco/cor': ({ cor }) => (falhar ? erroHttp(500) : { ...ESPACO, corDaCasa: cor }),
+    });
+    await user.click(opcao('Folha'));
+    await user.click(painel.getByRole('button', { name: 'Salvar para nós dois' }));
+    expect(await screen.findByText('Não foi possível guardar a cor. O site voltou à de antes.')).toBeInTheDocument();
+    expect(screen.queryByText(/Cor guardada/)).not.toBeInTheDocument();
+    expect(noSite()).toBe('original');
+    expect(opcao('Azul e rosa')).toBeChecked();
+    falhar = false;
+    await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText(/Cor guardada/)).toBeInTheDocument();
+    expect(noSite()).toBe(VERDE);
+    expect(de(chamadas, 'PUT').map((c) => c.corpo)).toEqual([{ cor: VERDE }, { cor: VERDE }]);
+  });
+
+  it('dá para voltar à original', async () => {
+    const { chamadas, user, painel, opcao } = await abrirPainel({ 'GET /espaco': { ...ESPACO, corDaCasa: VERDE } });
+    await user.click(opcao('Azul e rosa'));
+    expect(noSite()).toBe('original');
+    await user.click(painel.getByRole('button', { name: 'Salvar para nós dois' }));
+    await waitFor(() => expect(de(chamadas, 'PUT')[0].corpo).toEqual({ cor: null }));
+  });
+
+  it('quem usa sozinho também escolhe, sem falar em dois', async () => {
+    const { chamadas, user, painel, opcao } = await abrirPainel({ 'GET /espaco': SOZINHA, 'PUT /espaco/cor': ({ cor }) => ({ ...SOZINHA, corDaCasa: cor }) });
+    expect(painel.queryByText(/dois/)).not.toBeInTheDocument();
+    await user.click(opcao('Mar'));
+    await user.click(painel.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Cor guardada.')).toBeInTheDocument();
+    expect(de(chamadas, 'PUT')).toHaveLength(1);
+  });
+
+  describe('Outra cor', () => {
+    const abrirLivre = async (rotas) => {
+      const tudo = await abrirPainel(rotas);
+      await tudo.user.click(tudo.opcao('Outra cor'));
+      return { ...tudo, codigo: tudo.painel.getByLabelText('Código da cor') };
+    };
+
+    it('parte da cor que está na tela, e cor guardada fora das prontas já abre no painel', async () => {
+      const { user, painel, opcao } = await abrirPainel({ 'GET /espaco': { ...ESPACO, corDaCasa: '#123456' } });
+      expect(opcao('Outra cor')).toBeChecked();
+      expect(painel.getByLabelText('Código da cor')).toHaveValue('#123456');
+      await user.click(opcao('Coral'));
+      expect(painel.queryByLabelText('Código da cor')).not.toBeInTheDocument();
+      await user.click(opcao('Outra cor'));
+      expect(painel.getByLabelText('Código da cor')).toHaveValue('#f07a70');
+    });
+
+    it('cada canal muda só a sua parte da cor', async () => {
+      const { painel } = await abrirLivre({ 'GET /espaco': { ...ESPACO, corDaCasa: '#102030' } });
+      const canal = (name) => painel.getByRole('slider', { name });
+      expect(['Vermelho', 'Verde', 'Azul'].map((n) => canal(n).value)).toEqual(['16', '32', '48']);
+      fireEvent.change(canal('Verde'), { target: { value: '255' } });
+      expect(noSite()).toBe('#10ff30');
+      fireEvent.change(canal('Azul'), { target: { value: '0' } });
+      expect(noSite()).toBe('#10ff00');
+    });
+
+    it.each(['#ABCDEF', 'abcdef', '  #abcdef '])('o código colado como %j vale na hora', async (texto) => {
+      const { user, codigo } = await abrirLivre();
+      await user.clear(codigo);
+      await user.paste(texto);
+      expect(noSite()).toBe('#abcdef');
+      expect(codigo).toHaveValue('#abcdef');
+    });
+
+    it('código pela metade não muda o site, explica o formato e não deixa salvar outra cor no lugar', async () => {
+      const { chamadas, user, painel, codigo } = await abrirLivre();
+      const antes = noSite();
+      await user.clear(codigo);
+      await user.type(codigo, '#12zz');
+      expect(noSite()).toBe(antes);
+      expect(codigo).not.toBeInvalid();
+      await user.click(painel.getByRole('button', { name: 'Salvar para nós dois' }));
+      expect(codigo).toBeInvalid();
+      expect(codigo).toHaveFocus();
+      expect(painel.getByText(/Use seis letras de A a F ou números/)).toBeInTheDocument();
+      expect(de(chamadas, 'PUT')).toHaveLength(0);
+    });
+
+    it('o espectro responde às setas do teclado e ao arrasto', async () => {
+      const { user, painel } = await abrirLivre({ 'GET /espaco': { ...ESPACO, corDaCasa: '#ff0000' } });
+      const espectro = painel.getByRole('slider', { name: 'Todas as cores' });
+      espectro.focus();
+      await user.keyboard('{ArrowRight}');
+      expect(noSite()).toBe('#ff1500'); // 5 graus adiante
+      await user.keyboard('{ArrowDown}');
+      expect(noSite()).toBe('#f01400'); // um pouco mais escura
+      espectro.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 100 });
+      fireEvent.pointerDown(espectro, { clientX: 120, clientY: 50, buttons: 1 });
+      expect(noSite()).toBe('#00ff00');
+      fireEvent.pointerMove(espectro, { clientX: 240, clientY: 50, buttons: 1 });
+      expect(noSite()).toBe('#0000ff');
+      fireEvent.pointerMove(espectro, { clientX: 0, clientY: 50, buttons: 0 }); // já soltou
+      expect(noSite()).toBe('#0000ff');
+    });
+
+    it('diz quando a cor precisou mudar de tom para dar para ler, e só nesse caso', async () => {
+      const { user, painel, codigo } = await abrirLivre();
+      const colar = async (cor) => { await user.clear(codigo); await user.paste(cor); };
+      await colar('#ffff00');
+      expect(painel.getByText('Botões e textos usam um tom mais escuro, para dar para ler.')).toBeInTheDocument();
+      await colar('#1d5e97');
+      expect(painel.queryByText(/para dar para ler/)).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe('Sair da casa com uma cor escolhida (EC-14)', () => {
+  it('diz com quem a cor fica', async () => {
+    const { user } = montar({ 'GET /espaco': { ...ESPACO, corDaCasa: '#5fb283' } });
+    await user.click(await screen.findByRole('button', { name: 'Sair da casa' }));
+    expect(screen.getByText('A cor da casa também. Quem aceitou o convite volta à cor que tinha antes.')).toBeInTheDocument();
   });
 });

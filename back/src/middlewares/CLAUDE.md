@@ -19,7 +19,12 @@ registrado globalmente em `walletRoutes.js` via `router.use(authMiddleware)`.
 banco → `500`, nunca segue sem espaço. Vem logo depois de `auth.js`.
 
 ### `limites.js`
-`limitePorPessoa()`: 20 requisições por 15 min por usuário, em convites e credenciais bancárias.
+`limitePorPessoa()`: 20 requisições por 15 min por usuário, em convites, credenciais bancárias e aparelhos.
+`limitePorEndereco()`: 60 por 15 min por IP, no endereço do calendário, que não tem sessão.
+
+### `tarefaAgendada.js`
+Só deixa passar quem manda `Authorization: Bearer <CRON_SECRET>`, comparado em tempo constante. Sem a variável, ou com menos
+de 16 letras, responde 503: a falha é sempre fechada.
 
 ### `resourceOwnership.js`
 Exporta `verifyTransactionOwnership` (estrito, só a dona) e `verifyTransactionEdit` (EC-4).
@@ -48,7 +53,8 @@ Suíte em `validate.test.js`.
 
 ## Regras
 
-- **Nunca pular `auth.js`** em rotas que acessem dados do usuário.
+- **Nunca pular `auth.js`** em rotas que acessem dados do usuário. A exceção é o endereço do calendário (CV-6), que troca a
+  sessão por um token próprio, só de leitura.
 - `verifyTransactionOwnership` deve vir **depois** de `authMiddleware` na cadeia,
   nunca antes.
 - Novos middlewares de autorização (ex: ownership de outros recursos) devem

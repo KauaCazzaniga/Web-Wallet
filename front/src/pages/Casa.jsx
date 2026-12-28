@@ -1,6 +1,6 @@
 // Página: Casa (rota /casa, "Nossa casa")
-// Responsabilidade: quem está na casa, o que cada um conectou, o convite, a conexão com o banco e o jeito
-//   de cada um.
+// Responsabilidade: quem está na casa, o que cada um conectou, o convite, a conexão com o banco, a cor da casa
+//   e o jeito de cada um.
 // Depende de: EspacoContext, hooks/useSincronizacaoBancaria, components/casa
 
 import React from 'react';
@@ -10,6 +10,7 @@ import { TituloTela } from '../components/base/Texto';
 import AvisoFalha from '../components/ui/AvisoFalha';
 import ConectarBanco from '../components/casa/ConectarBanco';
 import Convite from '../components/casa/Convite';
+import CorDaCasa from '../components/casa/CorDaCasa';
 import JeitoDeCadaUm from '../components/casa/JeitoDeCadaUm';
 import PainelDaPessoa from '../components/casa/PainelDaPessoa';
 import SairDaCasa from '../components/casa/SairDaCasa';
@@ -53,6 +54,7 @@ export default function Casa() {
           ))}
           {!temEspaco && podeConvidar && <div className="larga"><Convite /></div>}
           <div className="larga"><ConectarBanco banco={banco} temEspaco={temEspaco} /></div>
+          <div className="larga"><CorDaCasa /></div>
           <div className="larga"><JeitoDeCadaUm /></div>
           {temEspaco && <div className="larga"><SairDaCasa aoSair={banco.recarregarContas} /></div>}
         </Grade>

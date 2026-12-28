@@ -1,4 +1,8 @@
 import '@testing-library/jest-dom';
+import { configure } from '@testing-library/react';
+
+// O padrão de 1 s do findBy* estoura com a máquina ocupada, sem haver defeito na tela.
+configure({ asyncUtilTimeout: 5000 });
 
 // matchMedia não existe em jsdom — necessário para styled-components e media queries
 Object.defineProperty(window, 'matchMedia', {

@@ -6,12 +6,13 @@ sombra; `EstiloGlobal.jsx` publica tudo como variáveis CSS no `<html>`. Movimen
 
 ## Como funciona
 
-Três escolhas independentes, cada uma num lugar:
+Quatro escolhas independentes, cada uma num lugar:
 
 | Escolha | Quem decide | Atributo no `<html>` | Muda |
 |---|---|---|---|
 | Tema: claro (padrão) ou escuro | `ThemeContext`, por aparelho | `data-tema` | neutros, sombra, versões das cores |
 | Jeito: azul ou rosa | `EspacoContext`, guardado no servidor por pessoa (EC-11) | `data-jeito` | fundo, cor de ação, cantos |
+| Cor da casa (EC-14): a original ou qualquer `#rrggbb` | `EspacoContext`, uma por casa | nenhum: `EstiloDaCasa` publica por cima | tudo, menos cantos, tipografia e o sentido de erro e acerto |
 | Formato: linhas ou blocos | idem (`eu.formato`) | nenhum: o componente lê | como as categorias aparecem |
 
 - **O jeito é de quem está usando; a cor da pessoa é dela para os dois.** `--acao` muda conforme quem
@@ -37,22 +38,37 @@ Três escolhas independentes, cada uma num lugar:
 - Tipografia: `--f-titulo` (Outfit: títulos e valores), `--f-texto` (Nunito); `--t-mini` 14, `--t-corpo` 16,
   `--t-destaque` 18, `--t-h2` 22, `--t-h1` 32, `--t-livre` 76. **Nada menor que 14 px**, salvo o rótulo da barra inferior.
 
+## Cor da casa (`paleta.js` e `EstiloDaCasa.jsx`)
+
+- `paletaDaCasa(cor)` devolve as **mesmas variáveis** dos tokens, nos dois temas. Sem cor escolhida não publica nada, e o site é o
+  original, sem um pixel de diferença. Variável de cor nova em `tokens.js` precisa entrar também em `paleta.js`.
+- A claridade de cada superfície e de cada tom é fixa; só o matiz vem da cor. Por isso o contraste vale para qualquer uma, e
+  `paleta.test.js` confere mais de 1.700, inclusive preto, branco, cinza e neon.
+- **Cada pessoa é um tom**, claro ou escuro (`TOM_NA_CASA`, em `utils/pessoas`), nas mesmas variáveis `--p-*`. É a claridade que separa
+  as duas, para valer também para quem não distingue cores.
+- Erro continua vermelho e acerto continua verde. Se a casa for quase da mesma cor, entra o tom que mais se afasta dela.
+- Variáveis de apoio: `--clarao-*` (topo das telas), `--brilho-*` (sombra do Lançar e faixa do aviso). Usar essas, e não `--p-azul-*` ou
+  `--p-rosa-*`, quando a cor é de enfeite e não de uma pessoa.
+- Cores prontas em `CORES_DA_CASA` (`tokens.js`): nenhuma amarela nem roxa (há teste). A livre pode ser qualquer uma.
+
 ## Página pública (`PUBLICO` e `EstiloPublico.jsx`)
 
 - `PUBLICO.claro` traz os beges de quem ainda não entrou: fundo, superfície, `--areia` (faixa e mesa), trilho, linha, contorno,
   a ação na cor do título e as cores de café e de folha, só da ilustração. Exceção à regra do par no escuro: a página é sempre clara.
 - `EstiloPublico` é montado só na rota `/`, para visitante. Enquanto está na tela, vence tema e jeito no `<html>` (fundo ao puxar,
   `color-scheme`, rolagem, foco). Não toca em `data-tema` nem no `localStorage`. `NEUTROS` e `JEITOS` não mudam.
+- Em aparelho que já viu uma cor da casa, os degraus do bege são refeitos nessa cor (`paletaPublica`). Café, madeira e folha ficam na
+  cor natural.
 - `--apagado` não vai sobre `vivo` (4,2:1), e bege novo não pode puxar para o amarelo (há teste).
 
 ## Regras
 
-- O escuro é grafite neutro nos dois jeitos: a cor vem das pessoas, da ação e da mistura, nunca do fundo.
-- Cor nova só em `tokens.js`, com o par no escuro. `tokens.test.js` mede o contraste AA de todas as
+- O escuro original é grafite neutro nos dois jeitos: a cor vem das pessoas, da ação e da mistura, nunca do fundo.
+- Cor nova só em `tokens.js`, com o par no escuro e em `paleta.js`. `coresNoLugar.test.js` acusa cor escrita em tela ou componente. `tokens.test.js` mede o contraste AA de todas as
   combinações: texto 4,5:1; contorno e marca 3:1. As cores das pessoas passaram no validador de
   daltonismo nos dois temas; ao mexer nelas, validar de novo.
 - Texto usa tinta de texto, não a cor da pessoa. A cor fica na marca ao lado.
-- Larguras: 760 px (barra inferior, uma coluna) e 1000 px (Investimentos e Relatórios no topo).
+- Larguras: 760 px (barra inferior, uma coluna) e 1040 px (Nossa casa, Investimentos e Relatórios no topo).
 - Alvo de toque: 44 px. Animar só `transform` e `opacity`; barra é `scaleX`.
 - Resposta ao mouse e ao toque vem de `motion/efeitos.js` (`onda`, `linhaViva`, `comMouse`); não recriar por tela.
   Dentro de painel colorido, a linha acesa usa `--realce`, que o `Painel` define.

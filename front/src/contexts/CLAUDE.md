@@ -56,6 +56,17 @@ Acesso: `useContext(ThemeContext)`. Publica `data-tema` no `<html>` antes da pin
 
 `@WebWallet:jeito` guarda o último jeito do aparelho, só para não abrir com a cor errada.
 
+`useCorDaCasa()` é um contexto à parte (EC-14), para arrastar uma cor não redesenhar as telas:
+
+| Export | Descrição |
+|--------|-----------|
+| `corDaCasa` / `corNoSite` / `emTeste` | a guardada, a que aparece agora e se há uma escolha ainda não salva. `null` é a original |
+| `experimentar(cor)` / `desfazerPrevia()` | a prévia fica só na memória e vale em todas as telas. Recarregar, sair ou trocar de conta a descarta |
+| `definirCorDaCasa(cor)` / `salvandoCor` | grava para os dois e **lança** se o servidor recusar; o site volta à de antes |
+
+`@WebWallet:corDaCasa` guarda a última cor vista no aparelho: as telas de fora (Entrar, convite, página inicial) a usam. Sair da
+conta não a apaga. Ler sempre por `normalizarCor` (`utils/cor`): o valor vira CSS.
+
 ### `AvisoContext.jsx`
 
 `useAviso()`: `avisar(mensagem, { tipo: 'ok'|'erro', acoes: [{ nome, aoClicar }] })`. Um por vez; 5 s, ou 12 s com

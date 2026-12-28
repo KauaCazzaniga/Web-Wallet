@@ -6,6 +6,7 @@ import { AuthContext } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { EspacoProvider } from './contexts/EspacoContext';
 import { AvisoProvider } from './contexts/AvisoContext';
+import EstiloDaCasa from './styles/EstiloDaCasa';
 import EstiloGlobal from './styles/EstiloGlobal';
 import EstiloPublico from './styles/EstiloPublico';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -22,6 +23,7 @@ const ForgotPassword = lazy(carregarPagina(() => import('./pages/ForgotPassword'
 const VerifyEmail = lazy(carregarPagina(() => import('./pages/VerifyEmail')));
 const Mes = lazy(carregarPagina(() => import('./pages/Mes')));
 const Lancamentos = lazy(carregarPagina(() => import('./pages/Lancamentos')));
+const Calendario = lazy(carregarPagina(() => import('./pages/Calendario')));
 const Casa = lazy(carregarPagina(() => import('./pages/Casa')));
 const AceitarConvite = lazy(carregarPagina(() => import('./pages/AceitarConvite')));
 const Assinaturas = lazy(carregarPagina(() => import('./pages/Assinaturas')));
@@ -63,6 +65,7 @@ export default function App() {
                 <AuthProvider>
                     <FinanceGate>
                     <EspacoProvider>
+                    <EstiloDaCasa />
                     <AvisoProvider>
                         <ErrorBoundary>
                         <Routes>
@@ -82,6 +85,7 @@ export default function App() {
 
                             <Route path="/mes" element={protegida('Mes', <Mes />)} />
                             <Route path="/lancamentos" element={protegida('Lancamentos', <Lancamentos />)} />
+                            <Route path="/calendario" element={protegida('Calendario', <Calendario />)} />
                             <Route path="/casa" element={protegida('Casa', <Casa />)} />
                             <Route path="/assinaturas" element={protegida('Assinaturas', <Assinaturas />)} />
                             <Route path="/investimentos" element={protegida('Investimentos', <Investimentos />)} />

@@ -66,6 +66,7 @@ Protegidas por `authMiddleware`. Prefixo `/api/espaco`. Os `POST` têm `limitePo
 |--------|---------|-----------|
 | GET | `/` | `espacoController.ver` |
 | PATCH | `/preferencias` | `espacoController.definirPreferencias` (`{ cor?, formato? }`, só as próprias) |
+| PUT | `/cor` | `espacoController.definirCorDaCasa` (`{ cor }`, da casa, EC-14; com `resolverEspaco`) |
 | POST | `/convites` | `espacoController.convidar` |
 | POST | `/convites/consultar` | `espacoController.consultar` |
 | POST | `/convites/aceitar` | `espacoController.aceitar` |
@@ -96,6 +97,21 @@ Prefixo `/api/categorias`: GET `/`, POST `/` (`{ nome, icone? }`), PATCH `/:id`,
 Prefixo `/api/regras-categoria` (EC-10), com `authMiddleware` e `resolverEspaco`: GET `/`, POST `/`
 (`{ transacaoId, categoria }`, o destinatário sai do lançamento, nunca do corpo), POST `/sugerir`
 (`{ lancamentos: [{ descricao, tipo }] }` → `{ sugestoes }` na mesma ordem, até 1.000, sem gravar) e DELETE `/:id` (desfaz).
+
+### `vencimentoRoutes.js`
+Prefixo `/api/vencimentos`, com `authMiddleware` e `resolverEspaco`: GET `/` (aceita `?membro=`), POST `/`, PATCH `/:id` e
+DELETE `/:id` (só a dona) e PATCH `/:id/pago` (`{ dia, pago }`, as duas pessoas).
+
+### `calendarioRoutes.js` e `avisoRoutes.js`
+
+| Método | Caminho | Quem entra |
+|--------|---------|-----------|
+| GET | `/calendario/mural/:arquivo` | **sem sessão**: o token no nome do arquivo (CV-6). Declarada antes do `authMiddleware` |
+| GET | `/calendario` | e-mail, se está confirmado, se recebe avisos e os aparelhos ligados |
+| PATCH | `/calendario/preferencias` | `{ avisosPorEmail }`, só a própria pessoa |
+| POST | `/calendario/aparelhos` | `{ mostrarValor? }`: devolve o token uma vez, com `limitePorPessoa()` |
+| DELETE | `/calendario/aparelhos/:id` | só a própria pessoa |
+| GET | `/avisos/diario` | só a tarefa da Vercel (`tarefaAgendada`) |
 
 ### `subscriptionRoutes.js`
 CRUD de assinaturas em `/api/subscriptions`. A listagem aceita `?membro=`. A rota `/:id/lancar` foi removida (RP-14).

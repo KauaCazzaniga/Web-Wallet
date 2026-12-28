@@ -17,8 +17,9 @@ const subir = keyframes`from { opacity: 0; transform: translateY(8px); }`;
 
 const Regiao = styled.div`
   position: fixed; inset: auto 0 0 0; z-index: 800; display: grid; justify-items: center; pointer-events: none;
-  padding: 0 var(--e4) var(--e5);
-  @media (max-width: 760px) { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  /* A folga é a da barra da cor em teste (casa/BarraDaPrevia). */
+  padding: 0 var(--e4) calc(var(--e5) + var(--folga-da-previa, 0px));
+  @media (max-width: 760px) { padding-bottom: calc(84px + var(--folga-da-previa, 0px) + env(safe-area-inset-bottom, 0px)); }
 `;
 const Caixa = styled.div`
   pointer-events: auto; display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap;
@@ -26,7 +27,7 @@ const Caixa = styled.div`
   position: relative; overflow: hidden; background: var(--titulo); color: var(--fundo); box-shadow: var(--sombra);
   &::before {
     content: ''; position: absolute; inset: 0 auto 0 0; width: 6px;
-    background: ${(p) => (p.$erro ? 'var(--p-rosa-forte)' : 'linear-gradient(var(--p-azul-forte) 50%, var(--p-rosa-forte) 50%)')};
+    background: ${(p) => (p.$erro ? 'var(--brilho-erro)' : 'linear-gradient(var(--brilho-inicio) 50%, var(--brilho-fim) 50%)')};
   }
   font: 400 var(--t-corpo) / 1.4 var(--f-texto);
   animation: ${subir} ${DUR_CSS.base} ${EASE_CSS.out};

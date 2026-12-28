@@ -1,5 +1,11 @@
 {
   "version": 2,
+  "crons": [
+    {
+      "path": "/api/avisos/diario",
+      "schedule": "0 10 * * *"
+    }
+  ],
   "builds": [
     {
       "src": "src/server.js",

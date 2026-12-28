@@ -1,12 +1,16 @@
 // Util: pessoas
 // Responsabilidade: como cada pessoa do espaço aparece no app: nome curto, inicial e cor. A cor é a
-//   que ela escolheu; se as duas escolherem a mesma, a segunda usa um tom mais escuro dela.
+//   que ela escolheu; se as duas escolherem a mesma, a segunda usa um tom mais escuro dela. Com uma cor da casa,
+//   a mesma escolha diz qual dos dois tons é de quem.
 // Depende de: nada (funções puras)
 
 const primeiroNome = (nome) => String(nome || '').trim().split(/\s+/)[0] || '';
 
 /** Cor em CSS de uma pessoa. `tom`: vivo (círculo, barra), suave (área grande), fundo, forte (marca fina), texto, linha. */
 export const corDe = (pessoa, tom = 'suave') => `var(--p-${pessoa?.tom || 'azul'}-${tom})`;
+
+/** Com uma cor da casa (EC-14), qual dos dois tons dela é de quem. Se as duas escolheram o mesmo, a segunda fica com o outro. */
+export const TOM_NA_CASA = { azul: 'claro', rosa: 'escuro', azul2: 'escuro', rosa2: 'claro' };
 
 /** Estilo de barra e de amostra. O filete dá os 3:1 que o tom vivo não tem no claro. Sem pessoa: a casa. */
 export const marcaDe = (pessoa) => (pessoa

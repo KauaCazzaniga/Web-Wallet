@@ -9,10 +9,11 @@ Tokens e regras em `styles/CLAUDE.md`. Tela nova usa estes; não criar botão, j
 | Componente | Uso |
 |---|---|
 | `Casca` `{ titulo }` | moldura da tela: navegação, largura, título da aba |
-| `Navegacao` | única navegação, com o "Lançar" (funciona em qualquer tela; com `?mes=` sugere uma data dele). Topo no computador, barra inferior até 760 px. Tela nova entra em `PRINCIPAIS` ou `DEMAIS` |
+| `Navegacao` | única navegação, com o "Lançar" (funciona em qualquer tela; com `?mes=` sugere uma data dele). Topo no computador, barra inferior até 760 px. Tela nova entra em `PRINCIPAIS` (as três da barra do celular) ou `DEMAIS` (dentro do "Mais"; com `topo`, também na barra do computador) |
 | `Botao` `$variante` | `principal` (uma por tela), `contorno` (padrão), `texto`, `perigo` (só excluir). `BotaoIcone` exige `aria-label` |
 | `Segmento` `{ rotulo, opcoes, valor, aoMudar }` | uma entre poucas opções à vista (`aria-pressed`) |
 | `Campo` `{ rotulo, dica, erro }` | liga rótulo, dica e erro ao controle filho |
+| `Marcar` | caixa de marcar com o texto ao lado: o filho é um `<input type="checkbox">` e o rótulo |
 | `Dialogo` `{ titulo, aoFechar, bloqueado, largura }` | janela: prende e devolve o foco, Esc e clique fora fecham, exceto com `bloqueado`. Botões em `Acoes` |
 | `Painel` `$pessoa` | agrupa um assunto; com `$pessoa`, na cor dela. Não aninhar |
 | `Lista` | `Secao`, `Total`, `Lista`, `Item`: seção sem moldura com itens separados por linha. `Caminho`: link de 44 px para outra tela |
@@ -74,6 +75,18 @@ Recebem contas prontas de `utils/mes`; nenhum soma lançamento por conta própri
 | `CategoriasAprendidas` | regras "usar sempre para" da casa (EC-10), com esquecer |
 | `OpcoesDeCategoria` | as `<option>` de categoria, iguais em todo formulário |
 
+## `calendario/`
+
+O mural de vencimentos. É lembrete (CV-1): nenhum destes soma em gasto. As contas ficam em `utils/vencimentos`.
+
+| Componente | O que faz |
+|---|---|
+| `Folhinha` | o mês em semanas. No computador o nome aparece no dia; no celular, só a marca de cor. Um Tab só: as setas andam pelos dias, e cada dia diz por extenso o que tem |
+| `Recado` | um vencimento, preso pela inicial de quem criou. Os dois marcam como pago; só a dona vê o lápis |
+| `FormularioVencimento` | pôr, mudar e tirar. O que repete avisa que a mudança vale para todos os meses |
+| `SeusAvisos` | e-mail ligado ou não e os aparelhos de quem está logado |
+| `LigarIphone` | cria o endereço secreto, mostra **uma vez** e abre a assinatura no iPhone (`webcal:`). O valor fica escondido por padrão |
+
 ## `casa/`
 
 | Componente | O que faz |
@@ -81,7 +94,9 @@ Recebem contas prontas de `utils/mes`; nenhum soma lançamento por conta própri
 | `PainelDaPessoa` | contas e cartões de uma pessoa. Só a dona marca a conta como conjunta; `repetida` vira aviso |
 | `Convite` | cria, mostra o link **uma única vez** e cancela |
 | `ConectarBanco` / `FormularioDeChaves` | passo a passo do Meu Pluggy, cadastro, teste e remoção. O segredo sai da memória ao fechar e nunca é reexibido |
-| `JeitoDeCadaUm` | cor e formato de quem está usando (EC-11) |
+| `CorDaCasa` / `PainelDeCor` | a cor da casa (EC-14): as prontas e a livre, por quadro de cores, vermelho, verde e azul ou código. O site inteiro é a prévia |
+| `BarraDaPrevia` | Cancelar e Salvar enquanto há uma cor em teste, em qualquer tela (`ProtectedRoute`). Abre espaço por `--folga-da-previa`: não cobre a navegação, as janelas nem o fim da página |
+| `JeitoDeCadaUm` | cor e formato de quem está usando (EC-11). Com uma cor da casa, a escolha vira "Tom claro" ou "Tom escuro" |
 
 ## `entrada/`
 
@@ -98,7 +113,7 @@ e `CampoCodigo`. `Rodape` agrupa os links do fim.
 | `Abertura` | a pergunta em letra grande, a mesa que se monta e, presa à rolagem, a cena em que as contas do casal se juntam (`useCenaPresa`, `Soma`) |
 | `objetos`, `Discos`, `cenas` | os desenhos, em SVG: peças da mesa, os dois círculos com o encontro recortado, e os que acompanham cada trecho |
 | `Conversa`, `ComoFunciona`, `MesNoPapel` | perguntas com resposta, do convite aos gastos, e o mês em um cupom |
-| `CabeNoMes` | experimentar um gasto e ver quanto sobra, com a mesma conta da tela Mês (`cabeNoMes`, em `exemplo.js`) |
+| `CabeNoMes` | experimentar um gasto e ver quanto sobra, com a mesma conta da tela Mês (`cabeNoMes`, em `exemplo.js`). No celular (até 680 px), resultado, calendário e sugestões cabem juntos em uma tela, nessa ordem também no HTML (há teste): não pôr nada entre eles |
 | `RegrasDaCasa` | o que cada um vê e controla. Cada frase é uma regra EC do servidor: mudou a regra, muda o texto |
 | `Chamada` | Entrar e a explicação do convite (`#convite`) |
 | `exemplo.js` | o casal, os valores fictícios e as somas da página. Todo número sai daqui e fecha com os outros (há teste). Único lugar com nome de pessoa no código |

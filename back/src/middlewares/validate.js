@@ -1,6 +1,8 @@
 // Middleware: validate
 // Responsabilidade: valida req.body com um schema Joi antes de chegar ao controller
 const Joi = require('joi');
+const { diaCivil } = require('../utils/lancamentos');
+const { AVISOS_POSSIVEIS, REPETICOES } = require('../utils/vencimentos');
 
 /**
  * Retorna um middleware Express que valida req.body contra o schema Joi fornecido.
@@ -192,6 +194,11 @@ const preferenciasSchema = Joi.object({
     formato: Joi.string().valid('linhas', 'blocos').messages({ '*': 'Escolha linhas ou blocos.' }),
 }).min(1).messages({ 'object.min': 'Informe a cor ou o formato.' });
 
+/** EC-14: só #rrggbb ou null (a original), porque o valor vira CSS no app. `unknown(false)` recusa campo a mais. */
+const corDaCasaSchema = Joi.object({
+    cor: Joi.string().lowercase().pattern(/^#[0-9a-f]{6}$/i).allow(null).required().messages({ '*': 'Informe a cor no formato #rrggbb.' }),
+}).unknown(false).required().messages({ '*': 'Informe só a cor, no formato #rrggbb.' });
+
 const regraCategoriaSchema = Joi.object({
     transacaoId: Joi.string().hex().length(24).required().messages({ '*': 'Lançamento inválido.' }),
     categoria: categoriaSchema.required(),
@@ -223,6 +230,30 @@ const credencialPluggySchema = Joi.object({
     itemIds: itemIdsPluggy,
 });
 
+const diaDeVencimento = Joi.string().custom((dia, ajuda) => (
+    diaCivil(dia) === dia && dia >= '2000-01-01' && dia <= '2100-12-31' ? dia : ajuda.error('any.invalid')
+)).messages({ '*': 'Escolha um dia válido.' });
+const camposDoVencimento = {
+    titulo: Joi.string().trim().min(1).max(60).messages({ '*': 'Diga o que vence, em até 60 letras.' }),
+    data: diaDeVencimento,
+    valor: Joi.number().min(0.01).max(99999999).precision(2).allow(null).messages({ '*': 'Digite um valor maior que zero ou deixe em branco.' }),
+    repeticao: Joi.string().valid(...REPETICOES).messages({ '*': 'Escolha se repete.' }),
+    avisos: Joi.array().items(Joi.number().valid(...AVISOS_POSSIVEIS)).unique().messages({ '*': 'Escolha quando avisar.' }),
+};
+/** Nem `pagos` nem dona: um tem rota própria, a outra é sempre quem está logado. */
+const criarVencimentoSchema = Joi.object({
+    ...camposDoVencimento, titulo: camposDoVencimento.titulo.required(), data: diaDeVencimento.required(),
+}).required();
+const editarVencimentoSchema = Joi.object(camposDoVencimento).min(1).required().messages({ 'object.min': 'Informe o que mudou.' });
+const vencimentoPagoSchema = Joi.object({
+    dia: diaDeVencimento.required(),
+    pago: Joi.boolean().strict().required().messages({ '*': 'Informe se está pago.' }),
+}).required();
+const ligarAparelhoSchema = Joi.object({ mostrarValor: Joi.boolean().strict().default(false) }).required();
+const preferenciasDeAvisoSchema = Joi.object({
+    avisosPorEmail: Joi.boolean().strict().required().messages({ '*': 'Informe se quer receber.' }),
+}).required();
+
 module.exports = {
     validate,
     CATEGORIAS_VALIDAS,
@@ -237,11 +268,17 @@ module.exports = {
         investmentConfig: investmentConfigSchema,
         convite: conviteSchema,
         preferencias: preferenciasSchema,
+        corDaCasa: corDaCasaSchema,
         regraCategoria: regraCategoriaSchema,
         sugerirCategorias: sugerirCategoriasSchema,
         tokenDeConvite: tokenDeConviteSchema,
         editarConta: editarContaSchema,
         credencialPluggy: credencialPluggySchema,
         conexoesPluggy: conexoesPluggySchema,
+        criarVencimento: criarVencimentoSchema,
+        editarVencimento: editarVencimentoSchema,
+        vencimentoPago: vencimentoPagoSchema,
+        ligarAparelho: ligarAparelhoSchema,
+        preferenciasDeAviso: preferenciasDeAvisoSchema,
     },
 };

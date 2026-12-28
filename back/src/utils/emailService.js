@@ -1,4 +1,5 @@
 const { verificationEmail, passwordResetEmail } = require('./emailTemplates');
+const { assuntoDosVencimentos, emailDeVencimentos } = require('./emailAvisos');
 
 const FROM = process.env.FROM_EMAIL || 'noreply@waltrix.com.br';
 
@@ -54,4 +55,18 @@ async function sendPasswordResetEmail({ to, name, code }) {
     }
 }
 
-module.exports = { sendVerificationEmail, sendPasswordResetEmail };
+/**
+ * Aviso dos vencimentos do mural (CV-5).
+ * @param {{ to: string, name: string, itens: Array<{ titulo: string, valor: number|null, dia: string, faltam: number }> }} params
+ */
+async function sendAvisoDeVencimentos({ to, name, itens }) {
+    const { error } = await getResend().emails.send({
+        from: FROM, to, subject: assuntoDosVencimentos(itens), html: emailDeVencimentos({ name, itens }),
+    });
+
+    if (error) {
+        throw new Error(`Resend error (vencimentos): ${error.message}`);
+    }
+}
+
+module.exports = { sendVerificationEmail, sendPasswordResetEmail, sendAvisoDeVencimentos };

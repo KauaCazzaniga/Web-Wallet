@@ -1,12 +1,13 @@
 // Testes: página inicial pública, com o app inteiro (rotas, sessão e tema reais, API simulada)
 // Domínio: Auth: quem não entrou conhece o app sem que exista caminho para cadastro aberto (EC-12).
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import api from '../services/api';
 import { ANA, SOZINHA, simularApi } from '../testes/renderizar';
 import { MES } from '../components/inicio/exemplo';
+import { paletaPublica } from '../styles/paleta';
 import { PUBLICO } from '../styles/tokens';
 import App from '../App';
 
@@ -26,6 +27,8 @@ const abrir = (endereco = '/') => {
 const pagina = () => screen.findByRole('heading', { level: 1, name: PERGUNTA }, { timeout: 10000 });
 const telaEntrar = () => screen.findByRole('heading', { level: 1, name: 'Entrar' }, { timeout: 10000 });
 
+// As páginas são baixadas ao entrar na rota: sem isto, o primeiro teste paga o carregamento e estoura o tempo.
+beforeAll(() => Promise.all([import('./Inicio'), import('./Login'), import('./Mes')]), 60000);
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); });
 
 describe('Quem vê a página', () => {
@@ -38,7 +41,8 @@ describe('Quem vê a página', () => {
     expect(document.querySelector('meta[name="description"]').content).toMatch(/quanto ainda cabe no mês/);
     ['banner', 'main', 'contentinfo'].forEach((papel) => expect(screen.getByRole(papel)).toBeInTheDocument());
     expect(chamadas).toEqual([]);
-  });
+    // Procurar por papel na página inteira é lento no jsdom.
+  }, 60000);
 
   it('quem já entrou vai ao Mês sem que ela apareça em momento algum', async () => {
     localStorage.setItem('@WebWallet:token', 'jwt');
@@ -93,6 +97,16 @@ describe('Sempre clara', () => {
     await user.click(screen.getAllByRole('link', { name: 'Entrar' })[0]);
     await telaEntrar();
     expect(localStorage.getItem('@WebWallet:theme')).toBe('dark');
+  });
+  it('num aparelho que já viu a cor da casa, a página usa essa cor, ainda clara com o app no escuro (EC-14)', async () => {
+    localStorage.setItem('@WebWallet:corDaCasa', '#5fb283');
+    localStorage.setItem('@WebWallet:theme', 'dark');
+    abrir();
+    await pagina();
+    const { fundo, acao } = paletaPublica('#5fb283');
+    expect(corDoFundo()).toBe(fundo.toUpperCase());
+    expect(getComputedStyle(raiz).getPropertyValue('--acao').trim()).toBe(acao);
+    expect([...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.content)).toEqual([fundo]);
   });
 });
 

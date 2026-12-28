@@ -1,17 +1,20 @@
 // Serviço: espaco
-// Responsabilidade: o espaço do casal: membros, o jeito de cada um, convite, conta conjunta e as
-//   credenciais do banco. O token do convite vai sempre no corpo, nunca na URL.
+// Responsabilidade: o espaço do casal: membros, o jeito de cada um, a cor da casa, convite, conta conjunta e
+//   as credenciais do banco. O token do convite vai sempre no corpo, nunca na URL.
 // Depende de: api.js
 
 import api from './api';
 
 const dados = (resposta) => resposta.data;
 
-/** @returns {Promise<{ espacoId: string|null, membros: object[], convite: object|null, podeConvidar: boolean }>} */
+/** @returns {Promise<{ espacoId: string|null, membros: object[], convite: object|null, podeConvidar: boolean, corDaCasa: string|null }>} */
 export const obterEspaco = () => api.get('/espaco').then(dados);
 
 /** @param {{ cor?: 'azul'|'rosa', formato?: 'linhas'|'blocos' }} escolhas - só as da própria pessoa */
 export const salvarPreferencias = (escolhas) => api.patch('/espaco/preferencias', escolhas).then(dados);
+
+/** @param {string|null} cor - #rrggbb, ou null para a original. Vale para os dois (EC-14). */
+export const salvarCorDaCasa = (cor) => api.put('/espaco/cor', { cor }).then(dados);
 
 /** O token só vem nesta resposta. @returns {Promise<{ convite: object, token: string }>} */
 export const criarConvite = (email) => api.post('/espaco/convites', { email }).then(dados);

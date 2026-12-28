@@ -79,6 +79,9 @@ app.use('/api/contas',        require('./routes/contaRoutes'));
 app.use('/api/espaco',        require('./routes/espacoRoutes'));
 app.use('/api/categorias',    require('./routes/categoriaRoutes'));
 app.use('/api/regras-categoria', require('./routes/regraCategoriaRoutes'));
+app.use('/api/vencimentos',   require('./routes/vencimentoRoutes'));
+app.use('/api/calendario',    require('./routes/calendarioRoutes'));
+app.use('/api/avisos',        require('./routes/avisoRoutes'));
 
 // --- 5. MIDDLEWARE DE TRATAMENTO DE ERRO (O "Pulo do Gato" de Infra) ---
 // Se alguma rota der erro interno, este middleware captura e responde em JSON

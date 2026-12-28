@@ -9,7 +9,7 @@ compõem componentes.
 
 A página pública. Quem já entrou vai direto ao Mês, sem vê-la (`ForaDaSessao`, em `App.jsx`). Só leva a `/login` e à
 explicação do convite: **nenhum caminho para cadastro aberto** (EC-12). Não chama o servidor. Blocos em
-`components/inicio`; cores em `styles/EstiloPublico`, sempre claras. A rolagem conta um dia da casa, da mesa do café à janela à
+`components/inicio`; cores em `styles/EstiloPublico`, sempre claras: bege, ou a cor da casa guardada no aparelho. A rolagem conta um dia da casa, da mesa do café à janela à
 noite (`useCinema`, ver `components/CLAUDE.md`); com movimento reduzido, a mesma página aparece parada e na ordem.
 
 ### `Mes.jsx` (`/mes`, a principal)
@@ -32,9 +32,19 @@ Lista por dia, com busca e filtros por pessoa, categoria e conta, que vêm e fic
 filtrada). Trocar a categoria vale para qualquer lançamento; editar e excluir só aparecem nos próprios. Também
 abriga a importação de PDF e as categorias aprendidas.
 
+### `Calendario.jsx` (`/calendario`)
+
+O que vence e quando: a folhinha do mês, o mural de vencimentos da casa e os avisos de quem está logado. Blocos em
+`components/calendario`, contas em `utils/vencimentos`.
+
+- O mês fica em `?mes=`; tocar em um dia filtra o mural e já sugere a data do próximo recado.
+- **Assinaturas e faturas** aparecem à parte ("Também vai cair"), nunca somadas ao que falta pagar nem com aviso próprio.
+- Vencimento sem valor é contado à parte, nunca como zero. O mês atual traz também o que ficou em aberto há até 31 dias.
+- Se só assinaturas ou contas falharem, o mural continua e a tela diz o que faltou. Falha ao marcar nunca aparece como pago.
+
 ### `Casa.jsx` (`/casa`, "Nossa casa")
 
-Quem está na casa, contas e cartões de cada um, convite, conexão com o banco, o jeito de cada um e sair da casa
+Quem está na casa, contas e cartões de cada um, convite, conexão com o banco, a cor da casa (EC-14), o jeito de cada um e sair da casa
 (EC-13, com o efeito explicado antes). Blocos em `components/casa`.
 
 ### `AceitarConvite.jsx` (`/convite`)

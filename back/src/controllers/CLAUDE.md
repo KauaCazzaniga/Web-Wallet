@@ -30,7 +30,7 @@ modelos, retorna JSON.
 > de testes no `CLAUDE.md` raiz: `vi.mock` não intercepta `require()` aqui; use o curto-circuito
 > de `global.mongoose.conn` e a ponte CJS `authController.testdeps.js`.
 
-### Espaço do casal (EC-1 a EC-13)
+### Espaço do casal (EC-1 a EC-14)
 
 **Decisão (2026-12-26, aceita): o acesso é filtrado pelos IDs das pessoas do espaço, resolvidos no banco a cada
 requisição. Nenhum documento ganha `espaco_id`.**
@@ -60,6 +60,7 @@ requisição. Nenhum documento ganha `espaco_id`.**
 | **EC-11** | O jeito de cada um (`cor` azul/rosa, `formato` linhas/blocos) fica no `User` e só a própria pessoa muda. Sem escolha gravada: azul/linhas para quem convidou, rosa/blocos para quem aceitou. Nunca decidir por nome |
 | **EC-12** | Cadastro só com convite: token e e-mail do mesmo convite, em aberto. Não gasta o convite (quem gasta é o aceite). Toda recusa é o mesmo 403. O token vai no corpo e o log só leva `err.name` |
 | **EC-13** | Sair do espaço: qualquer uma das duas, sem depender da outra, com efeito na requisição seguinte. Só o documento `Espaco` é apagado. Ver abaixo |
+| **EC-14** | Uma cor por casa, `#rrggbb` ou `null` (a original), em `User.corDaCasa` de `membros[0]`, como o orçamento (EC-6). Qualquer uma das duas muda; vale a última escolha. O formato é conferido no Joi **e** no app, porque o valor vira CSS. Ao sair, a cor fica com quem convidou e a outra pessoa volta à que tinha. Suíte: `testes/espaco.cor.test.js` |
 
 **EC-13 em detalhe** (`espacoService.sair`). Nada é apagado nem reescrito, porque todo documento já tem dona:
 - o orçamento da casa é o de `membros[0]` (EC-6), então fica com quem convidou;
@@ -71,6 +72,41 @@ requisição. Nenhum documento ganha `espaco_id`.**
 - uma sincronização que já estava em andamento termina com os membros que leu no começo.
 
 Suíte de EC-12 e EC-13: `testes/espaco.entrada.test.js`, com o caminho inteiro da convidada.
+
+### Calendário e avisos (CV-1 a CV-6)
+
+`vencimentoController` (o mural) e `calendarioController` (avisos de cada pessoa, aparelhos e a tarefa diária) só traduzem
+HTTP. As regras ficam em `services/vencimentoService`, `linkCalendarioService` e `avisosService`, sobre as funções puras de
+`utils/vencimentos`, `utils/calendarioIcs` e `utils/emailAvisos`.
+
+| Regra | O que vale |
+|-------|-----------|
+| **CV-1** | Vencimento é lembrete. Não cria lançamento, não entra em receitas, despesas, limite nem relatório, e marcar como pago não muda valor nenhum: o gasto de verdade chega pelo banco |
+| **CV-2** | Os dois veem o mural. Só a dona edita e exclui: a outra pessoa recebe 403, um terceiro 404. Item criado é sempre de quem está logado. Até 200 por pessoa. Exclusão é `ativo: false` |
+| **CV-3** | `unica`, `mensal` ou `anual`, contando sempre da **primeira** data: 31/01 cai em 28/02 e volta a 31/03; 29/02 cai em 28/02 nos anos comuns |
+| **CV-4** | `pagos` guarda dia e quem marcou. Vale para aquele dia só; qualquer uma das duas marca e desmarca; marcar de novo mantém quem marcou primeiro. Escrita atômica (`$push`/`$pull`), para dois toques juntos não se apagarem |
+| **CV-5** | Um e-mail por dia e por pessoa da casa, com tudo que está para avisar. Só para e-mail confirmado e quem não desligou (`User.avisosPorEmail`). Ver abaixo |
+| **CV-6** | O iPhone assina `/api/calendario/mural/<token>.ics`. Ver abaixo |
+
+**CV-5 em detalhe.** A Vercel não garante a entrega da tarefa: pode falhar sem repetir ou rodar duas vezes. Por isso:
+- cada aviso é reservado em `AvisoEnviado` **antes** do envio, com `_id` = pessoa, vencimento, dia e antecedência. O banco recusa o
+  segundo, então rodar de novo não repete e-mail;
+- se o envio falhar, a reserva é solta, a execução seguinte tenta de novo e a resposta é 502;
+- `avisosPendentes` recupera o aviso de um dia em que a tarefa não rodou, enquanto o vencimento não passou;
+- pago não avisa. O assunto não leva valor, porque aparece na tela bloqueada;
+- a resposta tem só contagens (`{ enviados, falhas }`): ela vai para o log da tarefa.
+
+**CV-6 em detalhe.** Calendário assinado não envia cabeçalho nem corpo, então a chave vai no endereço. O que limita o risco:
+- token de 32 bytes, devolvido uma vez; no banco, só o sha256. Até 5 por pessoa. Desligar apaga e o endereço passa a dar 404;
+- só leitura, e só de vencimentos. O valor sai no evento apenas se a pessoa pedir (`mostrarValor`);
+- o espaço é lido **a cada busca**: quem saiu da casa deixa de receber o mural da outra na busca seguinte;
+- `Cache-Control: private, no-store` e limite por IP. Nunca logar o caminho desta rota;
+- falha responde 503, **nunca calendário vazio**: o aparelho apagaria os eventos.
+Cada vez vira um evento próprio, do último mês ao próximo ano, com alerta às 9h. Pago aparece com ✓ e sem alerta. Quando o
+aparelho busca de novo é decisão dele, e a pessoa precisa deixar "Remover Alarmes" desligado ao assinar.
+
+Suítes: `testes/calendario.rotas.test.js` (dona, a outra pessoa, terceiro e sem espaço), `utils/vencimentos.test.js`,
+`utils/calendarioIcs.test.js` e `utils/emailAvisos.test.js`.
 
 **EC-10 em detalhe** (`services/regraCategoriaService.js`). O destinatário sai da descrição do banco por
 `utils/destinatario.js`, sem nenhum número: documento nunca chega à regra. Só alcança lançamento de origem `pluggy`,

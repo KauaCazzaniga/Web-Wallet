@@ -132,7 +132,7 @@ export const JanelaANoite = () => (
     <clipPath id="janela-vidro"><path d="M50 390V170a150 150 0 0 1 300 0V390Z" /></clipPath>
     <path d="M34 400V170a166 166 0 0 1 332 0V400Z" fill="var(--superficie)" />
     <g clipPath="url(#janela-vidro)">
-      <path d="M50 390V20H350V390Z" fill="var(--acao)" />
+      <path d="M50 390V20H350V390Z" fill="var(--noite)" />
       {ESTRELAS.map(([x, y, r], i) => <circle key={x} cx={x} cy={y} r={r} fill="var(--areia)" data-entra="cresce" data-de={0.4 + i * 0.07} data-ate={0.55 + i * 0.07} />)}
       <g data-entra="nasce" data-de="0.15" data-ate="0.9"><circle cx="238" cy="128" r="44" fill="var(--areia)" /><circle cx="224" cy="116" r="8" fill="var(--linha)" /><circle cx="252" cy="142" r="12" fill="var(--linha)" /></g>
     </g>

@@ -19,8 +19,8 @@ const VARIANTES = {
     background: var(--mistura) 50% 0 / 125% 100%; color: var(--tinta);
     transition-property: transform, background-position, box-shadow;
     ${cheio('transparent')}
-    /* A luz corre do azul para o rosa, e cada lado projeta a sua sombra. */
-    ${comMouse`&:hover${VIVO} { background-position: 100% 0; box-shadow: -8px 9px 20px -9px var(--p-azul-forte), 8px 9px 20px -9px var(--p-rosa-forte); }`}
+    /* A luz corre de uma cor para a outra, e cada lado projeta a sua sombra. */
+    ${comMouse`&:hover${VIVO} { background-position: 100% 0; box-shadow: -8px 9px 20px -9px var(--brilho-inicio), 8px 9px 20px -9px var(--brilho-fim); }`}
   `,
   principal: css`
     background: var(--acao); color: var(--acao-texto);

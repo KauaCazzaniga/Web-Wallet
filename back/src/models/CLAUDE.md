@@ -61,9 +61,19 @@ dá unicidade no sistema inteiro sem mexer nos índices de `ConexaoBancaria`.
 Categoria aprendida (EC-10), única por `(usuario_id, chave, tipo)`. `chave` é o destinatário normalizado e sem
 números. Assim como a categoria personalizada, guarda o **nome** da categoria.
 
+### `Vencimento.js`, `LinkCalendario.js` e `AvisoEnviado.js`
+O mural do calendário e os avisos dele (CV-1 a CV-6, em `controllers/CLAUDE.md`). Coleções novas, sem migração.
+
+| Model | Guarda | Atenção |
+|-------|--------|---------|
+| `Vencimento` | `titulo`, `valor` (ou `null`), `data`, `repeticao`, `avisos` (7, 3, 1 ou 0 dias antes), `pagos: [{ dia, por }]`, `ativo` | `data` e `dia` são **texto** `YYYY-MM-DD`: com `Date`, o fuso mudaria o dia |
+| `LinkCalendario` | `tokenHash` (sha256, `select: false`, único), `mostrarValor`, `ultimoAcesso` | O token não é guardado. Desligar **apaga** o documento |
+| `AvisoEnviado` | `_id` = `pessoa:vencimento:dia:dias` | O `_id` é a trava contra e-mail repetido. Some sozinho em 60 dias (TTL) |
+
 ### Preferências em `User.js`
 `preferenciaCor` e `preferenciaFormato` (EC-11), opcionais e sem default: ausente significa "não escolheu", e o
-padrão vem da ordem no espaço.
+padrão vem da ordem no espaço. `avisosPorEmail` (CV-5) segue a mesma ideia: ausente significa que recebe.
+`corDaCasa` (EC-14) é da casa, e não da pessoa: num espaço só vale a de quem convidou. Ausente ou `null` é a original.
 
 ### Compatibilidade do espaço do casal
 **Sem migração e sem script.** Só coleções novas e campos opcionais com default; nenhum índice existente mudou.

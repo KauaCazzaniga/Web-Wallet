@@ -11,12 +11,13 @@ const Fundo = styled.div`
   min-height: 100vh; color: var(--texto);
   /* Um clarão de cada cor no topo. Usa só tons em que todo texto já passa no contraste. */
   background:
-    radial-gradient(46rem 26rem at 100% -4rem, var(--p-rosa-fundo), transparent 72%),
-    radial-gradient(46rem 26rem at 0 -4rem, var(--p-azul-fundo), transparent 72%), var(--fundo);
+    radial-gradient(46rem 26rem at 100% -4rem, var(--clarao-fim), transparent 72%),
+    radial-gradient(46rem 26rem at 0 -4rem, var(--clarao-inicio), transparent 72%), var(--fundo);
   ::selection { background: var(--acao); color: var(--acao-texto); }
   font: 400 var(--t-corpo) / 1.5 var(--f-texto); font-variant-numeric: tabular-nums;
-  padding-bottom: 96px;
-  @media (max-width: 760px) { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+  /* A folga é a da barra da cor em teste (casa/BarraDaPrevia). */
+  padding-bottom: calc(96px + var(--folga-da-previa, 0px));
+  @media (max-width: 760px) { padding-bottom: calc(112px + var(--folga-da-previa, 0px) + env(safe-area-inset-bottom, 0px)); }
 `;
 const Conteudo = styled.main`
   max-width: 1184px; margin: 0 auto; padding: 0 32px;

@@ -25,10 +25,10 @@ Personal finance web app, full-stack. **Frontend**: React 19 + Vite 8 + styled-c
 set monthly spending goals, import bank-statement PDFs via AI (Gemini/Groq/Mistral with fallback
 + local parser), manage recurring subscriptions, keep an investment portfolio, and track net-worth reports.
 Feito para um casal: cada pessoa entra com a própria conta e os dois veem tudo. Telas: **Mês** (`/mes`, a principal),
-**Lançamentos**, **Nossa casa** (`/casa`), **Assinaturas**, **Investimentos**, **Relatórios** e **Configurações**.
+**Lançamentos**, **Calendário** (`/calendario`), **Nossa casa** (`/casa`), **Assinaturas**, **Investimentos**, **Relatórios** e **Configurações**.
 O Dashboard foi substituído; `/dashboard` redireciona. `/` é a **página pública** (`pages/Inicio`) para quem não entrou e
 leva ao Mês quem entrou. **O cadastro continua fechado** (EC-12): ela leva a `/login` e explica o convite, sem link para
-`/register`. É sempre clara e bege, sem mudar o tema salvo (`styles/EstiloPublico`). Endereço que não existe leva a Mês ou a Entrar.
+`/register`. É sempre clara, sem mudar o tema salvo (`styles/EstiloPublico`): bege, ou na cor da casa que este aparelho já viu (EC-14). Endereço que não existe leva a Mês ou a Entrar.
 
 ### DDD — main aggregates
 
@@ -41,6 +41,8 @@ leva ao Mês quem entrou. **O cadastro continua fechado** (EC-12): ela leva a `/
 - **Goal/Cofrinho** — **descontinuado na interface** (2026-12): backend e dados permanecem, nenhuma
   tela usa essas rotas.
 - **Subscription** — recurring subscriptions.
+- **Vencimento** — recado do mural do calendário: lembrete, nunca lançamento (CV-1). **LinkCalendario** (aparelho
+  ligado) e **AvisoEnviado** (e-mail que já foi) apoiam os avisos.
 - **Auth/User** — registration, login, email verification, password reset.
 - **Espaco / ConviteEspaco** — o casal (até 2 pessoas) e o convite de uso único. Quem não tem espaço
   vê só os próprios dados.
@@ -75,12 +77,13 @@ see `models/CLAUDE.md`. Every migration must be idempotent *and* cheap when ther
 Web-Wallet/
 ├── front/src/
 │   ├── App.jsx                  # Router + providers (Theme > Auth > FinanceGate > Espaco > Aviso)
-│   ├── pages/                   # Mes, Lancamentos, Casa, AceitarConvite, Assinaturas, Relatorios,
+│   ├── pages/                   # Mes, Lancamentos, Calendario, Casa, AceitarConvite, Assinaturas, Relatorios,
 │   │                            #   Investimentos, Configuracoes, Login, Register, ForgotPassword,
 │   │                            #   VerifyEmail, Inicio (pública, em "/")
-│   ├── components/              # base/ (sistema visual), mes/, lancamentos/, casa/, investimentos/, relatorios/,
+│   ├── components/              # base/ (sistema visual), mes/, lancamentos/, calendario/, casa/, investimentos/, relatorios/,
 │   │                            #   assinaturas/, ajustes/ (Configurações), entrada/ (telas sem sessão)
-│   ├── styles/                  # tokens.js (cores, raios, espaços, tipografia), EstiloGlobal.jsx
+│   ├── styles/                  # tokens.js (cores, raios, espaços, tipografia), paleta.js (o site a partir da cor
+│   │                            #   da casa), EstiloGlobal, EstiloDaCasa, EstiloPublico
 │   ├── context/FinanceContext.jsx   # categorias da casa (servidor), ocultas e controle de importação (localStorage)
 │   ├── contexts/                # AuthContext, ThemeContext, EspacoContext (pessoas da casa), AvisoContext
 │   ├── hooks/                   # useTransactions, useMesSelecionado, useTrocaDeCategoria,
@@ -91,24 +94,28 @@ Web-Wallet/
 │   ├── utils/                   # validators/parsers/calc — pure functions, prime test targets
 │   ├── testes/                  # renderizar.jsx: tela com os contextos, duas pessoas fictícias e API simulada
 │   └── services/                # api.js (axios + JWT interceptor), extratos (cache), espaco, lancamentos,
-│                                #   importacao, metas, pluggy, investments, subscriptions
+│                                #   importacao, metas, pluggy, investments, subscriptions, vencimentos
 └── back/src/
     ├── server.js                # Express app, helmet/CORS, routes, error handler, migrations
     ├── routes/                  # authRoutes, walletRoutes, aiRoutes, investmentRoutes, subscriptionRoutes,
-    │                            #   espacoRoutes, pluggyRoutes, contaRoutes, regraCategoriaRoutes
+    │                            #   espacoRoutes, pluggyRoutes, contaRoutes, regraCategoriaRoutes,
+    │                            #   vencimentoRoutes, calendarioRoutes, avisoRoutes
     ├── controllers/             # auth, wallet, ai (proxy), investment, goal, subscription
     ├── middlewares/             # auth (JWT → req.usuarioId), espaco (→ req.espaco), limites, validate (Joi),
-    │                            #   resourceOwnership
+    │                            #   resourceOwnership, tarefaAgendada (cron da Vercel)
     ├── utils/                   # validators.js (pure domain), escopo.js (filtro de dono), cofre.js (AES-GCM),
     │                            #   taxaParser/rendimento/tributacao
-    │                            #   (motor de rendimento), emailService, emailTemplates
+    │                            #   (motor de rendimento), emailService, emailTemplates, emailAvisos,
+    │                            #   vencimentos (dias em que cai), calendarioIcs (arquivo do iPhone)
     ├── services/                # bcbService (Banco Central), pluggyService (API), sincronizacaoService,
     │                            #   ledgerService (operações do ledger, usadas pelos controllers),
-    │                            #   espacoService, credenciaisPluggyService, regraCategoriaService
+    │                            #   espacoService, credenciaisPluggyService, regraCategoriaService,
+    │                            #   vencimentoService, linkCalendarioService, avisosService
     ├── testes/                  # bancoFalso.js: banco em memória para testar regra sobre estado gravado
     └── models/                  # User, Lancamento, ContaBancaria, ConexaoBancaria, Orcamento, Wallet
                                  #   (arquivo), Investment, Goal, Subscription, RateSeries, Espaco,
-                                 #   ConviteEspaco, CredencialPluggy, ItemPluggy, RegraCategoria
+                                 #   ConviteEspaco, CredencialPluggy, ItemPluggy, RegraCategoria,
+                                 #   Vencimento, LinkCalendario, AvisoEnviado
 ```
 
 ---
@@ -116,9 +123,10 @@ Web-Wallet/
 ## Backend — domains & business rules
 
 All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset require JWT via
-`authMiddleware` (injects `req.usuarioId`). Input validated with Joi in `middlewares/validate.js`.
+`authMiddleware` (injects `req.usuarioId`). Outras duas sem sessão, cada uma com a própria chave:
+`GET /api/calendario/mural/<token>.ics` (CV-6) e `GET /api/avisos/diario` (CV-5). Input validated with Joi in `middlewares/validate.js`.
 
-- **Espaço do casal** (`/api/espaco`) — até 2 pessoas. Regras EC-1 a EC-13, decisão e motivo em
+- **Espaço do casal** (`/api/espaco`) — até 2 pessoas. Regras EC-1 a EC-14, decisão e motivo em
   `back/src/controllers/CLAUDE.md`. O essencial:
   - **Toda consulta de leitura monta o filtro com `filtroDono(membrosDe(req))`** (`utils/escopo.js`), ou
     `donosDaLeitura(req)` quando aceita `?membro=`. Nunca escrever `{ usuario_id: ... }` à mão com valor
@@ -130,6 +138,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
     exclusão, ativos e assinaturas são da dona. Item criado é sempre de quem está logado.
   - Orçamento é **um por casa**: o de quem convidou (`membros[0]`, EC-6).
   - Cada pessoa tem `cor` e `formato` (`PATCH /espaco/preferencias`, EC-11), que saem nos membros do `GET`.
+  - A casa tem **uma cor** (`PUT /espaco/cor`, `#rrggbb` ou `null` = azul e rosa, EC-14). Qualquer uma das duas muda, e vale
+    para as duas. **O site inteiro a segue**, sem exceção de tela, inclusive os tons de cada pessoa.
   - Sair (`POST /espaco/sair`, EC-13) apaga só o vínculo: cada pessoa fica com o que é seu.
 - **Categorias aprendidas** (`/api/regras-categoria`, EC-10) — "usar sempre para <destinatário>", da casa toda.
   Alcança só o que veio do banco e ninguém editou à mão; aplicada também em cada sincronização. Sem documento.
@@ -193,6 +203,17 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `status ∈ {ativo, pausado, cancelado}`. Só acompanhamento: a
   cobrança chega pelo banco, então não existe mais `lancar`. `next_charge_date` vencida é avançada
   só na resposta (RP-14). Soft-delete.
+- **Calendário e avisos** (`/api/vencimentos`, `/api/calendario`, `/api/avisos/diario`) — regras CV-1 a CV-6 em
+  `back/src/controllers/CLAUDE.md`. O essencial:
+  - Vencimento é **lembrete** (CV-1): não entra em total nenhum, nem vira lançamento quando é marcado como pago.
+  - Os dois veem e marcam como pago; só a dona edita e exclui (CV-2, CV-4). Pago vale para **um dia**, não para a série.
+  - Cada repetição é contada a partir da **primeira** data (dia 31 → 28/02 → 31/03, CV-3). A regra existe nos dois lados:
+    `back/src/utils/vencimentos.js` e `front/src/utils/vencimentos.js` mudam juntos.
+  - **E-mail** (CV-5): a tarefa da Vercel (`crons` em `back/vercel.json`, 10h UTC = 7h em Brasília) manda um por pessoa. Precisa de
+    `CRON_SECRET` (16 letras ou mais); sem ela responde 503 e nenhum e-mail sai. O plano gratuito aceita no máximo uma vez por dia.
+  - **iPhone** (CV-6): o aparelho assina um endereço secreto e busca sozinho, no ritmo dele. É a **única** exceção à regra de
+    não pôr token em endereço, porque calendário assinado não tem outro jeito; por isso o endereço só lê, pode ser desligado
+    a qualquer hora e só o sha256 é guardado.
 - **Auth** (`/api/auth`) — `register`, `login` (rate-limit 10/15min/IP), `me`. **Cadastro só com
   convite** (EC-12): `register` exige o token do convite no corpo e o mesmo e-mail convidado, não gasta o convite e
   responde igual exista ou não a conta. `login` também não diz se o e-mail tem conta. Email verification
@@ -212,6 +233,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 `prazoEhValido`, `stringObrigatoria`, `sanitizarValor`, `destinoTipoEhValido`,
 `movimentoCoerente`, `refInvestimentoEhValida`, `percentualSugestaoValido`, `sugestaoMensal`,
 `saldoBaseReparado`.
+
+`utils/vencimentos.js` (puro): `ocorrencias`, `avisosPendentes`, `estaPago`, `somarDias`, `diasEntre`.
 
 `utils/escopo.js` (puro): `ehId`, `filtroDono`, `membrosDe`, `donosDaLeitura`.
 
@@ -273,13 +296,17 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `tokens.js`. O tema chega pelas variáveis: componente não lê `isDark`.
 - **Componentes base** (`front/src/components/base`): toda página começa por `Casca`; botão, janela, campo, aviso e
   lista vêm daí. Alvo de toque de 44 px, contraste AA e foco visível são regra, não detalhe.
-- **A cor identifica a pessoa para os dois** (`corDe`, `utils/pessoas`), nunca sozinha: vem com inicial ou nome.
+- **A cor identifica a pessoa para os dois** (`corDe`, `utils/pessoas`), nunca sozinha: vem com inicial ou nome. Com uma cor
+  da casa, são dois tons dela, um claro e um escuro.
+- **Cor da casa (EC-14)**: `styles/paleta.js` calcula o site inteiro a partir de uma cor, com contraste AA para **qualquer** cor. Tela
+  nova acompanha sozinha se usar só as variáveis; `coresNoLugar.test.js` falha se alguma cor for escrita fora de `styles/`. Só não
+  seguem a cor: erro e acerto, os objetos da ilustração da página inicial e o e-mail. A prévia vale em todas as telas até salvar ou cancelar.
   Nunca escrever nome de pessoa no código: usar `useEspaco().pessoas`.
 - **Quanto ainda dá para gastar** (`utils/mes`): limite único da casa − gasto − assinaturas previstas que ainda não
   caíram; a que já caiu não conta duas vezes. **É da casa:** gasto fixo, categoria `Casa` e conta conjunta. O limite
   fica em `Orcamento.limites` com a chave `LIMITE_DO_MES`, que nunca pode aparecer como categoria.
 - **Token de convite** só no fragmento (`#`) do link e no corpo do pedido; sai do endereço ao ser lido e nunca vai
-  para log.
+  para log. O do calendário vai no endereço (CV-6): aparece uma vez, na janela que o cria, e nunca é reexibido.
 - **Components**: functional + hooks only (zero class components, except `ErrorBoundary`).
 - **No `window.alert` / `window.confirm`** — use `useAviso()` and `Dialogo`.
 - **Money**: always `Intl.NumberFormat('pt-BR', { style:'currency', currency:'BRL' })`, rounding
@@ -340,8 +367,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   lançamento de qualquer origem, contando um para um. Vem desmarcada; a descrição só desempata.
 - **Ativos congelados (RP-12)**: Investimentos mostra um aviso curto (`MOTIVO_APORTE_PAUSADO`) e não mostra **Aportar**. Não há
   curva de patrimônio: os valores parados a fariam mentir.
-- **Um lugar para cada coisa**: exportar só em Configurações; limites só em Mês; cor, bancos, convite e sair da casa só em
-  Nossa casa; aportes só em Investimentos. As outras telas apontam para lá.
+- **Um lugar para cada coisa**: exportar só em Configurações; limites só em Mês; cor da casa, tom de cada um, bancos, convite e sair da casa só em
+  Nossa casa; aportes só em Investimentos; vencimentos, e-mail e aparelhos só em Calendário. As outras telas apontam para lá.
 - **Só a dona edita** ativo, assinatura e categoria criada; os dois veem de quem é cada um.
 - **Exportação**: célula que começa com `=`, `+`, `-` ou `@` recebe apóstrofo (`utils/exportacao`), porque a descrição vem de terceiros.
 - **Resultado do mês, não saldo.** KPIs saem de `calcularTotais` (`front/src/utils/movimentos.js`).
@@ -365,6 +392,7 @@ affected suites pass.
 
 **Setup**: Vitest 4 + React Testing Library 16; `jsdom` on the frontend; global mocks in
 `front/src/test-setup.js` (`matchMedia`, `scrollIntoView`).
+`asyncUtilTimeout: 5000` (mesmo arquivo) dá folga ao `findBy*` com a máquina ocupada.
 `testTimeout: 20000` in `front/vite.config.js` — page-level `userEvent` tests chain several
 click/type steps and intermittently blow the 5s default under the parallel suite load (they
 pass in isolation). Don't lower it without re-checking those.
@@ -399,7 +427,8 @@ Ana e Bia e falha em rota não simulada. Aviso é procurado pelo texto: `role="s
 
 **Espaço do casal**: `testes/espaco.rotas.test.js`, `testes/espaco.pluggy.test.js` e `testes/espaco.entrada.test.js` sobem o app real em
 porta livre, com JWT e `bancoFalso` (`testes/espacoServidor.js`). Rota nova que lê ou altera dados entra ali
-com quatro casos: a dona, a outra pessoa do espaço, um terceiro e alguém sem espaço.
+com quatro casos: a dona, a outra pessoa do espaço, um terceiro e alguém sem espaço. O calendário tem a sua,
+`testes/calendario.rotas.test.js`, com o envio de e-mail trocado pela ponte `avisos.testdeps.js`: teste nunca manda e-mail real.
 
 **Known gaps**: `goalController.test.js` e `investmentController.test.js` testam cópias dos
 controllers; a cobertura dos reais está em `aportes.test.js` e nas suítes `rendimento`/`saldoBase`.
@@ -426,6 +455,7 @@ convenção de 252 quebrar, ele acusa) e o que trava a **base do IR ser o pós-I
 - [ ] Conta conjunta conectada pelas duas pessoas conta em dobro: hoje só o aviso `repetida` em `/contas`.
 - [ ] Pluggy etapa 2: posições reais dos investimentos e fim do congelamento.
 - [ ] Pluggy etapa 3: faturas, assinaturas detectadas e remoção do que perder sentido.
+- [ ] Aviso por e-mail e no iPhone também para assinaturas e faturas, que hoje só aparecem na tela Calendário.
 - [ ] Conversão de moeda: conta em moeda estrangeira é somada como BRL.
 - [ ] **`GET /investments/indicadores` ainda não tem consumidor no frontend** — a rota existe e
       está testada, mas nenhum componente mostra o CDI/IPCA do dia. Dívida assumida ao entregar

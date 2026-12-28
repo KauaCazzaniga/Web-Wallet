@@ -17,8 +17,8 @@ const Fundo = styled.div`
   color: var(--texto); font: 400 var(--t-corpo) / 1.5 var(--f-texto);
   /* Os mesmos dois clarões da Casca. */
   background:
-    radial-gradient(46rem 26rem at 100% -4rem, var(--p-rosa-fundo), transparent 72%),
-    radial-gradient(46rem 26rem at 0 -4rem, var(--p-azul-fundo), transparent 72%), var(--fundo);
+    radial-gradient(46rem 26rem at 100% -4rem, var(--clarao-fim), transparent 72%),
+    radial-gradient(46rem 26rem at 0 -4rem, var(--clarao-inicio), transparent 72%), var(--fundo);
   ::selection { background: var(--acao); color: var(--acao-texto); }
   @media (max-width: 900px) {
     grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: var(--e5); padding: var(--e5) 18px;

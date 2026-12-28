@@ -8,7 +8,7 @@ import React, { createElement, useContext, useEffect, useRef, useState } from 'r
 import { Link, NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import styled, { css, keyframes } from 'styled-components';
 import {
-  CalendarDays, ChartColumn, Ellipsis, List, LogOut, Moon, Plus, Repeat, Settings, Sun, TrendingUp, Users,
+  CalendarDays, ChartColumn, Ellipsis, List, LogOut, Moon, Plus, Repeat, Settings, Sun, TrendingUp, Users, Wallet,
 } from 'lucide-react';
 import { AuthContext } from '../../contexts/AuthContext';
 import { ThemeContext } from '../../contexts/ThemeContext';
@@ -21,12 +21,13 @@ import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
 import { dataSugerida } from '../dashboard/dashboardUtils';
 
 const PRINCIPAIS = [
-  { para: '/mes', nome: 'Mês', icone: CalendarDays },
+  { para: '/mes', nome: 'Mês', icone: Wallet },
   { para: '/lancamentos', nome: 'Lançamentos', icone: List },
-  { para: '/casa', nome: 'Nossa casa', icone: Users },
+  { para: '/calendario', nome: 'Calendário', icone: CalendarDays },
 ];
 /** `topo`: também aparece na barra de cima quando há largura. */
 const DEMAIS = [
+  { para: '/casa', nome: 'Nossa casa', icone: Users, topo: true },
   { para: '/investimentos', nome: 'Investimentos', icone: TrendingUp, topo: true },
   { para: '/relatorios', nome: 'Relatórios', icone: ChartColumn, topo: true },
   { para: '/assinaturas', nome: 'Assinaturas', icone: Repeat },
@@ -83,7 +84,7 @@ const item = css`
 `;
 const Item = styled(NavLink)`
   ${item}
-  ${(p) => p.$topo && css`@media (max-width: 999px) { display: none; }`}
+  ${(p) => p.$topo && css`@media (max-width: 1039px) { display: none; }`}
 `;
 const Mais = styled.button`${item} @media (min-width: 761px) { display: none; }`;
 const Conta = styled.button`
@@ -114,7 +115,7 @@ const itemDoMenu = css`
 `;
 const LinkDoMenu = styled(NavLink)`
   ${itemDoMenu}
-  ${(p) => p.$topo && css`@media (min-width: 1000px) { display: none; }`}
+  ${(p) => p.$topo && css`@media (min-width: 1040px) { display: none; }`}
 `;
 const BotaoDoMenu = styled.button`${itemDoMenu}`;
 /** A ação do app. O "+" gira ao passar o mouse. */

@@ -1,10 +1,10 @@
 // Página: Inicio ("/", só para quem não entrou)
 // Responsabilidade: apresentar o Waltrix a um casal. O cadastro é por convite: a página leva a Entrar e
 //   explica o que fazer com o link recebido, e nunca a um cadastro aberto.
-// Depende de: components/inicio, tokens (variáveis CSS). As cores vêm de styles/EstiloPublico, montado na rota.
+// Depende de: components/inicio, tokens (variáveis CSS). As cores e a barra do navegador vêm de styles/EstiloPublico,
+//   montado na rota.
 
 import React, { useEffect, useRef } from 'react';
-import { PUBLICO } from '../styles/tokens';
 import { Pagina, Pular } from '../components/inicio/base';
 import Topo from '../components/inicio/Topo';
 import Abertura from '../components/inicio/Abertura';
@@ -29,7 +29,6 @@ export default function Inicio() {
   return (
     <Pagina ref={raiz}>
       <meta name="description" content="As contas de vocês dois na mesma mesa. Os dois sabem o que foi pago, por quem e quanto ainda cabe no mês." />
-      <meta name="theme-color" content={PUBLICO.claro.fundo} />
       <Pular href="#conteudo">Ir para o conteúdo</Pular>
       <Topo />
       <main id="conteudo" tabIndex={-1}>

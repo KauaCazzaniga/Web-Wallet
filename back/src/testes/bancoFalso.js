@@ -26,10 +26,12 @@ const norm = (v) => {
   if (v == null) return null;
   return v instanceof mongoose.Types.ObjectId ? String(v) : v;
 };
-const ler = (doc, caminho) => caminho.split('.').reduce((o, k) => (o == null ? undefined : o[k]), doc);
+/** Como no Mongo, `lista.campo` lê o campo de cada elemento. */
+const ler = (doc, caminho) => caminho.split('.').reduce((o, k) => (
+  o == null ? undefined : Array.isArray(o) ? o.map((e) => e?.[k]) : o[k]), doc);
 
 const OPERADORES = {
-  $ne: (a, b) => a !== norm(b),
+  $ne: (a, b) => (Array.isArray(a) ? !a.map(norm).includes(norm(b)) : a !== norm(b)),
   $in: (a, b) => b.map(norm).includes(a),
   $nin: (a, b) => !b.map(norm).includes(a),
   $lt: (a, b) => a != null && a < norm(b),
@@ -98,6 +100,8 @@ export const instalarBanco = (definicoes) => {
       if (achado) {
         const novo = { ...achado, ...(update.$set || {}) };
         for (const [c, n] of Object.entries(update.$inc || {})) novo[c] = (achado[c] || 0) + n;
+        for (const [c, item] of Object.entries(update.$push || {})) novo[c] = [...(achado[c] || []), item];
+        for (const [c, filtroDoItem] of Object.entries(update.$pull || {})) novo[c] = (achado[c] || []).filter((e) => !casa(e, filtroDoItem));
         conferirUnico(novo, achado);
         return Object.assign(achado, novo);
       }

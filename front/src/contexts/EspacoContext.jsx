@@ -1,23 +1,34 @@
 /* eslint-disable react-refresh/only-export-components */
 // Contexto: EspacoContext
 // Responsabilidade: quem são as pessoas da casa, a cor de cada uma e o jeito de quem está usando.
-//   Publica `data-jeito` no <html>, de onde os tokens tiram cor de ação, fundo e cantos.
-// Depende de: AuthContext, services/espaco, utils/pessoas
+//   Publica `data-jeito` no <html>, de onde os tokens tiram cor de ação, fundo e cantos. Guarda também a cor
+//   da casa (EC-14) e a prévia dela, num contexto à parte: arrastar uma cor não redesenha as telas. A prévia fica
+//   só na memória: vale em todas as telas até guardar ou cancelar, e recarregar a página a descarta.
+// Depende de: AuthContext, services/espaco, utils/pessoas, utils/cor
 
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AuthContext } from './AuthContext';
-import { obterEspaco, salvarPreferencias } from '../services/espaco';
+import { obterEspaco, salvarCorDaCasa, salvarPreferencias } from '../services/espaco';
+import { normalizarCor } from '../utils/cor';
 import { montarPessoas } from '../utils/pessoas';
 
 /** Último jeito visto neste aparelho: evita abrir com a cor errada enquanto o servidor responde. */
 const CHAVE_JEITO = '@WebWallet:jeito';
 const JEITO_PADRAO = { cor: 'azul', formato: 'linhas' };
+/**
+ * Última cor da casa vista neste aparelho: pelo mesmo motivo e porque as telas de fora também a usam. Sair da conta
+ * não a apaga; entrar em outra casa a troca. Lida sempre por `normalizarCor`: vira CSS.
+ */
+const CHAVE_COR_DA_CASA = '@WebWallet:corDaCasa';
 
 const lerJeito = () => {
   try { return { ...JEITO_PADRAO, ...JSON.parse(localStorage.getItem(CHAVE_JEITO)) }; } catch { return JEITO_PADRAO; }
 };
 
+const lerCorDaCasa = () => { try { return normalizarCor(localStorage.getItem(CHAVE_COR_DA_CASA)); } catch { return null; } };
+
 export const EspacoContext = createContext(null);
+const CorDaCasaContext = createContext(null);
 
 export function EspacoProvider({ children }) {
   const { user } = useContext(AuthContext);
@@ -26,6 +37,13 @@ export function EspacoProvider({ children }) {
   // De quem foi a carga que falhou: a falha de uma conta não vale para a próxima que entrar.
   const [falhouPara, setFalhouPara] = useState(null);
   const [jeitoGuardado, setJeitoGuardado] = useState(lerJeito);
+  const [corDaCasa, setCorDaCasa] = useState(lerCorDaCasa);
+  // null: sem prévia. Dentro de um objeto porque a própria cor pode ser null, a original.
+  const [previa, setPrevia] = useState(null);
+  const [salvandoCor, setSalvandoCor] = useState(false);
+  // A prévia vale em todas as telas, mas é de quem está usando: sair ou trocar de conta a descarta.
+  const [contaDaPrevia, setContaDaPrevia] = useState(usuarioId);
+  if (contaDaPrevia !== usuarioId) { setContaDaPrevia(usuarioId); setPrevia(null); }
   // Só a carga mais recente vale: a pessoa pode sair e entrar com outra conta no meio.
   const cargaRef = useRef(0);
 
@@ -33,6 +51,9 @@ export function EspacoProvider({ children }) {
     cargaRef.current += 1;
     setEspaco(dados?.membros?.length ? dados : null);
     setFalhouPara(null);
+    const cor = normalizarCor(dados?.corDaCasa);
+    setCorDaCasa(cor);
+    if (cor) localStorage.setItem(CHAVE_COR_DA_CASA, cor); else localStorage.removeItem(CHAVE_COR_DA_CASA);
   }, []);
 
   const recarregar = useCallback(() => {
@@ -84,6 +105,33 @@ export function EspacoProvider({ children }) {
     }
   }, [valido, receber]);
 
+  const experimentar = useCallback((cor) => setPrevia({ cor: normalizarCor(cor) }), []);
+  const desfazerPrevia = useCallback(() => setPrevia(null), []);
+  /**
+   * Guarda para a casa toda. Dando certo ou não, a prévia acaba: em caso de falha o site volta à cor de antes.
+   * @throws quando a API falha: quem chama precisa avisar
+   */
+  const definirCorDaCasa = useCallback(async (cor) => {
+    setSalvandoCor(true);
+    try { receber(await salvarCorDaCasa(cor)); } finally { setPrevia(null); setSalvandoCor(false); }
+  }, [receber]);
+
+  const valorDaCor = useMemo(() => {
+    const corNoSite = previa ? previa.cor : corDaCasa;
+    return {
+      /** A que está guardada. null: a original, azul e rosa. */
+      corDaCasa,
+      /** A que o site mostra agora: a da prévia, se houver. */
+      corNoSite,
+      /** Há uma cor na tela que ainda não foi guardada. */
+      emTeste: corNoSite !== corDaCasa,
+      salvandoCor,
+      experimentar,
+      desfazerPrevia,
+      definirCorDaCasa,
+    };
+  }, [corDaCasa, previa, salvandoCor, experimentar, desfazerPrevia, definirCorDaCasa]);
+
   const valor = useMemo(() => ({
     pessoas,
     eu,
@@ -100,8 +148,18 @@ export function EspacoProvider({ children }) {
     definirJeito,
   }), [pessoas, eu, valido, usuarioId, falhou, recarregar, receber, definirJeito]);
 
-  return <EspacoContext.Provider value={valor}>{children}</EspacoContext.Provider>;
+  return (
+    <EspacoContext.Provider value={valor}>
+      <CorDaCasaContext.Provider value={valorDaCor}>{children}</CorDaCasaContext.Provider>
+    </EspacoContext.Provider>
+  );
 }
+
+export const useCorDaCasa = () => {
+  const contexto = useContext(CorDaCasaContext);
+  if (!contexto) throw new Error('useCorDaCasa precisa ser usado dentro de EspacoProvider.');
+  return contexto;
+};
 
 export const useEspaco = () => {
   const contexto = useContext(EspacoContext);

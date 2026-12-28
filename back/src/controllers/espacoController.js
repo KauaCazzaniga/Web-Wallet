@@ -25,6 +25,9 @@ module.exports = {
     /** PATCH /api/espaco/preferencias  { cor?, formato? } */
     definirPreferencias: responder((req) => espacoService.definirPreferencias(req.usuarioId, req.body), 'Não foi possível salvar o seu jeito.'),
 
+    /** PUT /api/espaco/cor  { cor: '#rrggbb'|null } */
+    definirCorDaCasa: responder((req) => espacoService.definirCorDaCasa(req.espaco, req.usuarioId, req.body.cor), 'Não foi possível salvar a cor da casa.'),
+
     /** POST /api/espaco/convites  { email } */
     convidar: responder((req) => espacoService.convidar(req.usuarioId, req.body.email), 'Erro ao criar o convite.', 201),
 
