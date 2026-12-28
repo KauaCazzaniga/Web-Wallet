@@ -64,8 +64,8 @@ describe('RevisarExtrato', () => {
   });
 
   it('o que parece repetido vem desmarcado e pode ser incluído', async () => {
-    const { user } = montar([mercado, { ...mercado, idLocal: 'L3', descricao: 'Feira', incluir: false, duplicada: true }]);
-    expect(screen.getByText(/Parece repetido/)).toBeInTheDocument();
+    const { user } = montar([mercado, { ...mercado, idLocal: 'L3', descricao: 'Feira', incluir: false, duplicada: true, avisoDuplicata: 'Igual a outra linha deste extrato' }]);
+    expect(screen.getByText(/Igual a outra linha deste extrato/)).toBeInTheDocument();
     expect(importar()).toHaveTextContent('Importar 1');
     await user.click(screen.getByRole('checkbox', { name: /Feira/ }));
     expect(importar()).toHaveTextContent('Importar 2');

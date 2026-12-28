@@ -54,6 +54,15 @@ export const ocorrencias = ({ data, repeticao }, de, ate) => {
   }
 };
 
+/**
+ * Dias em que uma assinatura cobra entre duas datas. Conta da data que a pessoa informou, e não da próxima, que a
+ * API já devolve avançada: a que só começa no mês que vem não cobra neste.
+ */
+export const cobrancasEntre = (assinatura, de, ate) => {
+  const data = dataCivil(assinatura.cobra_desde || assinatura.next_charge_date);
+  return data ? ocorrencias({ data, repeticao: assinatura.billing_cycle }, de, ate) : [];
+};
+
 /** Quanto tempo o que ficou sem pagar continua aparecendo no mês atual. */
 const DIAS_EM_ATRASO = 31;
 
@@ -88,8 +97,8 @@ export const resumirMural = (recados) => {
 export const tambemCaem = ({ assinaturas, contas, mes, hoje }) => {
   const { de, ate } = limitesDoMes(mes);
   const inicio = de > hoje ? de : hoje;
-  const dasAssinaturas = (assinaturas || []).filter((a) => a.status === 'ativo' && dataCivil(a.next_charge_date))
-    .flatMap((a) => ocorrencias({ data: dataCivil(a.next_charge_date), repeticao: a.billing_cycle }, inicio, ate).map((dia) => ({
+  const dasAssinaturas = (assinaturas || []).filter((a) => a.status === 'ativo')
+    .flatMap((a) => cobrancasEntre(a, inicio, ate).map((dia) => ({
       chave: `a-${a._id}-${dia}`, tipo: 'assinatura', nome: a.nome, dia, valor: Number(a.valor), usuario_id: a.usuario_id,
     })));
   const vistos = new Set();

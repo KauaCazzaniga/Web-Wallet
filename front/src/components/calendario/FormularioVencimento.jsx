@@ -7,9 +7,11 @@ import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';
 import Dialogo, { Acoes } from '../base/Dialogo';
+import Dinheiro from '../base/Dinheiro';
 import Marcar from '../base/Marcar';
 import { Erro, Nota } from '../base/Texto';
 import { criarVencimento, editarVencimento, excluirVencimento } from '../../services/vencimentos';
+import { erroDeValor, lerReais, paraCampo } from '../../utils/dinheiro';
 import { AVISOS, AVISOS_PADRAO, REPETICOES } from '../../utils/vencimentos';
 
 const Formulario = styled.form`
@@ -27,14 +29,14 @@ const Quando = styled.fieldset`
 const SUGESTOES = ['Aluguel', 'Condomínio', 'Luz', 'Água', 'Gás', 'Internet', 'Celular', 'IPTU', 'IPVA', 'Seguro do carro', 'Escola', 'Plano de saúde'];
 
 const formularioDe = (v, dia) => (v
-  ? { titulo: v.titulo, valor: v.valor ? String(v.valor) : '', data: v.data, repeticao: v.repeticao, avisos: v.avisos }
+  ? { titulo: v.titulo, valor: paraCampo(v.valor), data: v.data, repeticao: v.repeticao, avisos: v.avisos }
   : { titulo: '', valor: '', data: dia || '', repeticao: 'unica', avisos: AVISOS_PADRAO });
 
 const conferir = (form) => {
   const erros = {};
   if (!form.titulo.trim()) erros.titulo = 'Diga o que vence.';
   if (!form.data) erros.data = 'Escolha o dia.';
-  if (form.valor !== '' && !(Number(form.valor) >= 0.01)) erros.valor = 'Digite um valor maior que zero ou deixe em branco.';
+  if (form.valor.trim() && erroDeValor(form.valor)) erros.valor = erroDeValor(form.valor);
   return erros;
 };
 
@@ -71,7 +73,7 @@ export default function FormularioVencimento({ vencimento, dia, aoSalvar, aoExcl
     const encontrados = conferir(form);
     setErros(encontrados);
     if (Object.keys(encontrados).length) return;
-    const dados = { ...form, titulo: form.titulo.trim(), valor: form.valor === '' ? null : Number(form.valor) };
+    const dados = { ...form, titulo: form.titulo.trim(), valor: lerReais(form.valor) };
     tentar('salvar', async () => aoSalvar(await (vencimento ? editarVencimento(vencimento._id, dados) : criarVencimento(dados))),
       'Não foi possível salvar. Confira a internet e tente de novo.');
   };
@@ -109,7 +111,7 @@ export default function FormularioVencimento({ vencimento, dia, aoSalvar, aoExcl
         </Campo>
         <div className="largo">
           <Campo rotulo="Valor em reais (opcional)" erro={erros.valor} dica="Deixe em branco se muda todo mês.">
-            <input type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0,00" value={form.valor} onChange={mudar('valor')} />
+            <Dinheiro value={form.valor} onChange={mudar('valor')} />
           </Campo>
         </div>
         <Quando className="largo">
@@ -119,7 +121,7 @@ export default function FormularioVencimento({ vencimento, dia, aoSalvar, aoExcl
               <Marcar key={dias}><input type="checkbox" checked={form.avisos.includes(dias)} onChange={() => alternarAviso(dias)} />{nome}</Marcar>
             ))}
           </div>
-          <Nota>{form.avisos.length ? 'De manhã, por e-mail e no calendário do iPhone de quem ligou.' : 'Sem aviso: ele só aparece no mural.'}</Nota>
+          <Nota>{form.avisos.length ? 'De manhã, por e-mail e no calendário do iPhone de quem ligou. Se vencer sem ninguém marcar como pago, vai mais um e-mail no dia seguinte.' : 'Sem aviso: ele só aparece no mural.'}</Nota>
         </Quando>
         <div className="largo">
           {falha && <Erro role="alert">{falha}</Erro>}

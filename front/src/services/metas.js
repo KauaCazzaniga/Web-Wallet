@@ -1,12 +1,13 @@
 // Serviço: metas
 // Responsabilidade: limites de gasto por categoria. O servidor é a única fonte, por competência; o
 //   mês sem orçamento próprio herda o anterior. A leitura vem junto do extrato (services/extratos).
-// Depende de: api.js, services/extratos
+// Depende de: api.js, services/extratos, utils/dinheiro
 
 import api from './api';
 import { limparExtratos } from './extratos';
 import { GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
 import { ehCategoriaDeGasto } from '../components/dashboard/dashboardUtils';
+import { lerReais } from '../utils/dinheiro';
 
 const CHAVE_METAS = (userKey) => `webwallet_metas:${userKey}`;
 const CHAVE_GASTOS_FIXOS = (userKey) => `webwallet_gastos_fixos_metas:${userKey}`;
@@ -19,19 +20,31 @@ const sanitizar = (limites) => Object.fromEntries(
 );
 
 /**
- * Limites do servidor com as edições por cima. O que a tela não mostra (categoria oculta, gasto fixo
- * antigo) vem do servidor e é preservado ao salvar.
+ * Limites do servidor com as edições por cima, para a tela somar enquanto a pessoa digita.
  * @param {Record<string, number>} servidor
- * @param {Record<string, number|string>} edicoes - vazio ou zero remove o limite
+ * @param {Record<string, string>} edicoes - texto dos campos; vazio ou zero é "sem limite"
  */
-export const combinarLimites = (servidor, edicoes) => sanitizar({ ...servidor, ...edicoes });
+export const combinarLimites = (servidor, edicoes) => sanitizar({
+  ...servidor, ...Object.fromEntries(Object.entries(edicoes).map(([categoria, texto]) => [categoria, lerReais(texto)])),
+});
+
+/** Só o que a pessoa mudou: valor novo, ou null para tirar o limite. */
+export const mudancasDeLimites = (servidor, edicoes) => {
+  const novos = combinarLimites(servidor, edicoes);
+  return Object.fromEntries(Object.keys(edicoes)
+    .map((categoria) => [categoria, novos[categoria] ?? null])
+    .filter(([categoria, valor]) => valor !== (servidor?.[categoria] ?? null)));
+};
 
 /**
- * Grava os limites do mês, que valem também para os seguintes até a pessoa mudar.
+ * Grava as mudanças do mês, que valem também para os seguintes. Vai só o que mudou: mandar todos os limites
+ * desfaria o que a outra pessoa da casa alterou enquanto a janela estava aberta.
+ * @param {Record<string, number|null>} mudancas - de `mudancasDeLimites`
  * @throws quando a API falha: quem chama precisa avisar
  */
-export const salvarLimites = async (competencia, limites) => {
-  await api.put(`/wallet/${competencia}/limites`, { limites: sanitizar(limites) });
+export const salvarLimites = async (competencia, mudancas) => {
+  if (!Object.keys(mudancas).length) return;
+  await api.patch(`/wallet/${competencia}/limites`, { mudancas });
   limparExtratos();
 };
 

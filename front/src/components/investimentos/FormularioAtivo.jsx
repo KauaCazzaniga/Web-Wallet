@@ -8,8 +8,10 @@ import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';
 import Dialogo, { Acoes } from '../base/Dialogo';
+import Dinheiro from '../base/Dinheiro';
 import { Erro, Nota } from '../base/Texto';
 import { TIPOS_INVESTIMENTO, atualizarInvestimento, criarInvestimento } from '../../services/investments';
+import { erroDeValor, lerReais, paraCampo } from '../../utils/dinheiro';
 import { nomeDoTipo } from '../../utils/investimentos';
 import { competenciaHoje, fmtCurrency } from '../dashboard/dashboardUtils';
 
@@ -20,7 +22,7 @@ const Formulario = styled.form`
 `;
 
 const formularioDe = (a) => (a
-  ? { tipo: a.tipo, nome: a.nome, taxa: a.taxa || '', mesInicio: a.mesInicio || '', valor: '', rendimento: a.rendimentoCalculado ? '' : String(a.rendimento ?? '') }
+  ? { tipo: a.tipo, nome: a.nome, taxa: a.taxa || '', mesInicio: a.mesInicio || '', valor: '', rendimento: a.rendimentoCalculado ? '' : paraCampo(a.rendimento) }
   : { tipo: 'CDB', nome: '', taxa: '', mesInicio: competenciaHoje(), valor: '', rendimento: '' });
 
 /**
@@ -40,16 +42,16 @@ export default function FormularioAtivo({ ativo, aoSalvar, aoFechar }) {
     const encontrados = {};
     if (!form.nome.trim()) encontrados.nome = 'Dê um nome ao ativo.';
     if (!form.mesInicio) encontrados.mesInicio = 'Escolha o mês.';
-    if (!ativo && !(Number(form.valor) > 0)) encontrados.valor = 'Digite quanto já está investido.';
-    if (comRendimentoAMao && Number(form.rendimento) < 0) encontrados.rendimento = 'O rendimento não pode ser negativo.';
+    if (!ativo && erroDeValor(form.valor)) encontrados.valor = form.valor.trim() ? erroDeValor(form.valor) : 'Digite quanto já está investido.';
+    if (comRendimentoAMao && form.rendimento.trim() && lerReais(form.rendimento) === null) encontrados.rendimento = 'Escreva o valor assim: 1.234,56.';
     setErros(encontrados);
     setFalha('');
     if (Object.keys(encontrados).length) return;
 
     const dados = { tipo: form.tipo, nome: form.nome.trim(), taxa: form.taxa.trim(), mesInicio: form.mesInicio };
     // Na criação o valor é o que já estava investido (RI-6). Na edição, enviá-lo devolve 400.
-    if (!ativo) dados.valor = Number(form.valor);
-    if (comRendimentoAMao && form.rendimento !== '') dados.rendimento = Number(form.rendimento);
+    if (!ativo) dados.valor = lerReais(form.valor);
+    if (comRendimentoAMao && form.rendimento.trim()) dados.rendimento = lerReais(form.rendimento);
     setSalvando(true);
     try {
       aoSalvar(await (ativo ? atualizarInvestimento(ativo.id, dados) : criarInvestimento(dados)));
@@ -82,12 +84,12 @@ export default function FormularioAtivo({ ativo, aoSalvar, aoFechar }) {
         </div>
         {!ativo && (
           <Campo rotulo="Quanto já está investido (R$)" erro={erros.valor}>
-            <input type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0,00" value={form.valor} onChange={mudar('valor')} />
+            <Dinheiro value={form.valor} onChange={mudar('valor')} />
           </Campo>
         )}
         {comRendimentoAMao && (
           <Campo rotulo="Rendimento até hoje (R$)" erro={erros.rendimento}>
-            <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0,00" value={form.rendimento} onChange={mudar('rendimento')} />
+            <Dinheiro value={form.rendimento} onChange={mudar('rendimento')} />
           </Campo>
         )}
         <div className="largo">

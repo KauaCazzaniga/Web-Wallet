@@ -13,6 +13,7 @@ import { Nota, TituloSecao } from '../base/Texto';
 import AvisoFalha from '../ui/AvisoFalha';
 import FormularioDeChaves from './FormularioDeChaves';
 import { useAviso } from '../../contexts/AvisoContext';
+import { useEspaco } from '../../contexts/EspacoContext';
 import { obterCredenciais, removerCredenciais, testarCredenciais } from '../../services/espaco';
 
 const Passos = styled.ol`
@@ -30,6 +31,7 @@ const Conexoes = styled.ul`margin: var(--e3) 0; padding-left: 18px;`;
  */
 export default function ConectarBanco({ banco, temEspaco }) {
   const { avisar } = useAviso();
+  const { eu } = useEspaco();
   const [situacao, setSituacao] = useState(null);
   const [falhou, setFalhou] = useState(false);
   const [janela, setJanela] = useState(null); // null | 'cadastrar' | 'adicionar' | 'trocar' | 'remover'
@@ -76,6 +78,7 @@ export default function ConectarBanco({ banco, temEspaco }) {
 
   const { origem, configurado, quantidadeDeConexoes: quantas, podeCadastrar } = situacao || {};
   const cadastrado = configurado && origem === 'cadastro';
+  const comProblema = banco.conexoes.filter((c) => c.usuario_id === eu.id && (c.erro || c.status === 'atencao'));
 
   return (
     <Painel aria-labelledby="conectar">
@@ -86,9 +89,9 @@ export default function ConectarBanco({ banco, temEspaco }) {
       {configurado && (
         <>
           <p>{quantas === 1 ? 'Um banco conectado' : `${quantas} bancos conectados`} pelo Meu Pluggy{origem === 'ambiente' && ', com as chaves guardadas no servidor'}.</p>
-          {banco.conexoes.some((c) => c.erro || c.status === 'atencao') && (
+          {comProblema.length > 0 && (
             <Conexoes aria-label="Bancos com problema">
-              {banco.conexoes.filter((c) => c.erro || c.status === 'atencao').map((c) => (
+              {comProblema.map((c) => (
                 <li key={c.id}>{c.nome}: {c.erro || 'o banco pede atenção. Autorize de novo no Meu Pluggy.'}</li>
               ))}
             </Conexoes>

@@ -77,6 +77,8 @@ const transacaoSchema = Joi.object({
         'any.only': 'tipo deve ser "receita" ou "despesa".',
         'any.required': 'tipo é obrigatório.',
     }),
+    // Só importa em despesa: a que entra é a devolução de um gasto (RP-20).
+    direcao: Joi.string().valid('entrada', 'saida').optional(),
     categoria: categoriaSchema.required(),
     valor: Joi.number().positive().required().messages({
         'number.positive': 'valor deve ser positivo.',
@@ -100,7 +102,7 @@ const editarTransacaoSchema = Joi.object({
     tipo: Joi.string().valid('receita', 'despesa', 'transferencia').messages({
         'any.only': 'tipo deve ser "receita", "despesa" ou "transferencia".',
     }),
-    // Só vale em transferência; em receita e despesa a direção vem do tipo.
+    // Vale em transferência e, em despesa, para marcar a devolução de um gasto (RP-20). Em receita vem do tipo.
     direcao: Joi.string().valid('entrada', 'saida').messages({
         'any.only': 'direcao deve ser "entrada" ou "saida".',
     }),
@@ -154,6 +156,16 @@ const definirLimitesSchema = Joi.object({
     }),
     // Migração das metas que só existiam no navegador: não sobrescreve as do servidor.
     somenteNovos: Joi.boolean().default(false),
+});
+
+/** Só o que a pessoa mudou: null tira o limite. */
+const alterarLimitesSchema = Joi.object({
+    mudancas: Joi.object().pattern(Joi.string().max(80), Joi.number().positive().allow(null).messages({
+        '*': 'O limite deve ser um valor maior que zero.',
+    })).min(1).max(100).required().messages({
+        'any.required': 'mudancas é obrigatório.',
+        'object.min': 'Nenhuma mudança informada.',
+    }),
 });
 
 const nomeCategoriaSchema = Joi.string().trim().min(1).max(60).messages({
@@ -263,6 +275,7 @@ module.exports = {
         iniciarMes: iniciarMesSchema,
         importacao: importacaoSchema,
         definirLimites: definirLimitesSchema,
+        alterarLimites: alterarLimitesSchema,
         criarCategoria: criarCategoriaSchema,
         editarCategoria: editarCategoriaSchema,
         investmentConfig: investmentConfigSchema,

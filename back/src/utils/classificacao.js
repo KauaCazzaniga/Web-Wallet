@@ -11,6 +11,8 @@ const { normalizarDescricao, sugerirCategoria } = require('./categorizador');
 const cat = require('./categoriasPluggy');
 
 const DIAS_FATURA = 5;
+/** Faturas se repetem a cada mês: a esta distância, o pagamento recebido ainda é do mesmo ciclo. */
+const DIAS_CICLO = 20;
 const DIAS_ENTRE_CONTAS = 2;
 const DIAS_REEMBOLSO = 90;
 /** Menos que isso não identifica ninguém. */
@@ -81,11 +83,15 @@ const ehAplicacaoOuResgate = ({ bruto, texto }) => {
  *
  * Uma pessoa pode pagar a fatura da outra, mas só o débito que se diz fatura prova isso: o
  * genérico vale apenas na conta de quem tem o cartão.
+ *
+ * @returns {Set<object>} pagamentos do cartão que já têm o seu débito
  */
 const casarFaturas = (pagamentos, debitos, marcar) => {
     const porValor = agruparPorValor(debitos);
     const usados = new Set();
+    const explicados = new Set();
     const pendentes = [];
+    const casar = (pagamento, debito) => { usados.add(debito); explicados.add(pagamento); marcar(debito); };
     const candidatosDe = (p) => (porValor.get(centavos(p)) || [])
         .filter((d) => !usados.has(d) && distanciaEmDias(p, d) <= DIAS_FATURA);
 
@@ -93,13 +99,14 @@ const casarFaturas = (pagamentos, debitos, marcar) => {
         const [melhor] = candidatosDe(pagamento).filter(pareceFatura)
             .sort((a, b) => Number(mesmoDono(pagamento, b)) - Number(mesmoDono(pagamento, a))
                 || distanciaEmDias(pagamento, a) - distanciaEmDias(pagamento, b));
-        if (melhor) { usados.add(melhor); marcar(melhor); } else pendentes.push(pagamento);
+        if (melhor) casar(pagamento, melhor); else pendentes.push(pagamento);
     }
     for (const pagamento of pendentes) {
         const genericos = candidatosDe(pagamento)
             .filter((d) => mesmoDono(pagamento, d) && cat.ehGenerica(d.bruto.categoriaId) && RE_PAGAMENTO_GENERICO.test(d.texto));
-        if (genericos.length === 1) { usados.add(genericos[0]); marcar(genericos[0]); }
+        if (genericos.length === 1) casar(pagamento, genericos[0]);
     }
+    return explicados;
 };
 
 /** Nome de quem está do outro lado, só letras: "Pix enviado Loja S.A" → "lojasa". */
@@ -210,9 +217,17 @@ const classificar = (lancamentos, contas, ignorarPares = new Set()) => {
     const conexoesComCartao = new Set([...contas.values()]
         .filter((c) => c.tipo === 'cartao' && c.ativo !== false).map((c) => String(c.conexaoId)));
     const debitos = daConta.filter((i) => i.bruto.direcao === 'saida' && livre(i));
-    casarFaturas(pagamentos, debitos, marcar);
+    const explicados = casarFaturas(pagamentos, debitos, marcar);
+    // Se o cartão deste banco já recebeu o pagamento do ciclo por outro débito, este é de um cartão que não está
+    // conectado: aqui ele é o único registro do gasto, então continua despesa.
+    const jaPagoPorOutro = (debito) => {
+        const doCiclo = pagamentos.filter((p) => String(p.conta.conexaoId) === String(debito.conta.conexaoId)
+            && distanciaEmDias(p, debito) <= DIAS_CICLO);
+        return doCiclo.length > 0 && doCiclo.every((p) => explicados.has(p));
+    };
     for (const debito of debitos) {
-        if (livre(debito) && conexoesComCartao.has(String(debito.conta.conexaoId)) && pareceFatura(debito)) marcar(debito);
+        if (livre(debito) && conexoesComCartao.has(String(debito.conta.conexaoId)) && pareceFatura(debito)
+            && !jaPagoPorOutro(debito)) marcar(debito);
     }
 
     // EC-8, antes da RP-5: a ponta sem documento é da outra pessoa, não de um par próprio.
@@ -238,4 +253,7 @@ const classificar = (lancamentos, contas, ignorarPares = new Set()) => {
     }));
 };
 
-module.exports = { classificar };
+/** O lançamento do cartão, visto só pelos fatos do banco, é o pagamento de uma fatura? */
+const ehPagamentoDeFatura = (bruto) => ehPagamentoNoCartao({ bruto, texto: normalizarDescricao(bruto.descricao) });
+
+module.exports = { classificar, ehPagamentoDeFatura };

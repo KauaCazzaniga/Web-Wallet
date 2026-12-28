@@ -3,7 +3,7 @@
 //   que ainda vai cair. As contas ficam em utils/mes.
 // Depende de: hooks (useMesSelecionado, useTransactions, useSincronizacaoBancaria), components/mes
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import styled, { keyframes } from 'styled-components';
 import { ArrowDownLeft, ArrowUpRight, Equal, LayoutGrid, List } from 'lucide-react';
@@ -18,6 +18,7 @@ import SeletorDeMes from '../components/mes/SeletorDeMes';
 import QuantoResta from '../components/mes/QuantoResta';
 import Encontro from '../components/mes/Encontro';
 import ParaOndeFoi from '../components/mes/ParaOndeFoi';
+import BancoParado from '../components/mes/BancoParado';
 import SaldosEFaturas from '../components/mes/SaldosEFaturas';
 import LimitesDoMes from '../components/mes/LimitesDoMes';
 import { diaPorExtenso } from '../utils/lancamentos';
@@ -27,6 +28,7 @@ import { useAviso } from '../contexts/AvisoContext';
 import { useEspaco } from '../contexts/EspacoContext';
 import { useMesSelecionado } from '../hooks/useMesSelecionado';
 import { useMigracaoDeImportacoes } from '../hooks/useMigracaoDeImportacoes';
+import { useRepetidos } from '../hooks/useRepetidos';
 import { useSincronizacaoBancaria } from '../hooks/useSincronizacaoBancaria';
 import { useTransactions } from '../hooks/useTransactions';
 import { useTrocaDeCategoria } from '../hooks/useTrocaDeCategoria';
@@ -34,9 +36,10 @@ import { linhaViva } from '../motion/efeitos';
 import { limparExtratos } from '../services/extratos';
 import { AMPLO } from '../styles/tokens';
 import { getSubscriptions } from '../services/subscriptionService';
+import { listarVencimentos } from '../services/vencimentos';
 import { calcularTotais } from '../utils/movimentos';
 import {
-  assinaturasPrevistas, dividirGastos, montarCategorias, montarEhDe, nomeDoMes, quantoDaParaGastar,
+  assinaturasPrevistas, dividirGastos, montarCategorias, montarEhDe, nomeDoMes, quantoDaParaGastar, reservarMural,
 } from '../utils/mes';
 
 const RECENTES = 6;
@@ -103,6 +106,7 @@ export default function Mes() {
   const banco = useSincronizacaoBancaria({ onSincronizado: limparExtratos });
   const { contas } = banco;
   const troca = useTrocaDeCategoria();
+  const repetidos = useRepetidos();
   useMigracaoDeImportacoes();
 
   const [quem, setQuem] = useState('');
@@ -110,11 +114,22 @@ export default function Mes() {
   // null: carregando. Sem as assinaturas, o valor livre sairia maior do que é.
   const [assinaturas, setAssinaturas] = useState(null);
   const [assinaturasFalharam, setAssinaturasFalharam] = useState(false);
-  const carregarAssinaturas = useCallback(() => getSubscriptions().then(
-    (lista) => { setAssinaturas(Array.isArray(lista) ? lista : []); setAssinaturasFalharam(false); },
-    () => { setAssinaturas([]); setAssinaturasFalharam(true); },
-  ), []);
-  useEffect(() => { carregarAssinaturas(); }, [carregarAssinaturas]);
+  const [vencimentos, setVencimentos] = useState([]);
+  const [muralFalhou, setMuralFalhou] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
+  const carregarAssinaturas = () => setTentativa((n) => n + 1);
+  useEffect(() => {
+    let vale = true;
+    // Juntos, para o resumo não mudar de altura depois de aparecer.
+    Promise.allSettled([getSubscriptions(), listarVencimentos()]).then(([lista, mural]) => {
+      if (!vale) return;
+      setVencimentos(mural.value || []);
+      setMuralFalhou(mural.status === 'rejected');
+      setAssinaturas(Array.isArray(lista.value) ? lista.value : []);
+      setAssinaturasFalharam(lista.status === 'rejected');
+    });
+    return () => { vale = false; };
+  }, [tentativa]);
 
   // A pessoa filtrada pode sair do espaço com a tela aberta.
   const filtro = pessoas.some((p) => p.id === quem) ? quem : '';
@@ -128,6 +143,7 @@ export default function Mes() {
     () => quantoDaParaGastar({ transacoes: transacoesMes, limites, previstas, mes, hoje }),
     [transacoesMes, limites, previstas, mes, hoje],
   );
+  const mural = useMemo(() => reservarMural({ resta: conta.resta, vencimentos, mes, hoje }), [conta.resta, vencimentos, mes, hoje]);
   const divisao = useMemo(() => dividirGastos({ transacoes: transacoesMes, contas, pessoas }), [transacoesMes, contas, pessoas]);
   const categorias = useMemo(
     () => montarCategorias({ transacoes: doFiltro, limites: filtro ? null : limites, ocultas: hiddenCatLabels }),
@@ -136,7 +152,7 @@ export default function Mes() {
   const totais = useMemo(() => calcularTotais(doFiltro), [doFiltro]);
 
   const nome = nomeDoMes(mes, hoje);
-  const carregando = !erro && (!temDados || assinaturas === null || carregandoEspaco || banco.carregandoContas);
+  const carregando = !erro && (!temDados || assinaturas === null || carregandoEspaco || banco.carregandoContas || repetidos === null);
   const naLista = (extra = {}) => {
     const busca = new URLSearchParams({ ...(ehAtual ? {} : { mes }), ...(filtro ? { pessoa: filtro } : {}), ...extra });
     return `/lancamentos${busca.size ? `?${busca}` : ''}`;
@@ -162,9 +178,19 @@ export default function Mes() {
         <Painel>
           <Heroi aria-label="Resumo do mês">
             <div>
-              <QuantoResta conta={conta} pago={divisao.pago} pessoas={pessoas} mes={mes} hoje={hoje} aoDefinirLimite={() => setDefinindoLimite(true)} />
+              <QuantoResta conta={conta} pago={divisao.pago} pessoas={pessoas} mes={mes} hoje={hoje} mural={mural} aoDefinirLimite={() => setDefinindoLimite(true)} />
               {assinaturasFalharam && ehAtual && (
                 <AvisoFalha onTentar={carregarAssinaturas}>Não foi possível conferir as assinaturas, então o que ainda vai cair não está descontado.</AvisoFalha>
+              )}
+              {muralFalhou && !assinaturasFalharam && ehAtual && (
+                <AvisoFalha onTentar={carregarAssinaturas}>Não foi possível conferir as contas do mural.</AvisoFalha>
+              )}
+              {ehAtual && <BancoParado conexoes={banco.conexoes} />}
+              {ehAtual && repetidos?.length > 0 && (
+                <Nota>
+                  {repetidos.length === 1 ? 'Um gasto pode estar contado duas vezes.' : `${repetidos.length} gastos podem estar contados duas vezes.`}{' '}
+                  <Link to="/lancamentos">Conferir</Link>
+                </Nota>
               )}
             </div>
             <Encontro pessoas={pessoas} divisao={divisao} foco={filtro} />

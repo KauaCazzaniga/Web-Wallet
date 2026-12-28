@@ -16,8 +16,8 @@ Instância Axios configurada para comunicação com o backend Node.js.
 **Interceptor de requisição:** injeta `Authorization: Bearer <token>` se
 `@WebWallet:token` existir no localStorage.
 
-**Interceptor de resposta:** loga erro `401` no console (token expirado).
-Não faz logout automático — comportamento a implementar futuramente.
+**Interceptor de resposta:** 401 com sessão encerra a entrada neste aparelho (`utils/sessao.sessaoRecusada`) e a pessoa cai em
+`/login` com a explicação. Por isso o servidor nunca devolve 401 por falha de terceiro.
 
 **Uso:**
 ```js
@@ -50,8 +50,8 @@ Cache único do extrato por mês, usado por todas as telas.
 
 ### `metas.js`
 
-Limites por categoria. Leitura em `extrato.limites`; gravação só por `salvarLimites(mes, limites)`, usada
-por Configurações e `mes/LimitesDoMes`. `combinarLimites` preserva o que a tela não mostra. O limite único do mês
+Limites por categoria. Leitura em `extrato.limites`; gravação só por `salvarLimites(mes, mudancas)`, usada
+por `mes/LimitesDoMes`: vai só o que mudou (`mudancasDeLimites`), para uma pessoa não desfazer a mudança da outra. `combinarLimites` preserva o que a tela não mostra. O limite único do mês
 fica na mesma lista, com a chave `LIMITE_DO_MES`: não é categoria e nunca é exibido como uma.
 `enviarMetasLocais` manda uma vez as metas antigas do navegador, com `somenteNovos`: o servidor vence.
 
@@ -87,6 +87,10 @@ O token do convite vai **sempre no corpo**, nunca na URL: endereço fica em log.
 
 `criarLancamento`, `trocarCategoria` e a categoria aprendida (`ensinarCategoria`, `listarRegras`,
 `esquecerRegra`, em `/regras-categoria`, EC-10). Toda mudança limpa os extratos.
+
+### `repetidos.js`
+
+`listarRepetidos`, `juntarRepetido` e `separarRepetido` (RP-21). Ler por `hooks/useRepetidos`, que relê quando algum lançamento muda.
 
 ### `importacao.js`
 

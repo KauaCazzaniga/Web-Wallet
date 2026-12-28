@@ -7,14 +7,12 @@
 import { useContext } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../contexts/AuthContext';
-import CarregandoPagina from './CarregandoPagina';
 import BarraDaPrevia from './casa/BarraDaPrevia';
 
 export const ProtectedRoute = ({ children }) => {
-    const { authenticated, loading } = useContext(AuthContext);
+    const { authenticated } = useContext(AuthContext);
     const { pathname, search } = useLocation();
 
-    if (!loading && !authenticated) return <Navigate to="/login" replace state={{ de: pathname + search }} />;
-    if (loading) return <CarregandoPagina />;
+    if (!authenticated) return <Navigate to="/login" replace state={{ de: pathname + search }} />;
     return <>{children}{pathname !== '/casa' && <BarraDaPrevia />}</>;
 };

@@ -3,6 +3,7 @@
 
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import User from '../models/User';
 import Wallet from '../models/Wallet';
 import Investment from '../models/Investment';
@@ -57,6 +58,8 @@ describe('EC-12 — cadastro só com convite', () => {
     const { status, body } = await entrar();
     expect(status).toBe(200);
     expect(body.user.password).toBeUndefined();
+    const { iat, exp } = jwt.decode(body.token);
+    expect((exp - iat) / 86400).toBe(30); // dias até pedir a senha de novo neste aparelho
 
     const nova = body.user._id;
     expect((await pedir(nova, 'POST', '/espaco/convites/consultar', { token })).body.convidadoPor.nome).toBe('Ana');

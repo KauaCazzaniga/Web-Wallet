@@ -28,11 +28,14 @@ Prefixo montado em `server.js`: `/api/wallet`. `/meses`, `/dashboard` e `/extrat
 | POST | `/transacao` | — | `adicionarTransacao` |
 | POST | `/transacoes/importar` | — | `importarTransacoes` |
 | GET | `/extrato/:competencia` | — | `obterExtrato` |
+| GET | `/repetidos` | — | `repetidosController.listar` (RP-21) |
+| POST | `/repetidos/juntar` · `/repetidos/separar` | — | `juntar` · `separar` (`{ nossoId, doBancoId }`, só da dona) |
 | PATCH | `/transacao/:transacaoId` | `verifyTransactionEdit` + `validate(editarTransacao)` | `editarTransacao` |
 | PATCH | `/:competencia/transacao/:transacaoId` | `verifyTransactionEdit` + `validate(editarTransacao)` | `editarTransacao` |
 | DELETE | `/transacao/:transacaoId` | `verifyTransactionOwnership` | `deletarTransacao` |
 | DELETE | `/:competencia/transacao/:transacaoId` | `verifyTransactionOwnership` | `deletarTransacao` |
 | PUT | `/:competencia/limites` | — | `definirLimites` |
+| PATCH | `/:competencia/limites` | `validate(alterarLimites)` | `alterarLimites` |
 
 ### `investmentRoutes.js`
 Todas protegidas por `authMiddleware` e `resolverEspaco`. Prefixo em `server.js`: `/api/investments`.

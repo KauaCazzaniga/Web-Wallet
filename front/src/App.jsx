@@ -49,10 +49,10 @@ function FinanceGate({ children }) {
     );
 }
 
-/** Quem já entrou vai ao Mês; os demais veem `children`. Espera a sessão ser lida, para nada piscar. */
+/** Quem já entrou vai ao Mês; quem tinha entrado e venceu, a Entrar, que explica; os demais veem `children`. */
 function ForaDaSessao({ children }) {
-    const { authenticated, loading } = useContext(AuthContext);
-    if (loading) return <CarregandoPagina />;
+    const { authenticated, sessaoVencida } = useContext(AuthContext);
+    if (sessaoVencida) return <Navigate to="/login" replace />;
     return authenticated ? <Navigate to="/mes" replace /> : children;
 }
 

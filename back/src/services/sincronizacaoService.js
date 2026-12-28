@@ -49,6 +49,7 @@ const travada = (conexao, agora) =>
 /** Forma pública da conexão. `itemId` fica de fora de propósito. */
 const serializarConexao = (conexao, agora = _deps.agora()) => ({
     id: String(conexao._id),
+    usuario_id: String(conexao.usuario_id),
     nome: conexao.nome,
     status: travada(conexao, agora) ? 'sincronizando' : conexao.status,
     ultimaSincronizacao: conexao.ultimaSincronizacao || null,

@@ -18,6 +18,7 @@ import CategoriasAprendidas from '../components/lancamentos/CategoriasAprendidas
 import EditarLancamento from '../components/lancamentos/EditarLancamento';
 import ImportarExtrato from '../components/lancamentos/ImportarExtrato';
 import ListaPorDia from '../components/lancamentos/ListaPorDia';
+import Repetidos from '../components/lancamentos/Repetidos';
 import SeletorDeMes from '../components/mes/SeletorDeMes';
 import { fmtCurrency } from '../components/dashboard/dashboardUtils';
 import { useFinance } from '../context/FinanceContext';
@@ -25,6 +26,7 @@ import { useAviso } from '../contexts/AvisoContext';
 import { useEspaco } from '../contexts/EspacoContext';
 import { useMesSelecionado } from '../hooks/useMesSelecionado';
 import { useMigracaoDeImportacoes } from '../hooks/useMigracaoDeImportacoes';
+import { useRepetidos } from '../hooks/useRepetidos';
 import { useSincronizacaoBancaria } from '../hooks/useSincronizacaoBancaria';
 import { useTransactions } from '../hooks/useTransactions';
 import { useTrocaDeCategoria } from '../hooks/useTrocaDeCategoria';
@@ -76,6 +78,7 @@ export default function Lancamentos() {
   } = useTransactions(mes, { notify });
   const { contas, conexoes } = useSincronizacaoBancaria({ onSincronizado: limparExtratos });
   const troca = useTrocaDeCategoria();
+  const repetidos = useRepetidos();
   useMigracaoDeImportacoes();
 
   const [busca, setBusca] = useState('');
@@ -172,6 +175,7 @@ export default function Lancamentos() {
 
       {temDados && !carregandoEspaco && (
         <>
+          <Repetidos repetidos={repetidos} contas={contas} />
           <Resumo>
             <Nota role="status">
               {visiveis.length === 1 ? '1 lançamento' : `${visiveis.length} lançamentos`}
@@ -195,7 +199,7 @@ export default function Lancamentos() {
 
       {troca.dialogo}
       {vendoAprendidas && <CategoriasAprendidas aoFechar={() => setVendoAprendidas(false)} />}
-      {editando && <EditarLancamento key={editando._id} lancamento={editando} salvando={saving} aoSalvar={salvarEdicao} aoFechar={() => setEditando(null)} />}
+      {editando && <EditarLancamento key={editando._id} lancamento={editando} doCartao={contas.some((c) => String(c._id) === String(editando.contaId) && c.tipo === 'cartao')} salvando={saving} aoSalvar={salvarEdicao} aoFechar={() => setEditando(null)} />}
       {alvo && (
         <Dialogo titulo="Excluir este lançamento?" aoFechar={cancelDelete}>
           <p style={{ margin: 0 }}>{alvo.descricao}, {fmtCurrency(alvo.valor)}. Ele sai das contas do mês e não volta na próxima atualização do banco. Não dá para desfazer.</p>

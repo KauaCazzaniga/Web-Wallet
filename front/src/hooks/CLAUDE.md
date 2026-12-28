@@ -34,6 +34,7 @@ Não existe mais "Excluir tudo", nem na tela nem no backend.
 Lê `/pluggy/status`, sincroniza e mantém as contas da casa (os totais são de `resumirContas`, em `utils/contas`). Consumido por Mês, Lançamentos e
 Nossa casa, que passam `limparExtratos` em `onSincronizado`: as telas abertas recarregam sozinhas.
 
+- As conexões são as da **casa**: quem abre o app atualiza os bancos dos dois.
 - Ao abrir, sincroniza só se `precisaSincronizar`, em segundo plano e **uma conexão por vez**.
 - `sincronizarAgora()` envia `forcarColeta: true`.
 - No máximo uma tentativa automática por conexão a cada 15 min, **mesmo com erro**. A memória
@@ -43,6 +44,10 @@ Nossa casa, que passam `limparExtratos` em `onSincronizado`: as telas abertas re
 - `verificar()` relê o status depois de cadastrar, testar ou remover as chaves.
 - Falha no status não quebra a tela: a integração só não aparece.
 - Contas, status e mês são relidos uma única vez no fim, mesmo com falha parcial.
+
+### `useRepetidos.js`
+
+Gastos que podem estar em dobro (RP-21); `null` enquanto carrega. Falha não vira aviso: a tela só não afirma nada.
 
 ### `useMesSelecionado.js`
 

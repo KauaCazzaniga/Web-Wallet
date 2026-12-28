@@ -77,6 +77,14 @@ export function resumirIdadeDosDados(conexoes, agora = new Date()) {
   return partes.length ? partes.map((p) => p.join(' ')).join(', ') : null;
 }
 
+/** O Meu Pluggy busca uma vez por dia: dois dias sem novidade já é sinal de que pode faltar gasto. */
+const DIAS_PARADO = 2;
+
+/** @returns {Array<object & { dias: number }>} conexões com dados velhos. Sem a idade conhecida, não afirma nada */
+export const bancosParados = (conexoes, agora = new Date()) => (conexoes || [])
+  .map((c) => ({ ...c, dias: Math.floor((agora - Date.parse(c.dadosDe || '')) / 86400000) }))
+  .filter((c) => c.dias >= DIAS_PARADO);
+
 /**
  * Resumo de uma rodada de sincronização. Com coleta `solicitada` o banco ainda vai
  * responder, então o texto não promete que tudo já chegou.

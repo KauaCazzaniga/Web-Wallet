@@ -136,7 +136,7 @@ describe('meta do mês', () => {
     await user.click((await secao('Sua meta do mês')).getByRole('button', { name: 'Mudar a meta' }));
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText('Percentual inválido.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Sua renda por mês (R$)')).toHaveValue(5000);
+    expect(screen.getByLabelText('Sua renda por mês (R$)')).toHaveValue('5.000,00');
   });
 
   it('sem renda informada, pede a renda', async () => {

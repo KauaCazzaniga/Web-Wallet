@@ -61,6 +61,20 @@ describe('NovoLancamento', () => {
     expect(enviados()[0].novoDestino).toMatchObject({ nome: 'Reserva', tipo: 'CDB' });
   });
 
+  it('devolução entra como despesa que volta, e não vale para investimento', async () => {
+    const user = montar();
+    await user.click(screen.getByRole('button', { name: 'Devolução' }));
+    await user.type(screen.getByLabelText('Valor (R$)'), '150');
+    await user.type(screen.getByLabelText('O que foi'), 'Parte do jantar');
+    await user.selectOptions(screen.getByLabelText('Categoria'), 'Investimentos');
+    await lancar(user);
+    expect(screen.getByLabelText('Categoria')).toHaveAccessibleDescription(/Investimento não é gasto/);
+    await user.selectOptions(screen.getByLabelText('Categoria'), 'Lazer');
+    await lancar(user);
+    await waitFor(() => expect(enviados()).toHaveLength(1));
+    expect(enviados()[0]).toMatchObject({ tipo: 'despesa', direcao: 'entrada', categoria: 'Lazer', valor: 150 });
+  });
+
   it('receita sugere Salário, sem desfazer uma categoria já escolhida', async () => {
     const user = montar();
     await user.click(screen.getByRole('button', { name: 'Entrou' }));

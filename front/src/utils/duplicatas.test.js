@@ -34,7 +34,9 @@ describe('marcarDuplicatas', () => {
   });
 
   it('marca linha repetida no arquivo e a já importada neste navegador', () => {
-    expect(marcas(marcarDuplicatas([doPdf(), doPdf()], []))).toEqual([false, true]);
+    const [primeira, segunda] = marcarDuplicatas([doPdf(), doPdf()], []);
+    expect(primeira).toMatchObject({ duplicada: false, incluir: true });
+    expect(segunda).toMatchObject({ incluir: false, avisoDuplicata: 'Igual a outra linha deste extrato' });
     expect(marcas(marcarDuplicatas([doPdf()], [], new Set([gerarChaveTransacao(doPdf())])))).toEqual([true]);
   });
 });

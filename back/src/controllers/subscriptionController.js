@@ -3,10 +3,13 @@ const connectDB = require('../config/database');
 const { proximaCobranca } = require('../utils/assinaturas');
 const { filtroDono, donosDaLeitura } = require('../utils/escopo');
 
-/** RP-14: cobrança vencida sai avançada na resposta; o banco fica como está. */
+/**
+ * RP-14: cobrança vencida sai avançada na resposta; o banco fica como está. `cobra_desde` é a data como a pessoa a
+ * informou: é dela que se contam as cobranças de cada mês (dia 31 volta a ser 31, e nada cai antes dela).
+ */
 const serializar = (sub) => {
     const obj = typeof sub.toObject === 'function' ? sub.toObject() : sub;
-    return { ...obj, next_charge_date: proximaCobranca(obj.next_charge_date, obj.billing_cycle) };
+    return { ...obj, cobra_desde: obj.next_charge_date, next_charge_date: proximaCobranca(obj.next_charge_date, obj.billing_cycle) };
 };
 
 module.exports = {

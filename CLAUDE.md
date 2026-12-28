@@ -93,18 +93,18 @@ Web-Wallet/
 │   ├── components/              # base/ (sistema visual), mes/, lancamentos/, calendario/, casa/, investimentos/, relatorios/,
 │   │                            #   assinaturas/, ajustes/ (Configurações), entrada/ (telas sem sessão)
 │   ├── styles/                  # tokens.js (cores, raios, espaços, tipografia), paleta.js (o site a partir da cor
-│   │                            #   da casa), EstiloGlobal, EstiloDaCasa, EstiloPublico
+│   │                            #   da casa), icone.js (o da aba), EstiloGlobal, EstiloDaCasa, EstiloPublico
 │   ├── context/FinanceContext.jsx   # categorias da casa (servidor), ocultas e controle de importação (localStorage)
 │   ├── contexts/                # AuthContext, ThemeContext, EspacoContext (pessoas da casa), AvisoContext
 │   ├── hooks/                   # useTransactions, useMesSelecionado, useTrocaDeCategoria,
-│   │                            #   useSincronizacaoBancaria
+│   │                            #   useSincronizacaoBancaria, useRepetidos
 │   ├── motion/                  # tokens.js, efeitos.js, rolagem.js, ponteiro.js, useDeslizar.js, useReducedMotion.js
 │   ├── pwa/                     # regrasDeCache.js (o que o service worker guarda), limparCaches.js
 │   ├── constants/               # gastosFixos.js, assinaturas.js (single source — do not hardcode)
 │   ├── utils/                   # validators/parsers/calc — pure functions, prime test targets
 │   ├── testes/                  # renderizar.jsx: tela com os contextos, duas pessoas fictícias e API simulada
 │   └── services/                # api.js (axios + JWT interceptor), extratos (cache), espaco, lancamentos,
-│                                #   importacao, metas, pluggy, investments, subscriptions, vencimentos
+│                                #   importacao, metas, pluggy, investments, subscriptions, vencimentos, repetidos
 └── back/src/
     ├── server.js                # Express app, helmet/CORS, routes, error handler, migrations
     ├── routes/                  # authRoutes, walletRoutes, aiRoutes, investmentRoutes, subscriptionRoutes,
@@ -162,6 +162,9 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `direcao` e fica fora de receitas e despesas. **Nenhum código novo escreve em `wallets`** (RP-0):
   é isso que permite desfazer a mudança voltando só o código. Edição do usuário em lançamento do
   banco vence a sincronização (RP-7). Exclusão marca `deletadoEm`.
+  **Gasto em dobro (RP-21):** o lançado à mão ou por PDF que depois chega pelo banco é apontado (`GET /wallet/repetidos`), nunca
+  juntado sozinho; só a dona responde. **Limites** mudam por `PATCH /wallet/:competencia/limites`, só com o que mudou: `PUT` com a lista
+  inteira desfaria a mudança da outra pessoa.
   Aporte (`categoria === 'Investimentos'`) é transferência e exige destino
   (`investimentoRef`/`novoDestino`, RW-1) quando manual ou de PDF; destino negativo → 409 (RW-4).
 - **Categorias personalizadas** (`/api/categorias`) — GET/POST/PATCH/DELETE. Renomear leva lançamentos e
@@ -171,7 +174,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   `GET /api/contas`, `/api/pluggy/credenciais`) — cada pessoa com a própria credencial: a de
   `PLUGGY_USER_EMAIL` vem do ambiente; quem está em um espaço cadastra a sua, cifrada (EC-7).
   Outro banco entra só com o código (`POST /credenciais/conexoes`), usando as chaves guardadas; conexão
-  extinta na Pluggy (404) é solta nessa hora, para o banco refeito reaproveitar conta e histórico (RP-17). Idempotente
+  extinta na Pluggy (404) é solta nessa hora, para o banco refeito reaproveitar conta e histórico (RP-17). **Qualquer uma das duas manda reler os
+  bancos da casa**, sempre com a credencial da dona. Idempotente
   por `(usuario_id, idExterno)`, com trava de 5 min por conexão e por espaço (EC-9). A chave temporária
   da Pluggy (`X-API-KEY`) vive presa ao cliente de cada credencial: **nunca** guardá-la em variável do módulo. Falha da Pluggy vira 502, **nunca 401** (derrubaria a sessão).
   **O app não consegue forçar a busca no banco**: conexão do Meu Pluggy recusa o `PATCH` (`coleta: 'automatica'`). O Meu
@@ -179,13 +183,13 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   Documentos e contas de terceiros nunca são gravados em campo próprio, logados nem devolvidos; a
   descrição do banco é gravada como veio. Compra parcelada conta no mês da compra + (n − 1).
   O `balance` do cartão é o **limite usado**, não a fatura: a fatura atual vem de
-  `utils/faturas.js` (RP-18).
+  `utils/faturas.js` (RP-18), que desconta o já pago: `valor` é o que falta, `total` a fatura inteira.
   Variáveis: `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_IDS`, `PLUGGY_USER_EMAIL` e
   `PLUGGY_CRIPTO_CHAVE` (32 bytes em base64; sem ela, só o cadastro pela tela responde 503).
   Pix entre as duas pessoas do espaço é transferência, comprovado por documento em memória (EC-8).
   Pagamento reembolsado por inteiro na mesma conta se anula com o reembolso (RP-19).
   Crédito no cartão que não é pagamento é **estorno** (RP-20): `despesa` com `direcao: 'entrada'`, que
-  abate da categoria e nunca conta como receita. A fatura inclui o que a pessoa excluiu do app.
+  abate da categoria e nunca conta como receita. Fora do cartão, a pessoa marca a devolução ao lançar ou editar. A fatura inclui o que a pessoa excluiu do app.
   Regras RP-0 a RP-19 (a RP-20 está aqui e em `controllers/CLAUDE.md`): `docs/superpowers/specs/2026-12-26-pluggy-etapa1-design.md`.
 - **Investment** (`/api/investments`) — `tipo ∈ TIPOS_VALIDOS`. Invariants: `rendimento ≥ 0`,
   `mesInicio` in `YYYY-MM`. `valor` é **projeção derivada** (`saldoBase + Σ aportes vinculados`):
@@ -213,19 +217,21 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
 - **Subscription** (`/api/subscriptions`) — `billing_cycle ∈ {mensal, anual}`, `valor ≥ 0.01`,
   `status ∈ {ativo, pausado, cancelado}`. Só acompanhamento: a
   cobrança chega pelo banco, então não existe mais `lancar`. `next_charge_date` vencida é avançada
-  só na resposta (RP-14). Soft-delete.
+  só na resposta (RP-14); `cobra_desde` é a informada, e nada é previsto antes dela. Soft-delete.
 - **Calendário e avisos** (`/api/vencimentos`, `/api/calendario`, `/api/avisos/diario`) — regras CV-1 a CV-6 em
   `back/src/controllers/CLAUDE.md`. O essencial:
   - Vencimento é **lembrete** (CV-1): não entra em total nenhum, nem vira lançamento quando é marcado como pago.
   - Os dois veem e marcam como pago; só a dona edita e exclui (CV-2, CV-4). Pago vale para **um dia**, não para a série.
   - Cada repetição é contada a partir da **primeira** data (dia 31 → 28/02 → 31/03, CV-3). A regra existe nos dois lados:
     `back/src/utils/vencimentos.js` e `front/src/utils/vencimentos.js` mudam juntos.
-  - **E-mail** (CV-5): a tarefa da Vercel (`crons` em `back/vercel.json`, 10h UTC = 7h em Brasília) manda um por pessoa. Precisa de
+  - **E-mail** (CV-5): a tarefa da Vercel (`crons` em `back/vercel.json`, 10h UTC = 7h em Brasília) manda um por pessoa, e cobra uma vez, no dia
+    seguinte, o que venceu sem ser marcado como pago. Precisa de
     `CRON_SECRET` (16 letras ou mais); sem ela responde 503 e nenhum e-mail sai. O plano gratuito aceita no máximo uma vez por dia.
   - **iPhone** (CV-6): o aparelho assina um endereço secreto e busca sozinho, no ritmo dele. É a **única** exceção à regra de
     não pôr token em endereço, porque calendário assinado não tem outro jeito; por isso o endereço só lê, pode ser desligado
     a qualquer hora e só o sha256 é guardado.
-- **Auth** (`/api/auth`) — `register`, `login` (rate-limit 10/15min/IP), `me`. **Cadastro só com
+- **Auth** (`/api/auth`) — `register`, `login` (rate-limit 10/15min/IP), `me`. A entrada dura **30 dias**; vencida, o site leva a
+  `/login` e explica (`utils/sessao`). **Cadastro só com
   convite** (EC-12): `register` exige o token do convite no corpo e o mesmo e-mail convidado, não gasta o convite e
   responde igual exista ou não a conta. `login` também não diz se o e-mail tem conta. Email verification
   and password reset both use a 6-digit numeric code, stored as sha256 hash, with expiry, max 5
@@ -319,7 +325,7 @@ de fora por `escapar` e só usa as cores que recebe.
   e-mail de vencimentos segue: `back/src/utils/coresDoEmail.js` é a gêmea de `paleta.js`, e o teste dela lê os arquivos do front. A prévia vale em todas as telas até salvar ou cancelar.
   Nunca escrever nome de pessoa no código: usar `useEspaco().pessoas`.
 - **Quanto ainda dá para gastar** (`utils/mes`): limite único da casa − gasto − assinaturas previstas que ainda não
-  caíram; a que já caiu não conta duas vezes. **É da casa:** gasto fixo, categoria `Casa` e conta conjunta. O limite
+  caíram; a que já caiu não conta duas vezes. As contas do mural vêm em uma segunda linha (`reservarMural`), sem mudar esse número. **É da casa:** gasto fixo, categoria `Casa` e conta conjunta. O limite
   fica em `Orcamento.limites` com a chave `LIMITE_DO_MES`, que nunca pode aparecer como categoria.
 - **Token de convite** só no fragmento (`#`) do link e no corpo do pedido; sai do endereço ao ser lido e nunca vai
   para log. O do calendário vai no endereço (CV-6): aparece uma vez, na janela que o cria, e nunca é reexibido.
@@ -327,6 +333,7 @@ de fora por `escapar` e só usa as cores que recebe.
 - **No `window.alert` / `window.confirm`** — use `useAviso()` and `Dialogo`.
 - **Money**: always `Intl.NumberFormat('pt-BR', { style:'currency', currency:'BRL' })`, rounding
   first (`Math.round(v*100)/100` or `roundTo()`). Never render raw floats.
+- **Campo de valor** é sempre `components/base/Dinheiro` + `utils/dinheiro` (`lerReais`): "7.000" são sete mil. Nunca `type="number"`.
 - **Naming**: Components PascalCase; util functions camelCase; module constants UPPER_SNAKE_CASE;
   transient style props `$prefixed` (`$aberto`, `$ativo`).
 - **File header** on new files: `// Componente: ... / Responsabilidade: ... / Depende de: ...`.
@@ -380,7 +387,9 @@ de fora por `escapar` e só usa as cores que recebe.
 - **A quebra por categoria fecha com o total de despesas**: o que não tem linha própria (oculta, de
   renda) é somado em "Outras categorias" (`montarCategorias`, `utils/mes`).
 - **Possível duplicata na importação** (`utils/duplicatas`): dia, valor e direção iguais aos de um
-  lançamento de qualquer origem, contando um para um. Vem desmarcada; a descrição só desempata.
+  lançamento de qualquer origem, contando um para um, ou linha igual a outra do mesmo extrato. Vem desmarcada; a descrição só
+  desempata. O leitor nunca joga fora linha repetida: duas compras iguais no dia são duas.
+- **Ícone** (`styles/icone.js`): o da aba segue a cor da casa; os PNGs do iPhone e do Android são fixos.
 - **Ativos congelados (RP-12)**: Investimentos mostra um aviso curto (`MOTIVO_APORTE_PAUSADO`) e não mostra **Aportar**. Não há
   curva de patrimônio: os valores parados a fariam mentir.
 - **Um lugar para cada coisa**: exportar só em Configurações; limites só em Mês; cor da casa, tom de cada um, bancos, convite e sair da casa só em
@@ -393,9 +402,9 @@ de fora por `escapar` e só usa as cores que recebe.
 - **Transferência não é receita nem despesa.** Usar `ehReceita`/`ehDespesa`/`ehTransferencia`; nunca
   deduzir "se não é receita, é despesa". Somar gasto é sempre com `valorComoDespesa` (estorno abate, RP-20). `Transferência` fica fora de `CATS`/`CAT_ICONS`.
 - **O mês é a `competencia`, não a data.** Data sem hora vem como meia-noite UTC: ler com `dataCivil`.
-- **Sincronização bancária**: `services/pluggy.js` → `hooks/useSincronizacaoBancaria.js`. Uma conexão
+- **Sincronização bancária**: `services/pluggy.js` → `hooks/useSincronizacaoBancaria.js`. Bancos dos dois, uma conexão
   por vez, em segundo plano, no máximo uma tentativa automática a cada 15 min. Falha nunca bloqueia
-  a tela; `disponivel: false` não mostra nada.
+  a tela; `disponivel: false` não mostra nada. Banco sem novidade há 2 dias aparece junto do número principal, com o nome de quem resolve.
 - **Edição envia só o que mudou** (`montarAlteracoes`): campo enviado deixa de ser atualizado pela
   sincronização. A edição não tem seletor de destino, porque o PATCH não aceita `investimentoRef`.
 

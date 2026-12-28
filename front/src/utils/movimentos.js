@@ -7,6 +7,11 @@
 export const TIPO_RECEITA = 'receita';
 export const TIPO_DESPESA = 'despesa';
 export const TIPO_TRANSFERENCIA = 'transferencia';
+/** Só nos formulários: a API guarda a devolução de um gasto como despesa que entra (RP-20). */
+export const TIPO_DEVOLUCAO = 'devolucao';
+
+/** Tipo do formulário → campos da API. */
+export const movimentoDoTipo = (tipo) => (tipo === TIPO_DEVOLUCAO ? { tipo: TIPO_DESPESA, direcao: 'entrada' } : { tipo });
 
 /** Categoria padrão de uma transferência entre contas ou pagamento de fatura. */
 export const CATEGORIA_TRANSFERENCIA = 'Transferência';
@@ -20,11 +25,11 @@ const roundTo = (valor) => Math.round((Number(valor) || 0) * 100) / 100;
 export const ehReceita = (transacao) => transacao?.tipo === TIPO_RECEITA;
 export const ehDespesa = (transacao) => transacao?.tipo === TIPO_DESPESA;
 export const ehTransferencia = (transacao) => transacao?.tipo === TIPO_TRANSFERENCIA;
-/** RP-20: devolução no cartão, gravada como despesa que entra. */
+/** RP-20: devolução de um gasto, no cartão ou marcada pela pessoa. É gravada como despesa que entra. */
 export const ehEstorno = (transacao) => ehDespesa(transacao) && transacao.direcao === 'entrada';
 
 /**
- * Quanto a transação pesa nas despesas, com sinal: o estorno de cartão abate (RP-20). Toda soma
+ * Quanto a transação pesa nas despesas, com sinal: a devolução abate (RP-20). Toda soma
  * de gasto passa por aqui; a regra gêmea do backend é `utils/lancamentos.valorComoDespesa`.
  *
  * @param {{ tipo?: string, direcao?: string, valor?: number }} transacao
@@ -72,7 +77,7 @@ export function calcularTotais(transacoes) {
  */
 export function rotuloTipo(transacao) {
   if (ehReceita(transacao)) return 'Receita';
-  if (ehEstorno(transacao)) return 'Estorno';
+  if (ehEstorno(transacao)) return 'Devolução';
   if (ehDespesa(transacao)) return 'Despesa';
   if (!ehTransferencia(transacao)) return '';
 

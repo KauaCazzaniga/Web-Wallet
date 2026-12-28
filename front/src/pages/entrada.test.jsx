@@ -2,10 +2,11 @@
 // Domínio: Auth: cadastro só com convite (EC-12), código por e-mail, troca de senha; e quem já entrou não volta às telas de fora.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import api from '../services/api';
 import { ANA, BIA, ESPACO, SOZINHA, simularApi } from '../testes/renderizar';
+import { sessaoRecusada } from '../utils/sessao';
 import App from '../App';
 
 vi.mock('../services/api', () => ({
@@ -131,6 +132,42 @@ describe('Endereços de fora do app', () => {
     entrarComo(ANA);
     abrir(endereco);
     await waitFor(() => expect(window.location.pathname).toBe('/mes'));
+  });
+});
+
+describe('A entrada termina', () => {
+  const tokenAte = (quando) => `x.${btoa(JSON.stringify({ id: ANA.id, exp: Math.floor(quando / 1000) }))}.x`;
+  const comToken = (token) => { entrarComo(ANA); localStorage.setItem('@WebWallet:token', token); };
+  const explica = () => screen.findByText(/Sua entrada neste aparelho terminou/);
+
+  it.each(['/lancamentos', '/'])('venceu com o app fechado: abrir %s leva a Entrar e explica, sem pedir nada ao servidor', async (endereco) => {
+    comToken(tokenAte(Date.now() - 1000));
+    const { chamadas } = abrir(endereco);
+    await titulo('Entrar');
+    expect(await explica()).toHaveAttribute('role', 'status');
+    expect(chamadas).toEqual([]);
+    await waitFor(() => expect(localStorage.getItem('@WebWallet:token')).toBeNull());
+  });
+
+  it('venceu com o app aberto: a recusa do servidor leva a Entrar, e entrar de novo volta à mesma tela', async () => {
+    comToken(tokenAte(Date.now() + 60000));
+    const { user } = abrir('/assinaturas', {
+      'GET /subscriptions': [], 'POST /auth/login': { token: tokenAte(Date.now() + 9e6), user: { _id: ANA.id, name: ANA.nome, email: ANA.email } },
+    });
+    await waitFor(() => expect(window.location.pathname).toBe('/assinaturas'));
+    act(() => sessaoRecusada(localStorage.getItem('@WebWallet:token')));
+    await titulo('Entrar');
+    await explica();
+    await escrever(user, 'E-mail', ANA.email);
+    await escrever(user, 'Senha', 'segredo123');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/assinaturas'));
+  });
+
+  it('quem saiu por conta própria não lê que a entrada terminou', async () => {
+    abrir('/login');
+    await titulo('Entrar');
+    expect(screen.queryByText(/Sua entrada neste aparelho terminou/)).not.toBeInTheDocument();
   });
 });
 

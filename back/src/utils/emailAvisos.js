@@ -15,12 +15,15 @@ const emReais = (valor) => new Intl.NumberFormat('pt-BR', { style: 'currency', c
 const mesDe = (dia) => MESES[Number(dia.slice(5, 7)) - 1];
 const semanaDe = (dia) => SEMANA[new Date(`${dia}T00:00:00.000Z`).getUTCDay()];
 const porExtenso = (dia) => `${semanaDe(dia)}, ${Number(dia.slice(8))} de ${mesDe(dia)}`;
-const quando = (faltam) => (faltam <= 0 ? 'hoje' : faltam === 1 ? 'amanhã' : `em ${faltam} dias`);
+const vence = (faltam) => {
+    if (faltam < 0) return faltam === -1 ? 'venceu ontem' : `venceu há ${-faltam} dias`;
+    return `vence ${faltam === 0 ? 'hoje' : faltam === 1 ? 'amanhã' : `em ${faltam} dias`}`;
+};
 
 /** Sem valor: o assunto aparece na tela bloqueada. */
 const assuntoDosVencimentos = (itens) => {
     const [primeiro, ...outros] = itens;
-    const inicio = `${String(primeiro.titulo).replace(/\s+/g, ' ')} vence ${quando(primeiro.faltam)}`;
+    const inicio = `${String(primeiro.titulo).replace(/\s+/g, ' ')} ${vence(primeiro.faltam)}`;
     if (!outros.length) return inicio;
     return `${inicio}, e mais ${outros.length === 1 ? '1 vencimento' : `${outros.length} vencimentos`}`;
 };
@@ -39,7 +42,7 @@ const destaque = (c, i) => `<table ${TABELA} width="100%"><tr>
             <td width="100" style="width:100px;vertical-align:middle;">${folhinha(c, i.dia, true)}</td>
             <td style="padding-left:20px;vertical-align:middle;color:${c.tinta};word-break:break-word;">
               <div style="font-family:${F_TITULO};font-size:30px;font-weight:600;line-height:1.12;letter-spacing:-0.4px;color:${c.tinta};">${escapar(i.titulo)}</div>
-              <div style="padding-top:6px;font-family:${F_TEXTO};font-size:18px;font-weight:700;line-height:1.35;color:${c.tinta};">vence ${quando(i.faltam)}</div>
+              <div style="padding-top:6px;font-family:${F_TEXTO};font-size:18px;font-weight:700;line-height:1.35;color:${c.tinta};">${vence(i.faltam)}</div>
               ${i.valor ? `<div style="padding-top:10px;font-family:${F_TITULO};font-size:24px;font-weight:500;line-height:1.2;color:${c.tinta};">${escapar(emReais(i.valor))}</div>` : ''}
             </td>
           </tr></table>`;
@@ -48,7 +51,7 @@ const linha = (c, i) => `<tr>
             <td width="54" style="width:54px;padding:14px 0;border-top:1px solid ${c.linha};vertical-align:middle;">${folhinha(c, i.dia, false)}</td>
             <td style="padding:14px 10px 14px 16px;border-top:1px solid ${c.linha};vertical-align:middle;word-break:break-word;">
               <div style="font-family:${F_TITULO};font-size:19px;font-weight:500;line-height:1.3;color:${c.titulo};">${escapar(i.titulo)}</div>
-              <div style="font-family:${F_TEXTO};font-size:15px;line-height:1.45;color:${c.texto};">vence ${quando(i.faltam)}, ${semanaDe(i.dia)}</div>
+              <div style="font-family:${F_TEXTO};font-size:15px;line-height:1.45;color:${c.texto};">${vence(i.faltam)}, ${semanaDe(i.dia)}</div>
             </td>
             <td align="right" style="padding:14px 0;border-top:1px solid ${c.linha};vertical-align:middle;font-family:${F_TITULO};font-size:18px;font-weight:500;color:${c.titulo};white-space:nowrap;">${i.valor ? escapar(emReais(i.valor)) : ''}</td>
           </tr>`;
@@ -63,12 +66,13 @@ const emailDeVencimentos = ({ name, itens, cor }) => {
     const frase = outros.length
         ? 'Estas contas estão no mural da casa e ainda não foram marcadas como pagas.'
         : 'Esta conta está no mural da casa e ainda não foi marcada como paga.';
+    const jaPagou = itens.some((i) => i.faltam < 0) ? ' Se já pagou, é só marcar no calendário.' : '';
     return moldura({
         cor,
         previa: `${porExtenso(primeiro.dia).replace(/^./, (l) => l.toUpperCase())}. ${frase}`,
         painel: (c) => destaque(c, primeiro),
-        corpo: (c) => `${paragrafo(c, `${saudacao(name)}${frase}`)}
-          ${outros.length ? `<div style="padding:24px 0 12px;font-family:${F_TITULO};font-size:21px;font-weight:500;line-height:1.3;color:${c.titulo};">Também chegando</div>
+        corpo: (c) => `${paragrafo(c, `${saudacao(name)}${frase}${jaPagou}`)}
+          ${outros.length ? `<div style="padding:24px 0 12px;font-family:${F_TITULO};font-size:21px;font-weight:500;line-height:1.3;color:${c.titulo};">Também no mural</div>
           <table ${TABELA} width="100%">${outros.map((i) => linha(c, i)).join('')}</table>` : ''}
           <div style="padding-top:${outros.length ? 14 : 22}px;">${botao(c, 'Abrir o calendário', ENDERECO)}</div>
           <div style="padding-top:14px;font-family:${F_TEXTO};font-size:15px;line-height:1.5;color:${c.apagado};">Quem pagar marca, e os dois veem.</div>`,

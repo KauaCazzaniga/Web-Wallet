@@ -413,4 +413,32 @@ module.exports = {
             return res.status(500).json({ erro: 'Erro ao definir limites.' });
         }
     },
+
+    /**
+     * RP-13: muda só os limites informados e devolve todos. O orçamento é um por casa: gravar o conjunto inteiro
+     * desfaria o que a outra pessoa mudou enquanto esta janela estava aberta.
+     */
+    async alterarLimites(req, res) {
+        try {
+            await connectDB();
+            const { competencia } = req.params;
+            const membros = membrosDe(req); // EC-6
+            if (!competenciaEhValida(competencia)) {
+                return res.status(400).json({ erro: 'Competencia invalida.' });
+            }
+            const filter = { usuario_id: membros[0], competencia };
+            // O mês que ainda herda passa a ter os próprios limites, começando pelos herdados.
+            const herdados = limitesParaLista(await ledger.obterLimites(membros, competencia));
+            await Orcamento.updateOne(filter, { $setOnInsert: { limites: herdados } }, { upsert: true })
+                .catch((erro) => { if (erro?.code !== 11000) throw erro; }); // a outra pessoa criou primeiro
+
+            await Orcamento.bulkWrite(Object.entries(req.body.mudancas).flatMap(([categoria, valor]) => [
+                { updateOne: { filter, update: { $pull: { limites: { categoria } } } } },
+                ...(valor === null ? [] : [{ updateOne: { filter, update: { $push: { limites: { categoria, valor } } } } }]),
+            ]));
+            return res.status(200).json(await ledger.obterLimites(membros, competencia));
+        } catch {
+            return res.status(500).json({ erro: 'Erro ao definir limites.' });
+        }
+    },
 };

@@ -40,8 +40,8 @@ describe('estorno de cartão (RP-20)', () => {
     expect(valorComoDespesa({ tipo: 'receita', direcao: 'entrada', valor: 10 })).toBe(0);
   });
 
-  it('é nomeado como estorno', () => {
-    expect(rotuloTipo(estorno)).toBe('Estorno');
+  it('é nomeado como devolução', () => {
+    expect(rotuloTipo(estorno)).toBe('Devolução');
   });
 });
 

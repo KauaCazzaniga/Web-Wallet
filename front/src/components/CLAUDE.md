@@ -55,11 +55,12 @@ Recebem contas prontas de `utils/mes`; nenhum soma lançamento por conta própri
 
 | Componente | O que mostra |
 |---|---|
-| `QuantoResta` | quanto ainda dá para gastar, por dia, e a barra do limite: pago por pessoa, previsto hachurado, livre |
+| `QuantoResta` | quanto ainda dá para gastar, por dia, e a barra do limite: pago por pessoa, previsto hachurado, livre. Embaixo, quanto sobra reservando as contas do mural: **não muda o número principal** |
 | `Encontro` | os dois círculos em escala, com a casa na interseção (geometria em `utils/encontro`) e a legenda com valores. Sozinho, o segundo círculo é o convite |
 | `ParaOndeFoi` | categorias em blocos ou linhas (`eu.formato`); cada uma abre Lançamentos já filtrado |
-| `SaldosEFaturas` | dinheiro nas contas e faturas a pagar, **nunca somados**; atualização do banco e falha por banco |
-| `LimitesDoMes` | limite único do mês e limites por categoria; `combinarLimites` preserva o que não aparece |
+| `SaldosEFaturas` | dinheiro nas contas e faturas a pagar, **nunca somados**; o que já foi pago da fatura; atualização do banco e falha por banco |
+| `BancoParado` | perto do número principal: de quem é o banco sem novidade há 2 dias ou mais, e quem resolve |
+| `LimitesDoMes` | limite único do mês e limites por categoria; `combinarLimites` preserva o que não aparece, e só vai para o servidor o que mudou |
 | `SeletorDeMes` | setas e lista; mês à frente só quando já tem parcela a vencer |
 
 ## `lancamentos/`
@@ -69,9 +70,10 @@ Recebem contas prontas de `utils/mes`; nenhum soma lançamento por conta própri
 | `LinhaLancamento` | uma linha, na cor da dona. Com 1000 px ou mais de lista, vira tabela, com a conta em coluna própria. `acoes` são só da dona; `false` mantém a coluna vazia para alinhar com as outras |
 | `ListaPorDia` | agrupa por dia; é o `container` que diz à linha quanto espaço há; `acoesDe(lancamento)` decide as ações |
 | `DialogoCategoria` | troca em dois toques; na linha da outra pessoa explica o que ela permite |
-| `NovoLancamento` | gasto, receita ou aporte. Aporte exige destino (RW-1) |
+| `NovoLancamento` | gasto, receita, devolução de um gasto (RP-20) ou aporte. Aporte exige destino (RW-1) |
+| `Repetidos` | "Parece repetido": o que foi lançado e também chegou pelo banco (RP-21). Só a dona vê os botões |
 | `EditarLancamento` | envia **só os campos alterados** (RP-7), pelas regras de `utils/edicaoTransacao`. O PATCH não aceita `investimentoRef`, e a janela diz isso |
-| `ImportarExtrato` / `RevisarExtrato` / `LinhaDoExtrato` | escolher o PDF, conferir e gravar (`services/importacao`). Possível duplicata chega desmarcada; aporte sem destino bloqueia; com banco conectado, avisa que pode repetir |
+| `ImportarExtrato` / `RevisarExtrato` / `LinhaDoExtrato` | escolher o PDF, conferir e gravar (`services/importacao`). O que parece já lançado, ou igual a outra linha do extrato, chega desmarcado e diz por quê; aporte sem destino bloqueia; com banco conectado, avisa que pode repetir |
 | `CategoriasAprendidas` | regras "usar sempre para" da casa (EC-10), com esquecer |
 | `OpcoesDeCategoria` | as `<option>` de categoria, iguais em todo formulário |
 

@@ -3,14 +3,12 @@ import { createContext, useState, useEffect } from 'react';
 import api from '../services/api';
 import { limparCachesDeDados } from '../pwa/limparCaches';
 import { esquecerExtratos } from '../services/extratos';
+import { aoPerderSessao, apagarSessao, guardarSessao, lerSessao } from '../utils/sessao';
 
 export const AuthContext = createContext({});
 
 export const AuthProvider = ({ children }) => {
-    const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true);
-
-    // --- 1. DEFINA AS FUNÇÕES PRIMEIRO ---
+    const [{ user, vencida }, setSessao] = useState(lerSessao);
 
     const login = async (email, password) => {
         try {
@@ -21,11 +19,8 @@ export const AuthProvider = ({ children }) => {
             const { token, user: userData } = response.data;
 
             esquecerExtratos();
-            localStorage.setItem('@WebWallet:token', token);
-            localStorage.setItem('@WebWallet:user', JSON.stringify(userData));
-
-            api.defaults.headers.Authorization = `Bearer ${token}`;
-            setUser(userData);
+            guardarSessao(token, userData);
+            setSessao({ user: userData, vencida: false });
             return { success: true };
         } catch (error) {
             // Sem registrar o erro no console: o do axios carrega o corpo enviado, com a senha.
@@ -70,33 +65,24 @@ export const AuthProvider = ({ children }) => {
         return response.data;
     };
 
-    const logout = () => {
+    const encerrar = (porVencimento) => {
         esquecerExtratos();
-        localStorage.removeItem('@WebWallet:token');
-        localStorage.removeItem('@WebWallet:user');
-        api.defaults.headers.Authorization = null;
-        setUser(null);
+        apagarSessao();
+        setSessao({ user: null, vencida: porVencimento });
         limparCachesDeDados();
     };
+    const logout = () => encerrar(false);
 
-    // --- 2. DEPOIS O USEEFFECT ---
     useEffect(() => {
-        const storageUser = localStorage.getItem('@WebWallet:user');
-        const storageToken = localStorage.getItem('@WebWallet:token');
+        if (vencida) apagarSessao(); // venceu com o app fechado
+        return aoPerderSessao(() => encerrar(true));
+    }, [vencida]);
 
-        if (storageUser && storageToken) {
-            api.defaults.headers.Authorization = `Bearer ${storageToken}`;
-            setUser(JSON.parse(storageUser));
-        }
-        setLoading(false);
-    }, []);
-
-    // --- 3. POR ÚLTIMO O RETURN ---
     return (
         <AuthContext.Provider value={{
             authenticated: !!user,
             user,
-            loading,
+            sessaoVencida: vencida,
             login,
             register,
             logout,

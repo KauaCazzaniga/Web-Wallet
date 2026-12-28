@@ -2,23 +2,36 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import api from './api';
-import { combinarLimites, enviarMetasLocais, salvarLimites } from './metas';
+import { combinarLimites, enviarMetasLocais, mudancasDeLimites, salvarLimites } from './metas';
 
-vi.mock('./api', () => ({ default: { get: vi.fn(), put: vi.fn() } }));
+vi.mock('./api', () => ({ default: { get: vi.fn(), put: vi.fn(), patch: vi.fn() } }));
 
 beforeEach(() => {
   localStorage.clear();
   api.put.mockReset().mockResolvedValue({ data: {} });
+  api.patch.mockReset().mockResolvedValue({ data: {} });
 });
 
 describe('salvar metas', () => {
   it('preserva o que a tela não mostra e remove o que foi zerado', () => {
-    expect(combinarLimites({ Pet: 10, 'gastos_fixos.antigo': 5, Lazer: 20, Investimentos: 9 }, { Pet: '30', Lazer: null }))
-      .toEqual({ Pet: 30, 'gastos_fixos.antigo': 5 });
+    expect(combinarLimites({ Pet: 10, 'gastos_fixos.antigo': 5, Lazer: 20, Investimentos: 9 }, { Pet: '1.030,50', Lazer: '' }))
+      .toEqual({ Pet: 1030.5, 'gastos_fixos.antigo': 5 });
+  });
+
+  it('manda só o que mudou, para não desfazer o que a outra pessoa alterou', async () => {
+    const mudancas = mudancasDeLimites({ Pet: 10, Lazer: 20, Casa: 7000 }, { Pet: '30', Lazer: '', Casa: '7.000,00', Outros: '' });
+    expect(mudancas).toEqual({ Pet: 30, Lazer: null });
+    await salvarLimites('2026-05', mudancas);
+    expect(api.patch).toHaveBeenCalledWith('/wallet/2026-05/limites', { mudancas: { Pet: 30, Lazer: null } });
+  });
+
+  it('sem mudança nenhuma, nada é enviado', async () => {
+    await salvarLimites('2026-05', mudancasDeLimites({ Pet: 10 }, { Pet: '10' }));
+    expect(api.patch).not.toHaveBeenCalled();
   });
 
   it('falha ao salvar chega a quem chamou', async () => {
-    api.put.mockRejectedValue(new Error('rede'));
+    api.patch.mockRejectedValue(new Error('rede'));
     await expect(salvarLimites('2026-05', { Pet: 1 })).rejects.toThrow('rede');
   });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { parseBankStatement } from './bankStatementParser';
 import api from '../services/api';
 
@@ -296,5 +296,46 @@ describe('parseBankStatement — cadeia de fallback', () => {
     expect(resultado.transacoes.length).toBeGreaterThanOrEqual(1);
     // Observação indica que foi o parser local como fallback
     expect(resultado.observacoes).toContain('parser local');
+  });
+});
+
+describe('parseBankStatement — compras iguais no mesmo dia', () => {
+  it('são duas, e as duas chegam à revisão', async () => {
+    const { transacoes } = await parseBankStatement([
+      '05/03/2026 COMPRA ONIBUS 5,00-', '05/03/2026 COMPRA ONIBUS 5,00-', '06/03/2026 COMPRA PADARIA 12,00-',
+    ].join('\n'));
+    expect(transacoes.map((t) => t.valor)).toEqual([5, 5, 12]);
+  });
+});
+
+describe('parseBankStatement — ano das datas sem ano', () => {
+  const LINHAS = { '12': '28/12 COMPRA MERCADO 50,00-', '01': '03/01 COMPRA PADARIA 12,00-', '05': '10/05 COMPRA FARMACIA 30,00-' };
+  const datas = async (cabecalho, ...meses) =>
+    (await parseBankStatement([cabecalho, ...meses.map((m) => LINHAS[m])].join('\n'))).transacoes.map((t) => t.data);
+  beforeEach(() => vi.useFakeTimers({ now: new Date('2027-01-10T12:00:00Z'), toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it('na virada, dezembro é do ano anterior e janeiro do ano novo, em qualquer ordem', async () => {
+    const cabecalho = 'Período: 20/12/2026 a 05/01/2027';
+    expect(await datas(cabecalho, '12', '01')).toEqual(['2026-12-28', '2027-01-03']);
+    expect(await datas(cabecalho, '01', '12')).toEqual(['2027-01-03', '2026-12-28']);
+    expect(await datas('Extrato', '12', '01')).toEqual(['2026-12-28', '2027-01-03']);
+  });
+
+  it('o extrato só de dezembro, emitido em janeiro, continua em dezembro', async () => {
+    expect(await datas('Emitido em 03/01/2027', '12')).toEqual(['2026-12-28']);
+    expect(await datas('Extrato 2027', '12')).toEqual(['2026-12-28']);
+  });
+
+  it('extrato antigo fica no ano dele, mesmo com uma data distante no rodapé', async () => {
+    expect(await datas('De 01/05/2025 a 31/05/2025. Contrato válido até 31/12/2030', '05')).toEqual(['2025-05-10']);
+    expect(await datas('Extrato maio/2025', '05')).toEqual(['2025-05-10']);
+  });
+
+  it('quando quem lê é a IA, o ano também é o do extrato', async () => {
+    api.post.mockResolvedValue({ data: respGemini() }); // ela respondeu 2026-01-06
+    const { transacoes, periodo } = await parseBankStatement(`Período: 01/01/2027 a 09/01/2027\n${TEXTO_AMBIGUO}`);
+    expect(transacoes[0].data).toBe('2027-01-06');
+    expect(periodo.fim).toBe('2027-01-06');
   });
 });

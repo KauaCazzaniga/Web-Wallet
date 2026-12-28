@@ -10,7 +10,6 @@ import Botao from '../components/base/Botao';
 import { Erro, Nota, TituloTela } from '../components/base/Texto';
 import Moldura from '../components/entrada/Moldura';
 import AvisoFalha from '../components/ui/AvisoFalha';
-import CarregandoPagina from '../components/CarregandoPagina';
 import { AuthContext } from '../contexts/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { useAviso } from '../contexts/AvisoContext';
@@ -29,7 +28,7 @@ const ENCERRADO = [400, 404, 410];
 export default function AceitarConvite() {
   const { hash } = useLocation();
   const navegar = useNavigate();
-  const { user, authenticated, loading, logout } = useContext(AuthContext);
+  const { user, authenticated, logout } = useContext(AuthContext);
   const { receber } = useEspaco();
   const { recarregarCategorias } = useFinance();
   const { avisar } = useAviso();
@@ -66,7 +65,6 @@ export default function AceitarConvite() {
   };
   const recusar = () => { esquecerConvite(); navegar(authenticated ? '/mes' : '/', { replace: true }); };
 
-  if (loading) return <CarregandoPagina />;
 
   const conteudo = () => {
     if (!token) {

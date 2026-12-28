@@ -46,8 +46,9 @@ export const marcarDuplicatas = (transacoes, jaLancadas, chavesImportadas = new 
   const vistas = new Set();
   return transacoes.map((tx, i) => {
     const chave = gerarChaveTransacao(tx);
-    const duplicada = duplicadas.has(i) || chavesImportadas.has(chave) || vistas.has(chave);
+    const jaLancada = duplicadas.has(i) || chavesImportadas.has(chave);
+    const avisoDuplicata = jaLancada ? 'Parece já lançado' : vistas.has(chave) ? 'Igual a outra linha deste extrato' : null;
     vistas.add(chave);
-    return { ...tx, duplicada, avisoDuplicata: duplicada ? 'Possível duplicata' : null, incluir: !duplicada };
+    return { ...tx, duplicada: Boolean(avisoDuplicata), avisoDuplicata, incluir: !avisoDuplicata };
   });
 };

@@ -1,5 +1,5 @@
 // Componente: NovoLancamento
-// Responsabilidade: lançar à mão um gasto, uma receita ou um aporte, no mês da data escolhida. A tela
+// Responsabilidade: lançar à mão um gasto, uma receita, a devolução de um gasto ou um aporte, no mês da data escolhida. A tela
 //   aberta recarrega sozinha.
 // Depende de: components/base, SeletorDestinoInvestimento, services/lancamentos, AvisoContext
 
@@ -8,13 +8,16 @@ import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';
 import Dialogo, { Acoes } from '../base/Dialogo';
+import Dinheiro from '../base/Dinheiro';
 import Segmento from '../base/Segmento';
-import { Erro } from '../base/Texto';
+import { Erro, Nota } from '../base/Texto';
 import OpcoesDeCategoria from './OpcoesDeCategoria';
 import SeletorDestinoInvestimento from '../SeletorDestinoInvestimento';
 import { useAviso } from '../../contexts/AvisoContext';
 import { criarLancamento } from '../../services/lancamentos';
 import { CATEGORIA_INVESTIMENTO } from '../../utils/aportes';
+import { erroDeValor, lerReais } from '../../utils/dinheiro';
+import { TIPO_DEVOLUCAO, movimentoDoTipo } from '../../utils/movimentos';
 import { diaHoje, fmtCurrency, formatarCompetencia } from '../dashboard/dashboardUtils';
 
 const Formulario = styled.form`
@@ -23,18 +26,20 @@ const Formulario = styled.form`
   @media (max-width: 460px) { > * { grid-column: 1 / -1; } }
 `;
 
-const TIPOS = [{ valor: 'despesa', nome: 'Saiu' }, { valor: 'receita', nome: 'Entrou' }];
-const CATEGORIA_PADRAO = { despesa: 'Alimentação', receita: 'Salário' };
+const TIPOS = [{ valor: 'despesa', nome: 'Saiu' }, { valor: 'receita', nome: 'Entrou' }, { valor: TIPO_DEVOLUCAO, nome: 'Devolução' }];
+const CATEGORIA_PADRAO = { despesa: 'Alimentação', receita: 'Salário', [TIPO_DEVOLUCAO]: 'Alimentação' };
 
 /** @returns {Record<string, string>} erro por campo; vazio se está tudo certo */
 const conferir = (form, destino) => {
   const erros = {};
-  if (!(Number(form.valor) > 0)) erros.valor = 'Digite um valor maior que zero.';
+  if (erroDeValor(form.valor)) erros.valor = erroDeValor(form.valor);
   if (!form.descricao.trim()) erros.descricao = 'Diga o que foi, por exemplo "Feira".';
   if (!form.data) erros.data = 'Escolha a data.';
   else if (form.data > diaHoje()) erros.data = 'Escolha uma data até hoje.';
+  const ehAporte = form.categoria === CATEGORIA_INVESTIMENTO;
+  if (ehAporte && form.tipo === TIPO_DEVOLUCAO) erros.categoria = 'Investimento não é gasto. Para tirar dinheiro de um, escolha Entrou.';
   // RW-1: aporte sem destino não é aceito.
-  if (form.categoria === CATEGORIA_INVESTIMENTO && !destino) erros.destino = 'Escolha onde o dinheiro foi investido.';
+  else if (ehAporte && !destino) erros.destino = 'Escolha onde o dinheiro foi investido.';
   return erros;
 };
 
@@ -48,11 +53,11 @@ export default function NovoLancamento({ dataInicial, aoFechar }) {
   const [salvando, setSalvando] = useState(false);
 
   const mudar = (campo) => (e) => { setErros((atuais) => ({ ...atuais, [campo]: undefined })); setForm({ ...form, [campo]: e.target.value }); };
-  const mudarTipo = (tipo) => setForm({
-    ...form, tipo,
+  const mudarTipo = (tipo) => {
+    setErros((atuais) => ({ ...atuais, categoria: undefined }));
     // Só troca a categoria que a pessoa ainda não escolheu.
-    categoria: form.categoria === CATEGORIA_PADRAO[form.tipo] ? CATEGORIA_PADRAO[tipo] : form.categoria,
-  });
+    setForm({ ...form, tipo, categoria: form.categoria === CATEGORIA_PADRAO[form.tipo] ? CATEGORIA_PADRAO[tipo] : form.categoria });
+  };
 
   const salvar = async (evento) => {
     evento.preventDefault();
@@ -61,9 +66,10 @@ export default function NovoLancamento({ dataInicial, aoFechar }) {
     setFalha('');
     if (Object.keys(encontrados).length) return;
     setSalvando(true);
+    const valor = lerReais(form.valor);
     try {
-      const competencia = await criarLancamento({ ...form, ...(form.categoria === CATEGORIA_INVESTIMENTO ? destino : {}) });
-      avisar(`${form.descricao.trim()}, ${fmtCurrency(form.valor)}: lançado em ${formatarCompetencia(competencia).toLowerCase()}.`);
+      const competencia = await criarLancamento({ ...form, ...movimentoDoTipo(form.tipo), valor, ...(form.categoria === CATEGORIA_INVESTIMENTO ? destino : {}) });
+      avisar(`${form.descricao.trim()}, ${fmtCurrency(valor)}: lançado em ${formatarCompetencia(competencia).toLowerCase()}.`);
       aoFechar();
     } catch (erro) {
       setFalha(erro?.response?.data?.erro || 'Não foi possível salvar. Confira a internet e tente de novo.');
@@ -74,9 +80,12 @@ export default function NovoLancamento({ dataInicial, aoFechar }) {
   return (
     <Dialogo titulo="Novo lançamento" aoFechar={aoFechar} bloqueado={salvando}>
       <Formulario noValidate onSubmit={salvar}>
-        <div className="largo"><Segmento rotulo="Tipo" opcoes={TIPOS} valor={form.tipo} aoMudar={mudarTipo} /></div>
+        <div className="largo">
+          <Segmento rotulo="Tipo" opcoes={TIPOS} valor={form.tipo} aoMudar={mudarTipo} />
+          {form.tipo === TIPO_DEVOLUCAO && <Nota style={{ marginTop: 'var(--e2)' }}>Parte de um gasto que voltou para vocês. Diminui o gasto da categoria.</Nota>}
+        </div>
         <Campo rotulo="Valor (R$)" erro={erros.valor}>
-          <input autoFocus type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0,00" value={form.valor} onChange={mudar('valor')} />
+          <Dinheiro autoFocus value={form.valor} onChange={mudar('valor')} />
         </Campo>
         <Campo rotulo="Data" erro={erros.data}>
           <input type="date" max={diaHoje()} value={form.data} onChange={mudar('data')} />
@@ -87,7 +96,7 @@ export default function NovoLancamento({ dataInicial, aoFechar }) {
           </Campo>
         </div>
         <div className="largo">
-          <Campo rotulo="Categoria">
+          <Campo rotulo="Categoria" erro={erros.categoria}>
             <select value={form.categoria} onChange={mudar('categoria')}><OpcoesDeCategoria atual={form.categoria} /></select>
           </Campo>
         </div>

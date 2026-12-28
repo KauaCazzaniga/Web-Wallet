@@ -68,6 +68,39 @@ describe('RP-20 — estorno de cartão abate das despesas', () => {
   });
 });
 
+describe('RP-20 — devolução de um gasto, marcada pela pessoa', () => {
+  const pix = { tipo: 'receita', direcao: 'entrada', valor: 150, categoria: 'Outros', origem: 'pluggy' };
+  const devolucao = { tipo: 'despesa', direcao: 'entrada' };
+  const editar = (atual, pedido) => resolverEdicaoDeTipo(atual, pedido, () => 'Outros');
+
+  it('o Pix que voltou diminui o gasto da categoria escolhida e deixa de ser receita', () => {
+    const marcado = { ...pix, ...editar(pix, { ...devolucao, categoria: 'Casa' }) };
+    expect(marcado).toMatchObject({ ...devolucao, categoria: 'Casa' });
+    expect(calcularResumo([{ tipo: 'despesa', direcao: 'saida', valor: 400 }, marcado])).toMatchObject({ total_receitas: 0, total_despesas: 250 });
+  });
+
+  it('dá para voltar atrás, e também marcar a partir de uma transferência', () => {
+    expect(editar({ ...pix, ...devolucao }, { tipo: 'receita' })).toMatchObject({ tipo: 'receita', direcao: 'entrada' });
+    expect(editar({ ...pix, tipo: 'transferencia', categoria: 'Transferência' }, { ...devolucao, categoria: 'Casa' })).toEqual({ ...devolucao, categoria: 'Casa' });
+  });
+
+  it('dinheiro que saiu do banco não vira devolução; no lançado à mão, a pessoa corrige o sentido', () => {
+    const saiu = { ...pix, tipo: 'despesa', direcao: 'saida' };
+    expect(editar(saiu, devolucao)).toMatchObject({ tipo: 'despesa', direcao: 'saida' });
+    expect(editar({ ...saiu, origem: 'manual' }, devolucao)).toMatchObject(devolucao);
+    expect(editar({ ...saiu, ...devolucao, origem: 'manual' }, { tipo: 'despesa', direcao: 'saida' })).toMatchObject({ tipo: 'despesa', direcao: 'saida' });
+  });
+
+  it('no cartão, o que entra nunca vira receita', () => {
+    expect(editar({ ...pix, ...devolucao, bruto: { fatura: '2026-05' } }, { tipo: 'receita' })).toMatchObject(devolucao);
+  });
+
+  it('lançada à mão já como devolução', () => {
+    expect(normalizarMovimento({ ...devolucao, categoria: 'Casa' })).toEqual(devolucao);
+    expect(normalizarMovimento({ tipo: 'receita', direcao: 'saida', categoria: 'Salário' })).toEqual({ tipo: 'receita', direcao: 'entrada' });
+  });
+});
+
 describe('RP-10 — categoria de investimento vira transferência', () => {
   it('despesa é saída e receita é entrada', () => {
     expect(normalizarMovimento({ tipo: 'despesa', categoria: 'Investimentos' })).toEqual({ tipo: 'transferencia', direcao: 'saida' });

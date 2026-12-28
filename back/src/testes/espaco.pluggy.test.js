@@ -75,6 +75,8 @@ afterEach(() => {
 
 const cadastrar = (quem = BIA, o = {}) => pedir(quem, 'PUT', '/pluggy/credenciais', { clientId: CID, clientSecret: SEGREDO, itemIds: [ITEM_BIA], ...o });
 const status = async (quem) => (await pedir(quem, 'GET', '/pluggy/status')).body;
+/** Só as conexões de quem pergunta: o status traz as da casa. */
+const proprias = async (quem) => (await status(quem)).conexoes.filter((c) => c.usuario_id === quem);
 const sincronizar = async (quem) => {
   const { conexoes } = await status(quem);
   return pedir(quem, 'POST', `/pluggy/conexoes/${conexoes[0].id}/sincronizar`, {});
@@ -110,11 +112,35 @@ describe('EC-7 — credencial por pessoa', () => {
     expect(banco.docs(ContaBancaria).map((c) => [String(c.usuario_id), c.idExterno]).sort()).toEqual([[ANA, 'cc-ana'], [BIA, 'cc-bia']]);
   });
 
-  it('ninguém sincroniza a conexão da outra pessoa', async () => {
+  it('as duas veem e atualizam os bancos da casa, cada um lido com a credencial da própria dona', async () => {
     await casal();
-    const daAna = (await status(ANA)).conexoes[0].id;
-    expect((await pedir(BIA, 'POST', `/pluggy/conexoes/${daAna}/sincronizar`, {})).status).toBe(404);
-    expect((await pedir(TERCEIRO, 'POST', `/pluggy/conexoes/${daAna}/sincronizar`, {})).status).toBe(403);
+    const daBia = await status(BIA);
+    expect(daBia.conexoes.map((c) => c.usuario_id)).toEqual([BIA, ANA]); // primeiro os próprios
+    mundo[ITEM_BIA].transacoes = [pix('b1', 'DEBIT', null, null)];
+    clientes.length = 0;
+    const r = await pedir(ANA, 'POST', `/pluggy/conexoes/${daBia.conexoes[0].id}/sincronizar`, {});
+    expect(r.status).toBe(200);
+    expect(clientes.map(({ c }) => c.clientSecret)).toContain(SEGREDO);
+    // O que chega continua sendo de quem conectou, e nada da credencial sai na resposta.
+    expect(String(lancamento('b1').usuario_id)).toBe(BIA);
+    expect(r.texto).not.toMatch(new RegExp(`${SEGREDO}|${CID}|${ITEM_BIA}`));
+  });
+
+  it('atualizar o banco da outra não dá acesso às chaves dela', async () => {
+    await casal();
+    expect((await pedir(ANA, 'GET', '/pluggy/credenciais')).body.origem).toBe('ambiente');
+    await pedir(ANA, 'DELETE', '/pluggy/credenciais');
+    expect(banco.docs(CredencialPluggy).map((c) => String(c._id))).toEqual([BIA]);
+  });
+
+  it('um terceiro, ou quem saiu da casa, não atualiza nem vê as conexões', async () => {
+    await casal();
+    const { conexoes } = await status(ANA);
+    const daBia = conexoes.find((c) => c.usuario_id === BIA).id;
+    expect((await pedir(TERCEIRO, 'POST', `/pluggy/conexoes/${daBia}/sincronizar`, {})).status).toBe(403);
+    expect((await pedir(BIA, 'POST', '/espaco/sair', {})).status).toBe(200);
+    expect((await status(ANA)).conexoes.map((c) => c.usuario_id)).toEqual([ANA]);
+    expect((await pedir(ANA, 'POST', `/pluggy/conexoes/${daBia}/sincronizar`, {})).status).toBe(404);
   });
 
   it('sem a chave de cifra, ou com chave fraca, o cadastro é recusado e nada é gravado', async () => {
@@ -157,7 +183,7 @@ describe('EC-7 — credencial por pessoa', () => {
   it('item de outra pessoa que aparecer depois no ambiente não passa para o dono do ambiente', async () => {
     await casal();
     process.env.PLUGGY_ITEM_IDS = `${ITEM_ANA},${ITEM_BIA}`;
-    expect((await status(ANA)).conexoes).toHaveLength(1);
+    expect(await proprias(ANA)).toHaveLength(1);
     expect(banco.docs(ConexaoBancaria).filter((c) => c.itemId === ITEM_BIA && String(c.usuario_id) === ANA)).toHaveLength(0);
   });
 
@@ -203,8 +229,8 @@ describe('EC-7 — credencial por pessoa', () => {
     expect(r.status).toBe(200);
     expect(r.body.quantidadeDeConexoes).toBe(2);
     expect(r.texto).not.toMatch(new RegExp(`${SEGREDO}|${CID}|${OUTRO}`));
-    const { conexoes, precisaSincronizar } = await status(BIA);
-    expect(precisaSincronizar).toBe(true);
+    expect((await status(BIA)).precisaSincronizar).toBe(true);
+    const conexoes = await proprias(BIA);
     expect(conexoes).toHaveLength(2);
     for (const { id } of conexoes) expect((await pedir(BIA, 'POST', `/pluggy/conexoes/${id}/sincronizar`, {})).status).toBe(200);
     expect(banco.docs(ContaBancaria).map((c) => c.idExterno).sort()).toEqual(['cc-bia', 'cc-bia-2']);
@@ -275,7 +301,7 @@ describe('EC-7 — credencial por pessoa', () => {
     expect(banco.docs(CredencialPluggy)).toHaveLength(0);
     expect(banco.docs(Lancamento)).toHaveLength(1);
     expect((await pedir(BIA, 'GET', '/contas')).body.contas).toHaveLength(0);
-    expect((await status(BIA)).disponivel).toBe(false);
+    expect(await proprias(BIA)).toEqual([]);
   });
 });
 

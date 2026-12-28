@@ -53,7 +53,7 @@ requisição. Nenhum documento ganha `espaco_id`.**
 | **EC-4** | A outra pessoa troca a categoria de um lançamento e mais nada. Ativo, cofrinho e assinatura dela são só leitura (404 ao alterar). Aporte só em destino próprio |
 | **EC-5** | Conta `conjunta` é "dos dois": conta e lançamentos dela aparecem no `?membro=` de ambos, e a soma dos dois filtros pode passar do total da casa. Só a dona marca, e só dentro de um espaço |
 | **EC-6** | Um orçamento por casa: o de quem convidou (`membros[0]`). O da outra pessoa **continua gravado** e só vale enquanto o primeiro não tiver nenhum. Gravar limites, de qualquer das duas, grava no de `membros[0]` |
-| **EC-7** | Credencial da Pluggy por pessoa, cifrada, conferida na Pluggy antes de gravar, nunca devolvida nem logada. Um item tem uma única dona (409). A dona do ambiente continua no ambiente |
+| **EC-7** | Credencial da Pluggy por pessoa, cifrada, conferida na Pluggy antes de gravar, nunca devolvida nem logada. Um item tem uma única dona (409). A dona do ambiente continua no ambiente. As duas veem a idade dos dados dos bancos da casa e **qualquer uma manda reler** (`acessosDaCasa`), sempre com a credencial da dona; chaves e códigos seguem só dela |
 | **EC-8** | Pix entre as duas é transferência quando o documento da outra ponta é o da outra pessoa. Ver abaixo |
 | **EC-9** | Uma sincronização por vez no espaço, porque a conciliação lê os lançamentos das duas. Trava atômica que expira em 5 min e é solta no `finally` |
 | **EC-10** | Categoria aprendida: "usar sempre para <destinatário>". Vale para a casa, uma por destinatário e tipo. Ver abaixo |
@@ -93,6 +93,8 @@ HTTP. As regras ficam em `services/vencimentoService`, `linkCalendarioService` e
   segundo, então rodar de novo não repete e-mail;
 - se o envio falhar, a reserva é solta, a execução seguinte tenta de novo e a resposta é 502;
 - `avisosPendentes` recupera o aviso de um dia em que a tarefa não rodou, enquanto o vencimento não passou;
+- venceu e ninguém marcou como pago: mais um e-mail no dia seguinte, uma vez só (até 3 dias depois, se a tarefa falhou). Vencimento
+  sem nenhum aviso marcado não cobra;
 - pago não avisa. O assunto começa pelo nome da conta. Nem ele nem a linha da prévia levam valor: aparecem na tela bloqueada;
 - o visual é o da página inicial, na cor da casa (`espacoService.corDaCasaDe`, EC-14). O remetente sai como "Waltrix" (`comNome`);
 - a resposta tem só contagens (`{ enviados, falhas }`): ela vai para o log da tarefa.
@@ -144,11 +146,13 @@ de antes; o armazenamento mudou. Spec: `docs/superpowers/specs/2026-12-26-pluggy
 | `obterExtrato` | GET /extrato/:competencia | `{ competencia, resumo, transacoes, limites, limites_gastos }` |
 | `deletarTransacao` | DELETE …/transacao/:id | Marca `deletadoEm` |
 | `listarMeses` | GET /meses | Meses com lançamento visível, inclusive futuros |
-| `definirLimites` | PUT /:competencia/limites | Grava o `Orcamento` do mês e devolve os limites finais. `somenteNovos: true` só acrescenta categorias ausentes |
+| `definirLimites` | PUT /:competencia/limites | Grava o `Orcamento` do mês e devolve os limites finais. `somenteNovos: true` só acrescenta categorias ausentes. O site usa só na migração dos limites locais |
+| `alterarLimites` | PATCH /:competencia/limites | `{ mudancas: { categoria: valor \| null } }`: mexe só no que mudou, para uma pessoa não desfazer a mudança da outra |
 
 - **RP-9** `receitas` e `despesas` ignoram `transferencia`. **Não há saldo encadeado**:
   `saldo_inicial` é sempre 0 e `saldo_atual === resultado`. O resumo é calculado na leitura.
-- **RP-20 Estorno de cartão** é `tipo: 'despesa'` com `direcao: 'entrada'`: abate da categoria e das
+- **RP-20 Devolução de um gasto** é `tipo: 'despesa'` com `direcao: 'entrada'`. No cartão é automática (estorno); fora dele, a
+  pessoa marca, ao lançar ou editar. Abate da categoria e das
   despesas, nunca é receita. Toda soma de gasto usa `utils/lancamentos.valorComoDespesa` (gêmea de
   `valorComoDespesa` em `front/src/utils/movimentos.js`), nunca `valor` direto.
 - **Visível** = `{ deletadoEm: null, ausenteDesde: null }` (`ledger.VISIVEL`). Toda consulta que
@@ -157,9 +161,20 @@ de antes; o armazenamento mudou. Spec: `docs/superpowers/specs/2026-12-26-pluggy
   mudou de fato**: o frontend pode mandar o formulário inteiro.
 - **Edição de tipo** (`utils/lancamentos.resolverEdicaoDeTipo`): virar transferência mantém a direção,
   salvo `direcao` no corpo; sair dela deriva o tipo da direção; lançamento vinculado é sempre
-  transferência.
+  transferência. `despesa` com `direcao` marca ou desmarca a devolução; no que veio do banco o sentido é fato, e só vale o que já é.
+  No cartão, o que entra nunca vira receita.
 - **RP-13** Limites: `Orcamento` do mês, senão o anterior mais recente, senão o `limites_gastos` da
   carteira arquivada mais recente.
+
+### `repetidosController.js` (RP-21)
+
+Gasto lançado à mão, ou por PDF, que depois chega pelo banco contaria duas vezes. `GET /repetidos` aponta os pares dos últimos 90
+dias (`utils/repetidos`): mesma pessoa, valor e direção, até 3 dias, um para um. **Nada é juntado sozinho**: enquanto ninguém
+responde, os dois contam. Os dois da casa veem; só a dona decide (404 para os outros).
+- `juntar`: fica o do banco, com a categoria e o nome que ela deu, marcados como edição (RP-7); o outro ganha `deletadoEm`. O que ela
+  já tinha corrigido no do banco vence. O nome de PDF não passa: é o do banco escrito de outro jeito.
+- `separar`: guarda o par em `diferenteDe` e não pergunta de novo.
+Transferência e aporte com destino ficam de fora: não contam em dobro, e o aporte move o saldo de um ativo.
 
 ### Roteamento de aportes (RW-1 a RW-6, RP-10, RP-11)
 
@@ -198,13 +213,14 @@ lançamento vinculado e recalcula. Saque maior que o saldo → **409** com o má
 
 - `GET /pluggy/status`: quem não é `PLUGGY_USER_EMAIL` nem cadastrou credencial recebe `disponivel: false` e
   `configurado: false` (RP-15), sem saber se o servidor está configurado.
-- `POST /pluggy/conexoes/:id/sincronizar`: 403, 404, 409 (em andamento) e 502 (Pluggy). **Nunca 401**,
+  O status traz as conexões da casa, as próprias primeiro, cada uma com `usuario_id`.
+- `POST /pluggy/conexoes/:id/sincronizar`: 403, 404 (fora da casa), 409 (em andamento) e 502 (Pluggy). **Nunca 401**,
   que derrubaria a sessão no frontend.
 - `credencialPluggyController`: situação, cadastro, teste e remoção (EC-7). Recusa da Pluggy vira 422, nunca 401.
   Remover apaga a credencial e tira as contas da tela; os lançamentos ficam.
 - `GET /contas`: contas das duas pessoas, só as ativas de conexões que a dona ainda tem configuradas. `repetida`
   avisa que as duas conectaram a mesma conta. Disponível e
-  cartões somados à parte. Serialização por lista branca. A fatura (RP-18) inclui o que a pessoa excluiu do
+  cartões somados à parte. Serialização por lista branca. A fatura (RP-18) desconta o que já foi pago e inclui o que a pessoa excluiu do
   app: o banco continua cobrando. Só o pendente que sumiu do banco (`ausenteDesde`) fica de fora.
 
 A regra está em `services/sincronizacaoService.js`:
@@ -229,7 +245,8 @@ trava (RP-16) → lê item, contas e lançamentos → grava contas → concilia 
 
 ### `subscriptionController.js`
 CRUD com soft-delete. **RP-14**: a rota `lancar` não existe mais; `next_charge_date` vencida é avançada
-**na resposta** por `utils/assinaturas.proximaCobranca`, sem gravar.
+**na resposta** por `utils/assinaturas.proximaCobranca`, sem gravar. `cobra_desde` é a data como foi informada: antes dela não há
+cobrança a prever.
 
 ### `investmentController.js` (Ativo + Config)
 

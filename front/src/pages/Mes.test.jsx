@@ -38,6 +38,7 @@ const montar = (rotas = {}, opcoes) => {
     'GET /wallet/meses': { meses: ['2026-12', '2026-11'] },
     'GET /wallet/extrato/2026-12': { transacoes: LANCAMENTOS, limites: { __total__: 2000 } },
     'GET /subscriptions': [],
+    'GET /vencimentos': { vencimentos: [] },
     'GET /contas': CONTAS,
     'GET /pluggy/status': { disponivel: false },
     ...rotas,
@@ -72,14 +73,26 @@ describe('Quanto ainda dá para gastar', () => {
   it('sem limite não inventa um valor e oferece definir', async () => {
     const { chamadas } = montar({
       'GET /wallet/extrato/2026-12': { transacoes: LANCAMENTOS, limites: {} },
-      'PUT /wallet/2026-12/limites': {},
+      'PATCH /wallet/2026-12/limites': {},
     });
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Definir limite' }));
     const janela = await screen.findByRole('dialog', { name: 'Limites da casa' });
-    await user.type(within(janela).getByLabelText('Limite do mês (R$)'), '2500');
+    await user.type(within(janela).getByLabelText('Limite do mês (R$)'), '7.000');
     await user.click(within(janela).getByRole('button', { name: 'Salvar limites' }));
-    await waitFor(() => expect(chamadas.find((c) => c.rota.startsWith('PUT'))?.corpo).toEqual({ limites: { __total__: 2500 } }));
+    // Sete mil, e não sete: o ponto é de milhar.
+    await waitFor(() => expect(chamadas.find((c) => c.rota.startsWith('PATCH'))?.corpo).toEqual({ mudancas: { __total__: 7000 } }));
+  });
+
+  it('limite ilegível fica na janela com a explicação, sem gravar', async () => {
+    const { chamadas } = montar({ 'GET /wallet/extrato/2026-12': { transacoes: LANCAMENTOS, limites: {} } });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Definir limite' }));
+    const janela = await screen.findByRole('dialog', { name: 'Limites da casa' });
+    await user.type(within(janela).getByLabelText('Limite do mês (R$)'), '7.0.0');
+    await user.click(within(janela).getByRole('button', { name: 'Salvar limites' }));
+    expect(await within(janela).findByText('Escreva o valor assim: 1.234,56.')).toBeInTheDocument();
+    expect(chamadas.some((c) => c.rota.startsWith('PATCH'))).toBe(false);
   });
 
   it('limite estourado diz quanto passou, sem valor por dia', async () => {
@@ -93,6 +106,23 @@ describe('Quanto ainda dá para gastar', () => {
     montar({ 'GET /subscriptions': erroHttp(500) });
     await pronta();
     expect(screen.getByText(/Não foi possível conferir as assinaturas/)).toBeInTheDocument();
+  });
+});
+
+describe('Contas do mural', () => {
+  const luz = { _id: 'v1', titulo: 'Luz', valor: 360, data: '2026-12-15', repeticao: 'mensal', avisos: [0], pagos: [], usuario_id: BIA.id };
+
+  it('uma segunda linha diz quanto sobra reservando o que falta pagar, sem mudar o número principal', async () => {
+    montar({ 'GET /vencimentos': { vencimentos: [luz] } });
+    await pronta();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1.400,00');
+    expect(screen.getByText(/^Reservando/)).toHaveTextContent('Reservando R$ 360,00 das contas do mural ainda não marcadas como pagas, sobram R$ 1.040,00.');
+  });
+
+  it('sem conseguir ler o mural, avisa em vez de calar', async () => {
+    montar({ 'GET /vencimentos': erroHttp(500) });
+    await pronta();
+    expect(screen.getByText('Não foi possível conferir as contas do mural.')).toBeInTheDocument();
   });
 });
 
@@ -130,6 +160,50 @@ describe('Contas e faturas', () => {
     expect(screen.getAllByText(/300,00/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/1\.300,00/)).not.toBeInTheDocument();
     expect(screen.queryByText(/ 700,00/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Fatura já paga', () => {
+  const comFatura = (fatura) => ({ 'GET /contas': { contas: [CONTAS.contas[0], { ...CONTAS.contas[1], fatura: { vencimento: '2026-12-20', futuras: 0, ...fatura } }] } });
+
+  it('a paga antes do vencimento não aparece como a pagar', async () => {
+    montar(comFatura({ total: 300, pago: 300, valor: 0 }));
+    await pronta();
+    expect(within(screen.getByRole('region', { name: 'Faturas a pagar' })).getByText('Paga')).toBeInTheDocument();
+  });
+
+  it('a paga em parte mostra só o que falta', async () => {
+    montar(comFatura({ total: 300, pago: 80, valor: 220 }));
+    await pronta();
+    const faturas = screen.getByRole('region', { name: 'Faturas a pagar' });
+    expect(faturas).toHaveTextContent('220,00');
+    expect(faturas).toHaveTextContent('já pagos R$ 80,00');
+  });
+});
+
+describe('Bancos dos dois', () => {
+  const conexao = (id, usuario_id, dadosDe, extra = {}) => ({ id, usuario_id, nome: `Banco ${id}`, status: 'ok', erro: null, dadosDe, ...extra });
+  const status = (...conexoes) => ({ 'GET /pluggy/status': { disponivel: true, configurado: true, precisaSincronizar: false, conexoes } });
+
+  it('banco da outra pessoa parado há dias é avisado junto do número, dizendo quem resolve', async () => {
+    montar(status(conexao('Um', ANA.id, '2026-12-10T08:00:00'), conexao('Dois', BIA.id, '2026-12-06T08:00:00')));
+    await pronta();
+    expect(await screen.findByText(/Pode faltar gasto recente/)).toHaveTextContent('Banco Dois de Bia não traz novidade há 4 dias. Peça para Bia atualizar o banco no Meu Pluggy.');
+    expect(screen.getByText(/Última busca nos bancos/)).toHaveTextContent('Banco Um de Ana hoje às 08:00, Banco Dois de Bia 06/12 às 08:00');
+  });
+
+  it('gasto que pode estar em dobro é avisado junto do número, com o caminho para conferir', async () => {
+    montar({ 'GET /wallet/repetidos': { repetidos: [{ nosso: {}, doBanco: {} }, { nosso: {}, doBanco: {} }] } });
+    await pronta();
+    expect(screen.getByText(/2 gastos podem estar contados duas vezes/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Conferir' })).toHaveAttribute('href', '/lancamentos');
+  });
+
+  it('com os bancos em dia, nada é avisado', async () => {
+    montar(status(conexao('Um', ANA.id, '2026-12-09T08:00:00')));
+    await pronta();
+    expect(await screen.findByText(/Última busca nos bancos/)).toHaveTextContent('Banco Um ontem');
+    expect(screen.queryByText(/Pode faltar gasto/)).not.toBeInTheDocument();
   });
 });
 

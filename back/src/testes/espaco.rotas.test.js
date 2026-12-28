@@ -254,6 +254,42 @@ describe('EC-6 — limite mensal único da casa', () => {
   const orcar = (usuario_id, competencia, valor) => banco.semear(Orcamento, { usuario_id, competencia, limites: [{ categoria: 'Lazer', valor }] });
   const limites = async (quem, competencia = '2026-05') => (await pedir(quem, 'GET', `/wallet/extrato/${competencia}`)).body.limites;
   const definir = (quem, valor) => pedir(quem, 'PUT', '/wallet/2026-05/limites', { limites: { Lazer: valor } });
+  const mudar = (quem, mudancas, competencia = '2026-05') => pedir(quem, 'PATCH', `/wallet/${competencia}/limites`, { mudancas });
+
+  it('RP-13: quem salva por último não desfaz o limite que a outra pessoa mudou', async () => {
+    orcar(ANA, '2026-05', 500);
+    juntar(banco);
+    // As duas abriram a janela com Lazer 500: cada uma manda só o que mudou.
+    expect((await mudar(ANA, { Lazer: 650 })).status).toBe(200);
+    expect((await mudar(BIA, { Pet: 80 })).body).toEqual({ Lazer: 650, Pet: 80 });
+    expect(await limites(ANA)).toEqual({ Lazer: 650, Pet: 80 });
+  });
+
+  it('mudar um limite em um mês que herda mantém os outros e não mexe no mês de origem', async () => {
+    banco.semear(Orcamento, { usuario_id: ANA, competencia: '2026-04', limites: [{ categoria: 'Lazer', valor: 500 }, { categoria: 'gastos_fixos.aluguel', valor: 1500 }] });
+    juntar(banco);
+    expect((await mudar(BIA, { 'gastos_fixos.aluguel': 1600, __total__: 7000 })).body)
+      .toEqual({ Lazer: 500, 'gastos_fixos.aluguel': 1600, __total__: 7000 });
+    expect(await limites(ANA, '2026-04')).toEqual({ Lazer: 500, 'gastos_fixos.aluguel': 1500 });
+  });
+
+  it('null tira o limite; zero, negativo, pedido vazio e mês inválido são recusados', async () => {
+    orcar(ANA, '2026-05', 500);
+    expect((await mudar(ANA, { Lazer: null, Pet: 80 })).body).toEqual({ Pet: 80 });
+    expect((await mudar(ANA, { Pet: 0 })).status).toBe(400);
+    expect((await mudar(ANA, { Pet: -5 })).status).toBe(400);
+    expect((await mudar(ANA, {})).status).toBe(400);
+    expect((await mudar(ANA, { Pet: 5 }, '2026-5')).status).toBe(400);
+    expect(await limites(ANA)).toEqual({ Pet: 80 });
+  });
+
+  it('um terceiro e quem está sem espaço mudam só o próprio orçamento', async () => {
+    orcar(ANA, '2026-05', 500);
+    juntar(banco);
+    expect((await mudar(TERCEIRO, { Lazer: 50 })).body).toEqual({ Lazer: 50 });
+    expect(await limites(ANA)).toEqual({ Lazer: 500 });
+    expect((await mudar(null, { Lazer: 1 })).status).toBe(401);
+  });
 
   it('com dois orçamentos no mês, vale o de quem convidou, e nenhum é apagado', async () => {
     orcar(ANA, '2026-05', 500);
@@ -397,5 +433,64 @@ describe('EC-1 — convite', () => {
     await convidar();
     expect([400, 404]).toContain((await pedir(BIA, 'POST', '/espaco/convites/aceitar', corpo)).status);
     expect(banco.docs(Espaco)).toHaveLength(0);
+  });
+});
+
+describe('RP-21 — gastos que entraram duas vezes', () => {
+  let mao;
+  let doBanco;
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-05-20T12:00:00Z'), toFake: ['Date'] });
+    const dados = { usuario_id: ANA, competencia: '2026-05', tipo: 'despesa', direcao: 'saida', valor: 37.5 };
+    mao = banco.semear(Lancamento, { ...dados, origem: 'manual', data_hora: '2026-05-10', categoria: 'Lazer', descricao: 'Feira com a mãe' });
+    doBanco = banco.semear(Lancamento, { ...dados, origem: 'pluggy', idExterno: 'x1', data_hora: '2026-05-11', categoria: 'Compras', descricao: 'COMPRA DEBITO 123' });
+  });
+  const listar = async (quem) => (await pedir(quem, 'GET', '/wallet/repetidos')).body.repetidos;
+  const decidir = (quem, acao) => pedir(quem, 'POST', `/wallet/repetidos/${acao}`, { nossoId: String(mao._id), doBancoId: String(doBanco._id) });
+  const visiveis = () => banco.docs(Lancamento).filter((l) => !l.deletadoEm);
+
+  it('os dois da casa veem; um terceiro e quem está sem espaço, não', async () => {
+    expect(await listar(BIA)).toEqual([]);
+    juntar(banco);
+    for (const quem of [ANA, BIA]) expect(await listar(quem)).toMatchObject([{ nosso: { descricao: 'Feira com a mãe' }, doBanco: { descricao: 'COMPRA DEBITO 123' } }]);
+    expect(await listar(TERCEIRO)).toEqual([]);
+    expect((await pedir(null, 'GET', '/wallet/repetidos')).status).toBe(401);
+  });
+
+  it('só a dona decide', async () => {
+    juntar(banco);
+    for (const acao of ['juntar', 'separar']) {
+      for (const quem of [BIA, TERCEIRO]) expect((await decidir(quem, acao)).status).toBe(404);
+    }
+    expect(visiveis()).toHaveLength(2);
+    expect(banco.docs(Lancamento).some((l) => l.diferenteDe?.length)).toBe(false);
+  });
+
+  it('é o mesmo: fica o do banco, com o nome e a categoria que ela deu, protegidos da sincronização', async () => {
+    expect((await decidir(ANA, 'juntar')).status).toBe(200);
+    expect(visiveis()).toHaveLength(1);
+    expect(visiveis()[0]).toMatchObject({ idExterno: 'x1', descricao: 'Feira com a mãe', categoria: 'Lazer', categoriaEditada: true, descricaoEditada: true });
+    expect(await listar(ANA)).toEqual([]);
+    expect((await decidir(ANA, 'juntar')).status).toBe(404); // segundo toque
+    expect((await pedir(ANA, 'GET', '/wallet/extrato/2026-05')).body.resumo.total_despesas).toBe(37.5);
+  });
+
+  it('o que ela já tinha corrigido no do banco continua', async () => {
+    Object.assign(banco.docs(Lancamento).find((l) => l.idExterno), { categoria: 'Casa', categoriaEditada: true });
+    await decidir(ANA, 'juntar');
+    expect(visiveis()[0].categoria).toBe('Casa');
+  });
+
+  it('são dois: os dois contam, e não pergunta de novo', async () => {
+    expect((await decidir(ANA, 'separar')).status).toBe(200);
+    expect(await listar(ANA)).toEqual([]);
+    expect(visiveis()).toHaveLength(2);
+  });
+
+  it('não junta o que não é igual, nem aceita identificador inválido', async () => {
+    banco.docs(Lancamento).find((l) => l.idExterno).valor = 90;
+    expect((await decidir(ANA, 'juntar')).status).toBe(409);
+    expect((await pedir(ANA, 'POST', '/wallet/repetidos/juntar', { nossoId: { $ne: null }, doBancoId: 'x' })).status).toBe(404);
+    expect(visiveis()).toHaveLength(2);
   });
 });

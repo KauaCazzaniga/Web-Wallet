@@ -112,6 +112,44 @@ describe('De quem é o lançamento', () => {
   });
 });
 
+describe('Gasto que entrou duas vezes (RP-21)', () => {
+  const par = (usuario_id) => ({
+    nosso: { ...gasto('feira', usuario_id, 'Alimentação', 37.5, { origem: 'manual', data_hora: '2026-11-05' }), descricao: 'Feira' },
+    doBanco: { ...gasto('debito', usuario_id, 'Compras', 37.5, { contaId: 'c1', data_hora: '2026-11-06' }), descricao: 'COMPRA DEBITO' },
+  });
+
+  it('a dona junta com um toque, e a pergunta some', async () => {
+    let repetidos = [par(ANA.id)];
+    const { chamadas, user } = montar({
+      'GET /wallet/repetidos': () => ({ repetidos }),
+      'POST /wallet/repetidos/juntar': () => { repetidos = []; return {}; },
+    });
+    const caixa = await screen.findByRole('region', { name: 'Parece repetido' });
+    expect(caixa).toHaveTextContent('No banco: COMPRA DEBITO, 6 de novembro, Banco Um ••11');
+    await user.click(within(caixa).getByRole('button', { name: 'É o mesmo' }));
+    expect(await screen.findByText('Feira agora conta uma vez só.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Parece repetido' })).not.toBeInTheDocument());
+    expect(enviados(chamadas, 'POST')).toEqual([{ rota: 'POST /wallet/repetidos/juntar', corpo: { nossoId: 'feira', doBancoId: 'debito' } }]);
+  });
+
+  it('o da outra pessoa aparece sem botões, dizendo quem confirma', async () => {
+    montar({ 'GET /wallet/repetidos': { repetidos: [par(BIA.id)] } });
+    const caixa = await screen.findByRole('region', { name: 'Parece repetido' });
+    expect(caixa).toHaveTextContent('Bia confirma se é o mesmo.');
+    expect(within(caixa).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('se não salvar, a pergunta continua e o motivo aparece', async () => {
+    const { user } = montar({
+      'GET /wallet/repetidos': { repetidos: [par(ANA.id)] },
+      'POST /wallet/repetidos/separar': erroHttp(409, 'Estes lançamentos não são mais iguais.'),
+    });
+    await user.click(await screen.findByRole('button', { name: 'São dois' }));
+    expect(await screen.findByText('Estes lançamentos não são mais iguais.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'É o mesmo' })).toBeEnabled();
+  });
+});
+
 describe('Achar um lançamento', () => {
   it('a busca ignora acento e o resumo acompanha', async () => {
     const { user } = montar();

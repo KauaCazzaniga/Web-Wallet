@@ -60,6 +60,18 @@ describe('RP-4 — pagamento de fatura, lado da conta', () => {
     expect(um('cc2', 'saida', 900, 'Pagamento cartao', { categoriaId: '05100000' }).tipo).toBe('despesa');
   });
 
+  it('cartão não conectado, pago pelo banco que tem outro cartão, continua despesa', () => {
+    const paga = (dia) => [
+      l('cc', 'saida', 900, 'Pagamento fatura cartao', { dia }), l('cartao', 'entrada', 900, 'Pagamento recebido', { dia }),
+    ];
+    const loja = l('cc', 'saida', 230, 'Pagamento fatura cartao Loja', { dia: '2026-05-08' });
+    expect(tipos([loja, ...paga('2026-05-10')])).toEqual(['despesa', 'transferencia', 'transferencia']);
+    // Pagamento recebido sem débito conhecido pode ser este, com outro valor: na dúvida, não conta em dobro.
+    expect(tipos([loja, l('cartao', 'entrada', 229, 'Pagamento recebido', { dia: '2026-05-08' })])[0]).toBe('transferencia');
+    // Longe do ciclo, o pagamento do cartão conectado não prova nada.
+    expect(tipos([loja, ...paga('2026-04-10')])[0]).toBe('transferencia');
+  });
+
   it('fatura paga por outro banco casa com o cartão por valor em até 5 dias', () => {
     const pagamento = l('cartao', 'entrada', 900, 'Pagamento recebido', { dia: '2026-05-15' });
     expect(tipos([l('cc2', 'saida', 900, 'Fatura cartao'), pagamento])).toEqual(['transferencia', 'transferencia']);

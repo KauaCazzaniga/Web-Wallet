@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { lerToken, sessaoRecusada } from '../utils/sessao';
 
 export const normalizeApiBaseUrl = (rawBaseUrl) => {
     const fallbackBaseUrl = 'http://localhost:3000/api';
@@ -36,7 +37,7 @@ const api = axios.create({
 
 api.interceptors.request.use(
     (config) => {
-        const token = localStorage.getItem('@WebWallet:token');
+        const token = lerToken();
 
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
@@ -50,10 +51,9 @@ api.interceptors.request.use(
 api.interceptors.response.use(
     (response) => response,
     (error) => {
-        const url = error.config?.url || '';
-        const isAiRoute = url.startsWith('/ai/') || url.includes('/ai/');
-        if (error.response?.status === 401 && !isAiRoute) {
-            console.error('Token invalido ou expirado. Refaca o login.');
+        // 401 só sai da conferência do token: a pessoa precisa entrar de novo.
+        if (error.response?.status === 401) {
+            sessaoRecusada(String(error.config?.headers?.Authorization || '').replace('Bearer ', ''));
         }
 
         return Promise.reject(error);

@@ -15,7 +15,7 @@ Acesso: `useContext(AuthContext)`.
 |--------|------|-----------|
 | `user` | Object \| null | `{ _id, name, email }` |
 | `authenticated` | boolean | true se há token válido |
-| `loading` | boolean | true enquanto verifica token no mount |
+| `sessaoVencida` | boolean | havia uma entrada neste aparelho e ela terminou: `/login` explica, em vez de só pedir a senha |
 | `login(email, password)` | async fn | POST /auth/login, salva token + user |
 | `logout()` | fn | Limpa localStorage, caches de dados do PWA e o cache de extratos (o login também), zera estado |
 | `register(name, email, password)` | async fn | POST /auth/register |
@@ -24,7 +24,10 @@ Acesso: `useContext(AuthContext)`.
 | `verifyEmail(email, code)` | async fn | POST /auth/verify-email — verifica e-mail por código |
 | `resendVerification(email)` | async fn | POST /auth/resend-verification — reenvia o código de verificação |
 
-**Chaves do localStorage:**
+A entrada dura **30 dias** e é lida já na primeira renderização (`utils/sessao.lerSessao`), sem espera. Resposta 401 de qualquer rota
+passa por `sessaoRecusada`, que apaga a sessão e avisa este contexto.
+
+**Chaves do localStorage** (ler só por `utils/sessao`):
 - `@WebWallet:token` — JWT string
 - `@WebWallet:user` — JSON do objeto user
 
@@ -76,7 +79,5 @@ componentes antigos esperam.
 ## Regras
 
 - Ordem dos providers em `App.jsx`: `ThemeProvider > AuthProvider > FinanceGate > EspacoProvider > AvisoProvider`.
-- `loading` do AuthContext deve bloquear a renderização de rotas protegidas para
-  evitar flash de redirect antes de verificar o token.
 - Não usar `window.alert` para erros de autenticação — lançar o erro para o
   formulário tratar com mensagem inline.

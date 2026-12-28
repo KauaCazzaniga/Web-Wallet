@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   assinaturasPrevistas, dividirGastos, limiteDaCasa, montarCategorias, montarEhDe, quantoDaParaGastar,
-  fraseDoMes, nomeDoMes, opcoesDeMes,
+  fraseDoMes, nomeDoMes, opcoesDeMes, reservarMural,
 } from './mes';
 
 const HOJE = '2026-12-26';
@@ -41,14 +41,37 @@ describe('ainda vai cair', () => {
     expect(prever(lista, [gasto(30, { data_hora: '2026-12-26T00:00:00.000Z' })])).toHaveLength(1);
   });
 
+  // A API avança a próxima cobrança: em 26/12, quem cobra no dia 24 aparece como 24/01, e `cobra_desde` guarda a informada.
   it('vencida há poucos dias ainda é esperada; há mais tempo, não', () => {
-    // A API avança a data: em 26/12, quem cobra no dia 24 aparece como 24/01.
-    expect(prever([assinatura('Recente', '2027-01-24')])).toHaveLength(1);
-    expect(prever([assinatura('Antiga', '2027-01-10')])).toHaveLength(0);
+    expect(prever([assinatura('Recente', '2027-01-24', { cobra_desde: '2026-10-24' })])).toMatchObject([{ dia: '2026-12-24' }]);
+    expect(prever([assinatura('Antiga', '2027-01-10', { cobra_desde: '2026-10-10' })])).toHaveLength(0);
   });
 
-  it('assinatura cadastrada depois do dia da cobrança só começa no mês seguinte', () => {
-    expect(prever([assinatura('Nova', '2027-01-24', { createdAt: '2026-12-26T15:00:00.000Z' })])).toHaveLength(0);
+  it('a que só começa a cobrar em outro mês não desconta neste', () => {
+    expect(prever([assinatura('Mês que vem', '2027-01-28'), assinatura('Daqui a dois meses', '2027-02-28', { cobra_desde: '2027-02-28' })])).toEqual([]);
+  });
+
+  it('a anual cobra no mês dela, e não no mesmo mês de um ano antes', () => {
+    expect(prever([assinatura('Domínio', '2027-12-28', { billing_cycle: 'anual' })])).toEqual([]);
+    expect(prever([assinatura('Domínio', '2026-12-28', { billing_cycle: 'anual', cobra_desde: '2024-12-28' })])).toHaveLength(1);
+  });
+
+  it('todo dia 31 continua sendo 31 depois de um mês curto', () => {
+    const previstas = assinaturasPrevistas({
+      assinaturas: [assinatura('Fim do mês', '2027-03-31', { cobra_desde: '2027-01-31' })], transacoes: [], mes: '2027-03', hoje: '2027-03-02',
+    });
+    expect(previstas).toMatchObject([{ dia: '2027-03-31' }]);
+  });
+
+  it('nome curto só vale como palavra inteira, e outra compra na mesma loja não é a assinatura', () => {
+    const max = [assinatura('Max', '2026-12-28', { valor: 39.9 })];
+    expect(prever(max, [gasto(41, { descricao: 'MAXI MERCADO' })])).toHaveLength(1);
+    expect(prever(max, [gasto(44.9, { descricao: 'PG *MAX 0800' })])).toEqual([]);
+    expect(prever([assinatura('Loja Boa', '2026-12-28')], [gasto(480, { descricao: 'LOJA BOA' })])).toHaveLength(1);
+  });
+
+  it('estorno com o nome da assinatura não é a cobrança dela', () => {
+    expect(prever([assinatura('Música', '2026-12-28')], [gasto(30, { descricao: 'MUSICA', direcao: 'entrada' })])).toHaveLength(1);
   });
 
   it('anual só no mês dela; pausada e cancelada nunca', () => {
@@ -93,6 +116,25 @@ describe('quanto ainda dá para gastar', () => {
 
   it('mês passado não tem valor por dia', () => {
     expect(calcular({ mes: '2026-11' })).toMatchObject({ porDia: null, diasRestantes: 0, ultimoDia: '2026-11-30' });
+  });
+});
+
+describe('reservando as contas do mural', () => {
+  const conta = (titulo, data, valor, o = {}) => ({ _id: titulo, titulo, data, valor, repeticao: 'unica', pagos: [], ...o });
+  const reservar = (vencimentos, o = {}) => reservarMural({ resta: 1000, vencimentos, mes: MES, hoje: HOJE, ...o });
+
+  it('desconta à parte o que falta pagar no mês, com o que ficou atrasado; o que foi pago não', () => {
+    expect(reservar([
+      conta('Luz', '2026-12-29', 200), conta('Atrasada', '2026-12-20', 50.5), conta('Condomínio', '2026-12-28', 300, { pagos: [{ dia: '2026-12-28' }] }),
+      conta('Janeiro', '2027-01-05', 900), conta('Sem valor', '2026-12-30', null),
+    ])).toEqual({ reservado: 250.5, sobra: 749.5, semValor: 1 });
+    expect(reservar([conta('IPTU', '2026-12-29', 1200)]).sobra).toBe(-200);
+  });
+
+  it('sem limite, sem conta em aberto ou em outro mês não diz nada', () => {
+    const luz = [conta('Luz', '2026-12-29', 200)];
+    expect([reservar(luz, { resta: null }), reservar([]), reservar(luz, { mes: '2026-11' }), reservar([conta('X', '2026-12-29', null)])])
+      .toEqual([null, null, null, null]);
   });
 });
 

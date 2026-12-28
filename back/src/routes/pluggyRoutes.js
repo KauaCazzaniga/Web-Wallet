@@ -1,5 +1,5 @@
 // Rotas: pluggyRoutes
-// Responsabilidade: conexões bancárias e credenciais da Pluggy, sempre de quem está logado (EC-7).
+// Responsabilidade: conexões bancárias da casa e credenciais da Pluggy, estas só de quem está logado (EC-7).
 // Depende de: pluggyController, credencialPluggyController, authMiddleware, resolverEspaco
 
 'use strict';

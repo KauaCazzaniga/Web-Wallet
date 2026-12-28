@@ -157,7 +157,8 @@ REGRAS:
 - Se a data estiver incompleta, infira pelo contexto do extrato
 - Se nao tiver certeza sobre uma linha, prefira ignorar
 - Nao invente transacoes ausentes
-- Nao agrupe multiplos lancamentos em uma unica transacao`;
+- Nao agrupe multiplos lancamentos em uma unica transacao
+- Duas linhas iguais do extrato sao dois lancamentos: devolva as duas`;
 
 const criarPromptExtrato = (texto) => `Extraia as transacoes do extrato abaixo.
 
@@ -183,9 +184,8 @@ REGRAS IMPORTANTES:
 - Em "Extrato Consolidado Inteligente" do Santander, "LIQUIDO DE VENCIMENTO", "CREDITO DE SALARIO" e "REMUNERACAO APLICACAO AUTOMATICA" sao receitas
 - Ignore ruidos como "Extrato_PF_A4_Inteligente", "BALP_", "Pagina: 2/8" e linhas apenas com mes/ano
 - Se nao tiver certeza sobre uma linha, prefira ignorar em vez de inventar
-- ANTI-DUPLICACAO OBRIGATORIA: cada lancamento bancario deve aparecer EXATAMENTE UMA VEZ no resultado — se o mesmo lancamento aparecer em multiplas linhas por formatacao do extrato, unifique em uma unica transacao
-- ANTI-DUPLICACAO OBRIGATORIA: uma linha de texto sem valor proprio e apenas complemento da descricao do lancamento anterior — nunca crie uma transacao separada para ela
-- ANTI-DUPLICACAO OBRIGATORIA: nunca emita duas transacoes com mesma data, valor e descricao semelhante; escolha a representacao mais completa e ignore o restante
+- Cada linha com valor de credito ou debito e um lancamento. Duas linhas iguais, com a mesma data, valor e descricao, sao dois lancamentos: devolva os dois
+- Uma linha de texto sem valor proprio e apenas complemento da descricao do lancamento anterior — nunca crie uma transacao separada para ela
 
 EXEMPLO:
 Linha: "02/03/2026 DEBITO VISA ELECTRON BRASIL 28/02 CENTRO AUTOMOTIVO 113388 -165,71 544,61"
@@ -273,16 +273,52 @@ const normalizarValor = (valor) => {
   );
 };
 
-const inferirAnoReferencia = (texto = '') => {
-  const anos = [...String(texto || '').matchAll(/\b(20\d{2})\b/g)]
-    .map((match) => Number(match[1]))
-    .filter((ano) => Number.isFinite(ano));
+const UM_DIA = 86400000;
+/** O extrato pode trazer um lançamento agendado, nunca muito à frente. */
+const DIAS_A_FRENTE = 31;
+const DATA_CURTA_REGEX = /^(\d{2})[/-](\d{2})$/;
 
-  if (!anos.length) return new Date().getFullYear();
-  return anos.sort((a, b) => b - a)[0];
+/**
+ * O extrato de dezembro e janeiro escreve só "28/12" e "03/01": cada mês é de um ano. Os meses do extrato são
+ * vizinhos, então ele começa logo depois do maior buraco entre eles, e termina no ano mais perto da maior data
+ * completa do texto. Sem data completa, vale o maior ano escrito, desde que não caia no futuro.
+ *
+ * @param {string} texto - o extrato inteiro
+ * @param {string[]} datas - as dos lançamentos; só as sem ano ("dd/mm") importam
+ * @returns {(mes: number) => number} o ano de cada mês
+ */
+const descobrirAnos = (texto = '', datas = []) => {
+  const curtas = datas.map((data) => String(data || '').trim().match(DATA_CURTA_REGEX)).filter(Boolean)
+    .map(([, dia, mes]) => ({ dia: Number(dia), mes: Number(mes) })).filter(({ mes }) => mes >= 1 && mes <= 12);
+  const agora = new Date();
+  if (!curtas.length) return () => agora.getFullYear();
+
+  const meses = [...new Set(curtas.map(({ mes }) => mes))].sort((a, b) => a - b);
+  const buraco = (i) => meses[i] - (i ? meses[i - 1] : meses.at(-1) - 12);
+  const inicio = meses.reduce((maior, _, i) => (buraco(i) > buraco(maior) ? i : maior), 0);
+  const ultimoMes = meses.at(inicio - 1);
+  const ultimoDia = Math.max(...curtas.filter(({ mes }) => mes === ultimoMes).map(({ dia }) => dia));
+  const fimEm = (ano) => Date.UTC(ano, ultimoMes - 1, ultimoDia);
+
+  const limite = agora.getTime() + DIAS_A_FRENTE * UM_DIA;
+  const completas = [
+    ...[...texto.matchAll(/\b(\d{2})[/-](\d{2})[/-](20\d{2})\b/g)].map(([, d, m, a]) => Date.UTC(a, m - 1, d)),
+    ...[...texto.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)].map(([, a, m, d]) => Date.UTC(a, m - 1, d)),
+  ].filter((data) => data <= limite);
+  let ano;
+  if (completas.length) {
+    const referencia = Math.max(...completas);
+    const base = new Date(referencia).getUTCFullYear();
+    ano = [base, base - 1, base + 1].sort((a, b) => Math.abs(fimEm(a) - referencia) - Math.abs(fimEm(b) - referencia))[0];
+  } else {
+    const escritos = [...texto.matchAll(/\b(20\d{2})\b/g)].map(([a]) => Number(a)).filter((a) => a <= agora.getFullYear());
+    ano = escritos.length ? Math.max(...escritos) : agora.getFullYear();
+  }
+  if (fimEm(ano) > limite) ano -= 1;
+  return (mes) => (inicio > 0 && mes >= meses[inicio] ? ano - 1 : ano);
 };
 
-const normalizarData = (data, anoReferencia) => {
+const normalizarData = (data, anoDe) => {
   const texto = String(data || '').trim();
   if (!texto) return null;
 
@@ -296,10 +332,10 @@ const normalizarData = (data, anoReferencia) => {
     return `${ano}-${mes}-${dia}`;
   }
 
-  const dataCurta = texto.match(/^(\d{2})[/-](\d{2})$/);
+  const dataCurta = texto.match(DATA_CURTA_REGEX);
   if (dataCurta) {
     const [, dia, mes] = dataCurta;
-    return `${anoReferencia}-${mes}-${dia}`;
+    return `${anoDe(Number(mes))}-${mes}-${dia}`;
   }
 
   const fallback = new Date(texto);
@@ -310,9 +346,9 @@ const normalizarData = (data, anoReferencia) => {
   return null;
 };
 
-const normalizarPeriodo = (periodo, anoReferencia) => ({
-  inicio: normalizarData(periodo?.inicio, anoReferencia),
-  fim: normalizarData(periodo?.fim, anoReferencia),
+const normalizarPeriodo = (periodo, anoDe) => ({
+  inicio: normalizarData(periodo?.inicio, anoDe),
+  fim: normalizarData(periodo?.fim, anoDe),
 });
 
 const inferirBanco = (texto = '') => {
@@ -377,23 +413,6 @@ const normalizarTipo = (tipo, transacao = {}) => {
     transacao?.descricao || transacao?.valor_original || '',
     String(transacao?.valor || ''),
   );
-};
-
-const deduplicarTransacoes = (transacoes = []) => {
-  const vistas = new Set();
-
-  return transacoes.filter((transacao) => {
-    const chave = [
-      transacao.data,
-      transacao.descricao,
-      Number(transacao.valor || 0).toFixed(2),
-      transacao.tipo,
-    ].join('::');
-
-    if (vistas.has(chave)) return false;
-    vistas.add(chave);
-    return true;
-  });
 };
 
 const limparJson = (texto = '') => {
@@ -631,7 +650,7 @@ const limparDescricaoTransacao = (linhas = []) => {
   ));
 };
 
-const parsearBlocoTransacao = (bloco, anoReferencia) => {
+const parsearBlocoTransacao = (bloco, anoDe) => {
   const linhaLimpa = normalizarEspacos(bloco.linhas.join(' '));
   const dataBase = bloco.dataBase || linhaLimpa.match(DATE_AT_START_REGEX)?.[1];
   if (!dataBase) return null;
@@ -643,7 +662,7 @@ const parsearBlocoTransacao = (bloco, anoReferencia) => {
   if (!valorToken) return null;
 
   const descricao = limparDescricaoTransacao(bloco.linhas);
-  const data = normalizarData(dataBase, anoReferencia);
+  const data = normalizarData(dataBase, anoDe);
   const valor = Math.abs(normalizarValor(valorToken.texto));
 
   if (!data || !descricao || !Number.isFinite(valor) || valor <= 0) {
@@ -662,15 +681,16 @@ const parsearBlocoTransacao = (bloco, anoReferencia) => {
 const construirResultadoLocal = (textoCompleto) => {
   const linhasBase = quebrarLinhas(textoCompleto);
   const blocos = construirBlocosTransacao(linhasBase);
-  const anoReferencia = inferirAnoReferencia(textoCompleto);
-  const transacoes = deduplicarTransacoes(
-    blocos
-      .map((bloco) => parsearBlocoTransacao(bloco, anoReferencia))
-      .filter(Boolean),
-  );
+  const datas = blocos.map((bloco) => bloco.dataBase);
+  const anoDe = descobrirAnos(textoCompleto, datas);
+  const transacoes = blocos
+    .map((bloco) => parsearBlocoTransacao(bloco, anoDe))
+    .filter(Boolean);
   const periodo = inferirPeriodoPorTransacoes(transacoes);
 
   return {
+    // Sem ano nas linhas, a IA não tem de onde tirar: ela só recebe as linhas.
+    anoDe: datas.length > 0 && datas.every((data) => DATA_CURTA_REGEX.test(data)) ? anoDe : null,
     resultado: transacoes.length ? {
       banco: inferirBanco(textoCompleto),
       periodo,
@@ -753,16 +773,12 @@ const normalizarRespostaDaIA = (providerId, payload) => {
   }
 
   const transacoesBrutas = Array.isArray(json?.transacoes) ? json.transacoes : [];
-  const anoReferencia = inferirAnoReferencia(
-    [json?.periodo?.inicio, json?.periodo?.fim, ...transacoesBrutas.map((transacao) => transacao?.data)]
-      .filter(Boolean)
-      .join(' '),
-  );
+  const datas = [json?.periodo?.inicio, json?.periodo?.fim, ...transacoesBrutas.map((transacao) => transacao?.data)].filter(Boolean);
+  const anoDe = descobrirAnos(datas.join(' '), datas);
 
-  const transacoes = deduplicarTransacoes(
-    transacoesBrutas
+  const transacoes = transacoesBrutas
       .map((transacao) => {
-        const data = normalizarData(transacao?.data, anoReferencia);
+        const data = normalizarData(transacao?.data, anoDe);
         const valor = Math.abs(normalizarValor(transacao?.valor));
         const descricao = normalizarEspacos(transacao?.descricao || '');
         const valorOriginal = normalizarEspacos(
@@ -783,8 +799,7 @@ const normalizarRespostaDaIA = (providerId, payload) => {
         transacao.descricao &&
         Number.isFinite(transacao.valor) &&
         transacao.valor > 0,
-      ),
-  );
+      );
 
   const validacao = validarTransacoesNormalizadas(transacoes);
   if (!validacao.valido) {
@@ -796,7 +811,7 @@ const normalizarRespostaDaIA = (providerId, payload) => {
   return {
     banco: json?.banco || inferirBanco(bruto),
     periodo: (() => {
-      const periodoNormalizado = normalizarPeriodo(json?.periodo, anoReferencia);
+      const periodoNormalizado = normalizarPeriodo(json?.periodo, anoDe);
       if (periodoNormalizado.inicio || periodoNormalizado.fim) return periodoNormalizado;
       return inferirPeriodoPorTransacoes(transacoes);
     })(),
@@ -902,8 +917,7 @@ const parsearEmLotes = async (provider, linhas) => {
     }
   }
 
-  const deduplicadas = deduplicarTransacoes(transacoes);
-  const validacao = validarTransacoesNormalizadas(deduplicadas);
+  const validacao = validarTransacoesNormalizadas(transacoes);
   if (!validacao.valido) {
     throw new Error(validacao.motivo);
   }
@@ -911,8 +925,8 @@ const parsearEmLotes = async (provider, linhas) => {
   return {
     banco: null,
     periodo: { inicio: null, fim: null },
-    transacoes: deduplicadas,
-    total_transacoes: deduplicadas.length,
+    transacoes,
+    total_transacoes: transacoes.length,
     observacoes: null,
   };
 };
@@ -953,6 +967,15 @@ const criarErroFinal = (erros) => {
   return new Error(
     traduzirMensagemErro(erroPrincipal) || 'Nao foi possivel retornar a analise da IA.',
   );
+};
+
+/** O dia e o mês são os que a IA leu; o ano, o do extrato inteiro. */
+const corrigirAnos = (resultado, anoDe) => {
+  if (!anoDe) return resultado;
+  const transacoes = resultado.transacoes.map((transacao) => ({
+    ...transacao, data: `${anoDe(Number(transacao.data.slice(5, 7)))}${transacao.data.slice(4)}`,
+  }));
+  return { ...resultado, transacoes, periodo: inferirPeriodoPorTransacoes(transacoes) };
 };
 
 const enriquecerObservacaoLocal = (observacaoAtual = '') => {
@@ -1001,7 +1024,7 @@ export const parseBankStatement = async (textoExtraido) => {
 
   if (resultado?.transacoes?.length) {
     return {
-      ...resultado,
+      ...corrigirAnos(resultado, resultadoLocal.anoDe),
       total_transacoes: resultado.transacoes.length,
     };
   }

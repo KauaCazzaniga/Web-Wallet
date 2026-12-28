@@ -100,11 +100,12 @@ const contarTentativa = async (user, prefixo) => {
     ));
 };
 
+/** Entrada vale 30 dias neste aparelho; depois, o site avisa e pede para entrar de novo. */
 const generateToken = (id) => {
     if (!process.env.JWT_SECRET) {
         throw new Error('JWT_SECRET não configurado. Defina a variável de ambiente antes de iniciar o servidor.');
     }
-    return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '1d' });
+    return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '30d' });
 };
 
 /** @returns {Promise<string>} o código a enviar */

@@ -5,7 +5,7 @@
 import { fmtCurrency, resolveCatDisplay } from '../components/dashboard/dashboardUtils';
 import { normalizarDescricao } from './categorizador';
 import { grupoDaCategoria, montarEhDe } from './mes';
-import { direcaoDe, ehDespesa, ehEstorno, ehReceita, ehTransferencia, rotuloTipo } from './movimentos';
+import { direcaoDe, ehDespesa, ehReceita, ehTransferencia, rotuloTipo } from './movimentos';
 import { dataCivil } from './transaction';
 
 const dataLocal = (dia) => { const [a, m, d] = dia.split('-').map(Number); return new Date(a, m - 1, d); };
@@ -74,6 +74,5 @@ export const valorComSinal = (l) => {
 /** Texto no lugar do botão de categoria: o que não é gasto não tem categoria para trocar. */
 export const notaDoTipo = (l) => {
   if (ehReceita(l)) return 'Receita';
-  if (ehEstorno(l)) return 'Estorno';
   return ehTransferencia(l) ? `${rotuloTipo(l)}, não conta` : '';
 };

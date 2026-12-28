@@ -37,7 +37,7 @@ const Incluir = styled.label`
  */
 export default function LinhaDoExtrato({ transacao, aoMudar, aoEscolherDestino }) {
   const { hiddenCatLabels = [] } = useFinance();
-  const { descricao, tipo, categoria, data, valor, incluir, duplicada, aprendida } = transacao;
+  const { descricao, tipo, categoria, data, valor, incluir, avisoDuplicata, aprendida } = transacao;
   const categorias = CATEGORIAS_IMPORTACAO.filter((c) => !hiddenCatLabels.includes(c));
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(data || '') ? diaPorExtenso(data, diaHoje()) : 'sem data';
 
@@ -49,7 +49,7 @@ export default function LinhaDoExtrato({ transacao, aoMudar, aoEscolherDestino }
           <strong>{descricao}</strong>
           <small>
             {tipo === 'receita' ? '+' : '−'} {fmtCurrency(valor)}, {dia}
-            {duplicada && <em>. Parece repetido</em>}
+            {avisoDuplicata && <em>. {avisoDuplicata}</em>}
             {aprendida && '. Categoria aprendida'}
           </small>
         </span>

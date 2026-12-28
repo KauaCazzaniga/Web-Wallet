@@ -8,9 +8,11 @@ import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';
 import Dialogo, { Acoes } from '../base/Dialogo';
+import Dinheiro from '../base/Dinheiro';
 import { Secao, Total } from '../base/Lista';
 import { Erro, Nota, TituloSecao } from '../base/Texto';
 import { salvarConfigInvestimento } from '../../services/investments';
+import { lerReais, paraCampo } from '../../utils/dinheiro';
 import { metaDoMes } from '../../utils/investimentos';
 import { fmtCurrency } from '../dashboard/dashboardUtils';
 
@@ -25,17 +27,19 @@ const Formulario = styled.form`
 `;
 
 function EditarMeta({ config, aoSalvar, aoFechar }) {
-  const [renda, setRenda] = useState(config.rendaMensal > 0 ? String(config.rendaMensal) : '');
+  const [renda, setRenda] = useState(config.rendaMensal > 0 ? paraCampo(config.rendaMensal) : '');
   const [percentual, setPercentual] = useState(Math.round((config.percentualSugestao ?? 0.1) * 100));
+  const [erro, setErro] = useState('');
   const [falha, setFalha] = useState('');
   const [salvando, setSalvando] = useState(false);
 
   const salvar = async (evento) => {
     evento.preventDefault();
+    if (renda.trim() && lerReais(renda) === null) { setErro('Escreva o valor assim: 1.234,56.'); return; }
     setSalvando(true);
     setFalha('');
     try {
-      aoSalvar(await salvarConfigInvestimento({ rendaMensal: Math.max(0, Number(renda) || 0), percentualSugestao: percentual / 100 }));
+      aoSalvar(await salvarConfigInvestimento({ rendaMensal: lerReais(renda) || 0, percentualSugestao: percentual / 100 }));
     } catch (e) {
       setFalha(e?.response?.data?.erro || 'Não foi possível salvar. Tente de novo.');
       setSalvando(false);
@@ -45,13 +49,13 @@ function EditarMeta({ config, aoSalvar, aoFechar }) {
   return (
     <Dialogo titulo="Sua meta do mês" aoFechar={aoFechar} bloqueado={salvando}>
       <Formulario noValidate onSubmit={salvar}>
-        <Campo rotulo="Sua renda por mês (R$)" dica="Só você vê a sua renda e a sua meta.">
-          <input autoFocus type="number" inputMode="decimal" min="0" step="0.01" placeholder="0,00" value={renda} onChange={(e) => setRenda(e.target.value)} />
+        <Campo rotulo="Sua renda por mês (R$)" dica="Só você vê a sua renda e a sua meta." erro={erro}>
+          <Dinheiro autoFocus value={renda} onChange={(e) => { setErro(''); setRenda(e.target.value); }} />
         </Campo>
         <Campo rotulo={`Quanto investir: ${percentual}% da renda`}>
           <input type="range" min="1" max="100" value={percentual} onChange={(e) => setPercentual(Number(e.target.value))} />
         </Campo>
-        <p style={{ margin: 0 }} aria-live="polite">Dá {fmtCurrency(metaDoMes(renda, percentual))} por mês.</p>
+        <p style={{ margin: 0 }} aria-live="polite">Dá {fmtCurrency(metaDoMes(lerReais(renda), percentual))} por mês.</p>
         {falha && <Erro role="alert">{falha}</Erro>}
         <Acoes>
           <Botao onClick={aoFechar} disabled={salvando}>Cancelar</Botao>

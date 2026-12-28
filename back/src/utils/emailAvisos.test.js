@@ -16,17 +16,23 @@ describe('CV-5: e-mail de vencimentos', () => {
     expect(assuntoDosVencimentos([{ ...luz, faltam: 0 }, iptu])).toBe('Luz vence hoje, e mais 1 vencimento');
     expect(assuntoDosVencimentos([iptu, luz, luz])).toBe('IPTU vence em 3 dias, e mais 2 vencimentos');
   });
+  it('o que venceu sem ser marcado como pago diz isso, e lembra que pode ser só marcar', () => {
+    expect(assuntoDosVencimentos([{ ...luz, faltam: -1 }, iptu])).toBe('Luz venceu ontem, e mais 1 vencimento');
+    expect(assuntoDosVencimentos([{ ...luz, faltam: -3 }])).toBe('Luz venceu há 3 dias');
+    expect(lido(emailDeVencimentos({ name: 'Ana', itens: [{ ...luz, faltam: -1 }] }))).toMatch(/Luz\|venceu ontem\|.*Se já pagou, é só marcar no calendário\./);
+    expect(lido(emailDeVencimentos({ name: 'Ana', itens: [luz] }))).not.toContain('Se já pagou');
+  });
   it('o painel traz a folhinha do dia, o nome da conta, quando vence e o valor', () => {
     expect(lido(emailDeVencimentos({ name: 'Ana Souza', itens: [luz] })))
       .toMatch(/\|mar\|10\|terça\|Luz\|vence amanhã\|R\$\s180,50\|Oi, Ana\. Esta conta está no mural da casa/);
   });
   it('os outros vencimentos vêm em lista, cada um com o dia; sem valor, nada no lugar dele', () => {
     const html = emailDeVencimentos({ name: 'Ana', itens: [luz, iptu, internet] });
-    expect(lido(html)).toMatch(/Também chegando\|mar\|12\|IPTU\|vence em 3 dias, quinta\|mar\|13\|Internet\|vence em 4 dias, sexta\|R\$\s119,90/);
+    expect(lido(html)).toMatch(/Também no mural\|mar\|12\|IPTU\|vence em 3 dias, quinta\|mar\|13\|Internet\|vence em 4 dias, sexta\|R\$\s119,90/);
     expect(html).not.toMatch(/null|undefined|NaN/);
   });
   it('um vencimento só não abre lista', () => {
-    expect(lido(emailDeVencimentos({ name: 'Ana', itens: [iptu] }))).not.toContain('Também chegando');
+    expect(lido(emailDeVencimentos({ name: 'Ana', itens: [iptu] }))).not.toContain('Também no mural');
   });
   it('a linha da prévia diz o dia e não leva valor: ela aparece na tela bloqueada', () => {
     const texto = previa(emailDeVencimentos({ name: 'Ana', itens: [luz, internet] }));

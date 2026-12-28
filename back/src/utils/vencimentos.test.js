@@ -36,8 +36,13 @@ describe('CV-5: avisos que já deviam ter saído', () => {
   it('recupera o aviso do dia em que a tarefa não rodou', () => {
     expect(avisosPendentes(unica({ avisos: [7] }), '2026-03-05')).toEqual([{ dia: '2026-03-10', dias: 7 }]);
   });
-  it('não avisa do que já passou, do que já foi pago nem de quem pediu silêncio', () => {
-    expect(avisosPendentes(unica(), '2026-03-11')).toEqual([]);
+  it('cobra uma vez, no dia seguinte, o que venceu sem ser marcado como pago', () => {
+    for (const hoje of ['2026-03-11', '2026-03-13']) expect(avisosPendentes(unica(), hoje)).toEqual([{ dia: '2026-03-10', dias: -1 }]);
+    expect(avisosPendentes(unica(), '2026-03-14')).toEqual([]);
+    expect(avisosPendentes(unica({ pagos: [{ dia: '2026-03-10' }] }), '2026-03-11')).toEqual([]);
+    expect(avisosPendentes(unica({ avisos: [] }), '2026-03-11')).toEqual([]);
+  });
+  it('não avisa do que já foi pago nem de quem pediu silêncio', () => {
     expect(avisosPendentes(unica({ pagos: [{ dia: '2026-03-10' }] }), '2026-03-10')).toEqual([]);
     expect(avisosPendentes(unica({ avisos: [] }), '2026-03-10')).toEqual([]);
   });

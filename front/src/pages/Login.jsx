@@ -14,7 +14,7 @@ import { destinoAposEntrar, receberConvite } from '../utils/convite';
 
 export default function Login() {
   const { state } = useLocation();
-  const { login, authenticated } = useContext(AuthContext);
+  const { login, authenticated, sessaoVencida } = useContext(AuthContext);
   const [email, setEmail] = useState(state?.email || '');
   const [senha, setSenha] = useState('');
   const [falha, setFalha] = useState(null); // { error, needsVerification }
@@ -37,6 +37,7 @@ export default function Login() {
     <Moldura titulo="Entrar">
       <TituloTela>Entrar</TituloTela>
       {state?.message && <p role="status">{state.message}</p>}
+      {sessaoVencida && !state?.message && <p role="status">Sua entrada neste aparelho terminou. Entre de novo para continuar.</p>}
       {temConvite && !state?.message && <p>Entre com o e-mail em que você recebeu o convite.</p>}
       <form onSubmit={entrar}>
         <CampoEmail valor={email} aoMudar={setEmail} />

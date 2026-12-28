@@ -202,6 +202,14 @@ describe('CV-5: e-mail diário', () => {
     await rodar();
     expect(enviar.mock.calls.map(([e]) => e.itens[0].faltam)).toEqual([1, 0]);
   });
+  it('no dia seguinte cobra o que ninguém marcou como pago, uma vez só', async () => {
+    await criar();
+    vi.setSystemTime(new Date('2026-03-11T10:20:00Z'));
+    await rodar();
+    vi.setSystemTime(new Date('2026-03-12T10:20:00Z'));
+    await rodar();
+    expect(enviar.mock.calls.map(([e]) => e.itens[0].faltam)).toEqual([-1]);
+  });
   it('quem falhou recebe na próxima vez, e a falha de uma pessoa não cala a outra', async () => {
     juntar(banco);
     await criar();

@@ -7,7 +7,7 @@
 
 const mongoose = require('mongoose');
 
-/** Despesa aceita os dois sentidos: com direção de entrada, é estorno de cartão (RP-20). */
+/** Despesa aceita os dois sentidos: com direção de entrada, é estorno de cartão ou devolução (RP-20). */
 const DIRECOES = { receita: ['entrada'], despesa: ['saida', 'entrada'] };
 
 const lancamentoSchema = new mongoose.Schema(
@@ -71,6 +71,9 @@ const lancamentoSchema = new mongoose.Schema(
             ),
             default: null,
         },
+
+        /** RP-21: do banco, com o mesmo valor, que a pessoa disse ser outro gasto. Só em manual e PDF. */
+        diferenteDe: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
 
         /** Exclusão feita pelo usuário. */
         deletadoEm: { type: Date, default: null },

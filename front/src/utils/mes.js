@@ -2,7 +2,7 @@
 // Responsabilidade: as contas da tela Mês. Quanto ainda dá para gastar, o que ainda vai cair, o que é
 //   da casa e o que é de cada pessoa, e o gasto por categoria.
 // Depende de: dashboard/dashboardUtils (regras do orçamento), utils/movimentos, utils/transaction,
-//   constants/gastosFixos
+//   utils/vencimentos, constants/gastosFixos
 
 import {
   LIMITE_DO_MES, ehCategoriaDeGasto, limitesOrcaveis, resolveCatDisplay, somarDespesasOrcaveis,
@@ -10,11 +10,11 @@ import {
 import { GASTOS_FIXOS_PREFIX } from '../constants/gastosFixos';
 import { ehDespesa, valorComoDespesa } from './movimentos';
 import { dataCivil } from './transaction';
+import { cobrancasEntre, diasEntre, limitesDoMes, recadosDoMes, resumirMural } from './vencimentos';
 
 const centavos = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const soma = (lista) => centavos(lista.reduce((total, v) => total + v, 0));
 const ultimoDiaDoMes = (mes) => { const [a, m] = mes.split('-').map(Number); return new Date(a, m, 0).getDate(); };
-const diasEntre = (de, ate) => Math.round((Date.parse(ate) - Date.parse(de)) / 86400000);
 
 /** Banco e loja demoram a lançar: por este tempo a cobrança vencida ainda é esperada. */
 export const DIAS_DE_TOLERANCIA = 5;
@@ -34,22 +34,30 @@ export const limiteDaCasa = (limites) => {
 
 // ── O que ainda vai cair ────────────────────────────────────────────────────
 
-const compactar = (texto) => String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const palavras = (texto) => String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]+/g) || [];
 
-/** Dia em que a assinatura cobra neste mês, ou null se não cobra. A API devolve a data já avançada. */
-const cobrancaNoMes = (assinatura, mes) => {
-  const proxima = dataCivil(assinatura.next_charge_date);
-  if (!proxima) return null;
-  if (assinatura.billing_cycle === 'anual' && proxima.slice(5, 7) !== mes.slice(5, 7)) return null;
-  const dia = Math.min(Number(proxima.slice(8, 10)), ultimoDiaDoMes(mes));
-  return `${mes}-${String(dia).padStart(2, '0')}`;
+/** Até este tamanho, o nome só vale como palavra inteira: "Max" não pode achar "Maxi Mercado". */
+const NOME_CURTO = 6;
+
+/** O nome aparece no texto, a partir do começo de uma palavra? O banco às vezes junta tudo: "PG *MUSICABOA". */
+const temNome = (texto, nome) => {
+  const procurado = palavras(nome).join('');
+  if (procurado.length < 3) return false;
+  const doTexto = palavras(texto);
+  return doTexto.some((_, i) => {
+    const resto = doTexto.slice(i);
+    if (procurado.length > NOME_CURTO) return resto.join('').startsWith(procurado);
+    return resto.some((__, j) => resto.slice(0, j + 1).join('') === procurado);
+  });
 };
+
+/** Reajuste e câmbio mudam o valor, mas não o dobram: outra compra na mesma loja não é a assinatura. */
+const valorProximo = (t, assinatura) => Math.abs(Number(t.valor) - Number(assinatura.valor)) <= Number(assinatura.valor) / 2;
 
 /** O lançamento é a cobrança desta assinatura? Pelo nome ou, se o banco usa outro, por valor e data. */
 const ehCobrancaDe = (assinatura, dia) => {
-  const nome = compactar(assinatura.nome);
   return (t) => {
-    if (nome.length >= 3 && compactar(t.descricao).includes(nome)) return true;
+    if (temNome(t.descricao, assinatura.nome) && valorProximo(t, assinatura)) return true;
     const data = dataCivil(t.data_hora);
     return centavos(t.valor) === centavos(assinatura.valor) && Boolean(data)
       && Math.abs(diasEntre(dia, data)) <= DIAS_DE_TOLERANCIA;
@@ -67,18 +75,18 @@ const ehCobrancaDe = (assinatura, dia) => {
  */
 export const assinaturasPrevistas = ({ assinaturas, transacoes, mes, hoje }) => {
   if (mes !== hoje.slice(0, 7)) return [];
-  const livres = (transacoes || []).filter(ehGasto);
+  const { de, ate } = limitesDoMes(mes);
+  // Estorno devolve dinheiro: não é cobrança.
+  const livres = (transacoes || []).filter((t) => ehGasto(t) && t.direcao !== 'entrada');
   const previstas = [];
   const candidatas = (assinaturas || []).filter((a) => a.status === 'ativo')
-    .map((a) => ({ a, dia: cobrancaNoMes(a, mes) })).filter(({ dia }) => dia);
+    .flatMap((a) => cobrancasEntre(a, de, ate).map((dia) => ({ a, dia })));
 
   for (const { a, dia } of candidatas) {
     // Cada lançamento paga uma assinatura só: duas do mesmo valor não somem com uma cobrança.
     const cobranca = livres.findIndex(ehCobrancaDe(a, dia));
     if (cobranca >= 0) { livres.splice(cobranca, 1); continue; }
-    const criada = dataCivil(a.createdAt);
-    const passou = diasEntre(dia, hoje) > DIAS_DE_TOLERANCIA || (dia < hoje && criada && criada > dia);
-    if (!passou) previstas.push({ id: a._id, nome: a.nome, valor: centavos(a.valor), dia, usuario_id: a.usuario_id });
+    if (diasEntre(dia, hoje) <= DIAS_DE_TOLERANCIA) previstas.push({ id: a._id, nome: a.nome, valor: centavos(a.valor), dia, usuario_id: a.usuario_id });
   }
   return previstas.sort((x, y) => x.dia.localeCompare(y.dia));
 };
@@ -101,6 +109,19 @@ export const quantoDaParaGastar = ({ transacoes, limites, previstas = [], mes, h
     // Para baixo: gastar isso todo dia nunca pode passar do que resta.
     porDia: resta > 0 && diasRestantes ? Math.floor((resta / diasRestantes) * 100) / 100 : null,
   };
+};
+
+/**
+ * Quanto sobra se as contas do mural que ainda não foram marcadas como pagas forem reservadas. É uma leitura à
+ * parte: vencimento é lembrete (CV-1), então não muda o quanto dá para gastar.
+ * @param {{ resta: number|null, vencimentos: object[]|null, mes: string, hoje: string }} p
+ * @returns {{ reservado: number, sobra: number, semValor: number }|null} null sem limite, fora do mês atual ou
+ *   sem conta com valor em aberto
+ */
+export const reservarMural = ({ resta, vencimentos, mes, hoje }) => {
+  if (resta === null || !vencimentos || mes !== hoje.slice(0, 7)) return null;
+  const { valor, semValor } = resumirMural(recadosDoMes(vencimentos, mes, hoje));
+  return valor > 0 ? { reservado: valor, sobra: centavos(resta - valor), semValor } : null;
 };
 
 // ── De quem é ───────────────────────────────────────────────────────────────

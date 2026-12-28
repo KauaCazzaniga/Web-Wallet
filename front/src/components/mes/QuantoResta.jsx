@@ -3,6 +3,7 @@
 //   barra do limite, dividida por pessoa, com o que ainda vai cair hachurado.
 // Depende de: utils/mes (contas prontas), utils/pessoas, components/base
 
+import { Link } from 'react-router-dom';
 import styled, { keyframes } from 'styled-components';
 import Botao from '../base/Botao';
 import { marcaTexto } from '../../motion/efeitos';
@@ -62,9 +63,10 @@ const ValorGrande = ({ valor, alerta }) => {
  * @param {object} props.conta        - de `quantoDaParaGastar`
  * @param {Record<string, number>} props.pago - de `dividirGastos`
  * @param {object[]} props.pessoas
+ * @param {object|null} props.mural    - de `reservarMural`
  * @param {() => void} props.aoDefinirLimite
  */
-export default function QuantoResta({ conta, pago, pessoas, mes, hoje, aoDefinirLimite }) {
+export default function QuantoResta({ conta, pago, pessoas, mes, hoje, mural, aoDefinirLimite }) {
   const { limite, gasto, previsto, porDia, ultimoDia } = conta;
   const dois = pessoas.length > 1;
   const { frase, valor, tom } = fraseDoMes({ conta, mes, hoje, dois });
@@ -78,6 +80,13 @@ export default function QuantoResta({ conta, pago, pessoas, mes, hoje, aoDefinir
       <Frase>{frase} <ValorGrande valor={valor} alerta={tom === 'alerta'} /></Frase>
       {porDia !== null && (
         <p><PorDia>{fmtCurrency(porDia)}</PorDia> por dia até {diaDaSemana(ultimoDia)}, dia {Number(ultimoDia.slice(8))}</p>
+      )}
+      {mural && (
+        <p>
+          Reservando <strong>{fmtCurrency(mural.reservado)}</strong> das <Link to="/calendario">contas do mural</Link> ainda não marcadas como
+          pagas, {mural.sobra < 0 ? 'faltam' : 'sobram'} <strong>{fmtCurrency(Math.abs(mural.sobra))}</strong>.
+          {mural.semValor > 0 && ` ${mural.semValor === 1 ? 'Uma conta sem valor ficou de fora.' : `${mural.semValor} contas sem valor ficaram de fora.`}`}
+        </p>
       )}
       {ehFuturo && <p>São as compras parceladas que já estão certas no cartão. O resto do mês ainda não aconteceu.</p>}
       {limite === null && !ehFuturo && (

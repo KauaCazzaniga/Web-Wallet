@@ -1,12 +1,13 @@
 // Serviço: extratos
 // Responsabilidade: extrato de cada mês, com um cache único para todas as telas (Mês,
 //   Lançamentos, Relatórios, Investimentos e Configurações). Pedidos iguais em andamento são compartilhados.
-// Depende de: api.js
+// Depende de: api.js, utils/sessao
 //
 // O cache pertence a quem está logado: trocar o token descarta tudo. Falha nunca é guardada nem vira
 // mês vazio: quem chama recebe o erro e decide o que mostrar.
 
 import api from './api';
+import { lerToken } from '../utils/sessao';
 
 const VALIDADE_MS = 5 * 60 * 1000;
 
@@ -27,7 +28,7 @@ export const esquecerExtratos = () => {
 };
 
 const conferirDono = () => {
-  const token = localStorage.getItem('@WebWallet:token');
+  const token = lerToken();
   if (token === dono) return;
   esquecerExtratos();
   dono = token;

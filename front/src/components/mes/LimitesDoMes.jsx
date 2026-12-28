@@ -8,11 +8,13 @@ import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';
 import Dialogo, { Acoes } from '../base/Dialogo';
+import Dinheiro from '../base/Dinheiro';
 import { Erro, Nota } from '../base/Texto';
 import { useFinance } from '../../context/FinanceContext';
 import { useAviso } from '../../contexts/AvisoContext';
 import { GASTOS_FIXOS_PREFIX } from '../../constants/gastosFixos';
-import { combinarLimites, salvarLimites } from '../../services/metas';
+import { combinarLimites, mudancasDeLimites, salvarLimites } from '../../services/metas';
+import { lerReais, paraCampo } from '../../utils/dinheiro';
 import { nomeDoMes } from '../../utils/mes';
 import { LIMITE_DO_MES, diaHoje, ehCategoriaDeGasto, fmtCurrency, limitesOrcaveis, resolveCatDisplay } from '../dashboard/dashboardUtils';
 
@@ -27,6 +29,7 @@ export default function LimitesDoMes({ mes, limites, dois, aoFechar }) {
   const { visibleCats, visibleGastosFix } = useFinance();
   const { avisar } = useAviso();
   const [edicoes, setEdicoes] = useState({});
+  const [erros, setErros] = useState({});
   const [salvando, setSalvando] = useState(false);
   const [falha, setFalha] = useState('');
 
@@ -42,17 +45,19 @@ export default function LimitesDoMes({ mes, limites, dois, aoFechar }) {
   const soma = Object.values(limitesOrcaveis(combinados)).reduce((t, v) => t + v, 0);
   const total = combinados[LIMITE_DO_MES];
   const campo = (chave) => ({
-    type: 'number', inputMode: 'decimal', min: '0', step: '0.01', placeholder: 'Sem limite',
-    value: edicoes[chave] ?? limites?.[chave] ?? '',
-    onChange: (e) => setEdicoes({ ...edicoes, [chave]: e.target.value }),
+    placeholder: 'Sem limite', value: edicoes[chave] ?? paraCampo(limites?.[chave]),
+    onChange: (e) => { setErros({ ...erros, [chave]: undefined }); setEdicoes({ ...edicoes, [chave]: e.target.value }); },
   });
 
   const salvar = async (evento) => {
     evento.preventDefault();
+    const ilegiveis = Object.entries(edicoes).filter(([, texto]) => texto.trim() && lerReais(texto) === null);
+    setErros(Object.fromEntries(ilegiveis.map(([chave]) => [chave, 'Escreva o valor assim: 1.234,56.'])));
     setFalha('');
+    if (ilegiveis.length) return;
     setSalvando(true);
     try {
-      await salvarLimites(mes, combinados);
+      await salvarLimites(mes, mudancasDeLimites(limites, edicoes));
       avisar('Limites salvos.');
       aoFechar();
     } catch (erro) {
@@ -69,10 +74,10 @@ export default function LimitesDoMes({ mes, limites, dois, aoFechar }) {
         </Nota>
         <Grade>
           <Campo
-            rotulo="Limite do mês (R$)"
+            rotulo="Limite do mês (R$)" erro={erros[LIMITE_DO_MES]}
             dica={!total && soma > 0 ? `Sem valor aqui, vale a soma das categorias: ${fmtCurrency(soma)}.` : 'Tudo o que pode sair no mês, somando todas as categorias.'}
           >
-            <input autoFocus {...campo(LIMITE_DO_MES)} />
+            <Dinheiro autoFocus {...campo(LIMITE_DO_MES)} />
           </Campo>
         </Grade>
         <Parte>Por categoria</Parte>
@@ -82,7 +87,7 @@ export default function LimitesDoMes({ mes, limites, dois, aoFechar }) {
             : soma > 0 ? `As categorias somam ${fmtCurrency(soma)}.` : 'Se quiser, dê um limite só para o que importa acompanhar.'}
         </Nota>
         <Grade>
-          {comuns.map((c) => <Campo key={c} rotulo={resolveCatDisplay(c).label}><input {...campo(c)} /></Campo>)}
+          {comuns.map((c) => <Campo key={c} rotulo={resolveCatDisplay(c).label} erro={erros[c]}><Dinheiro {...campo(c)} /></Campo>)}
         </Grade>
         {falha && <Erro role="alert">{falha}</Erro>}
         <Acoes>

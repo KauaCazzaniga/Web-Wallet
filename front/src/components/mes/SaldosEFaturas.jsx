@@ -29,6 +29,11 @@ const nomeDaConta = (c) => [c.tipo === 'cartao' ? 'Cartão' : c.tipo === 'poupan
 const Cartao = ({ cartao }) => {
   const { fatura, saldo } = cartao;
   if (!fatura) return <><Valor>{fmtCurrency(saldo)}</Valor><small>limite usado</small></>;
+  if (fatura.pago > 0) {
+    return fatura.valor > 0
+      ? <><Valor>{fmtCurrency(fatura.valor)}</Valor><small>de {fmtCurrency(fatura.total)}, já pagos {fmtCurrency(fatura.pago)}</small></>
+      : <><Valor>Paga</Valor><small>{fmtCurrency(fatura.pago)}</small></>;
+  }
   return <><Valor>{fmtCurrency(fatura.valor)}</Valor>{fatura.futuras > 0 && <small>+ {fmtCurrency(fatura.futuras)} depois</small>}</>;
 };
 
@@ -41,9 +46,12 @@ export default function SaldosEFaturas({ banco, ehDe }) {
   const { pessoaDe } = useEspaco();
   const { contas, carregandoContas, erroContas, recarregarContas, conexoes, sincronizando, mensagem, sincronizarAgora } = banco;
   const { bancarias, cartoes, disponivel, faturas, temRepetida } = resumirContas(contas, ehDe);
-  const comProblema = conexoes.filter((c) => c.erro || c.status === 'atencao');
+  // Com bancos dos dois, o nome do banco não basta: os dois podem ter o mesmo.
+  const dosDois = new Set(conexoes.map((c) => c.usuario_id)).size > 1;
+  const nomeados = conexoes.map((c) => ({ ...c, nome: dosDois ? `${c.nome} de ${pessoaDe(c.usuario_id).curto}` : c.nome }));
+  const comProblema = nomeados.filter((c) => c.erro || c.status === 'atencao');
   // Banco a banco: "atualizado hoje" não pode esconder um que está parado há dias.
-  const idade = resumirIdadeDosDados(conexoes);
+  const idade = resumirIdadeDosDados(nomeados);
 
   return (
     <>

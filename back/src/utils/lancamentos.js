@@ -78,7 +78,7 @@ const direcaoDoTipo = (tipo) => (tipo === 'receita' ? 'entrada' : 'saida');
 const tipoDoBanco = (direcao, doCartao) => (doCartao ? 'despesa' : tipoDaDirecao(direcao));
 
 /**
- * RP-20: quanto um lançamento pesa nas despesas, com sinal. Estorno de cartão abate. Toda soma de
+ * RP-20: quanto um lançamento pesa nas despesas, com sinal. Estorno e devolução abatem. Toda soma de
  * gasto passa por aqui; a regra gêmea do frontend é `utils/movimentos.valorComoDespesa`.
  */
 const valorComoDespesa = ({ tipo, direcao, valor }) => {
@@ -92,12 +92,12 @@ const ehCategoriaDeTransferencia = (categoria) =>
 
 /**
  * RP-10: entrada manual com categoria de transferência é gravada como transferência, com a
- * direção derivada do tipo informado.
+ * direção derivada do tipo informado. Despesa que entra é a devolução de um gasto (RP-20).
  */
-const normalizarMovimento = ({ tipo, categoria }) => ({
-    tipo: ehCategoriaDeTransferencia(categoria) ? 'transferencia' : tipo,
-    direcao: direcaoDoTipo(tipo),
-});
+const normalizarMovimento = ({ tipo, categoria, direcao }) => {
+    if (ehCategoriaDeTransferencia(categoria)) return { tipo: 'transferencia', direcao: direcaoDoTipo(tipo) };
+    return { tipo, direcao: tipo === 'despesa' && direcao === 'entrada' ? 'entrada' : direcaoDoTipo(tipo) };
+};
 
 /**
  * Tipo, direção e categoria resultantes de uma edição do usuário.
@@ -105,6 +105,8 @@ const normalizarMovimento = ({ tipo, categoria }) => ({
  * - `transferencia` mantém a direção atual, a menos que outra seja pedida.
  * - Sair de transferência deriva o tipo da direção: o dinheiro entrou ou saiu, e isso é fato.
  * - Sem trocar o tipo, a direção fica: editar a categoria de um estorno não o transforma em gasto.
+ * - Despesa com direção pedida é a pessoa marcando, ou desmarcando, a devolução de um gasto (RP-20). No que veio
+ *   do banco o sentido do dinheiro é fato: só vale se for o que já é.
  * - Categoria de transferência leva o tipo junto (RP-10), exceto quando o usuário pede só para
  *   deixar de ser transferência: aí é a categoria que muda, para a sugerida.
  * - Vinculado a um destino é sempre transferência; virar despesa contaria o aporte como gasto.
@@ -123,9 +125,12 @@ const resolverEdicaoDeTipo = (atual, pedido, sugerir) => {
     let { direcao } = atual;
     let categoria = pedido.categoria ?? atual.categoria;
 
+    const direcaoValida = atual.origem !== 'pluggy' || pedido.direcao === atual.direcao;
+    if (pedido.tipo === 'despesa' && pedido.direcao && direcaoValida) direcao = pedido.direcao;
     // `bruto.fatura` só existe em lançamento de cartão.
-    if (pediuSair) tipo = tipoDoBanco(direcao, Boolean(atual.bruto?.fatura));
+    else if (pediuSair) tipo = tipoDoBanco(direcao, Boolean(atual.bruto?.fatura));
     else if (tipo === 'transferencia') direcao = pedido.direcao ?? direcao;
+    else if (atual.bruto?.fatura) tipo = 'despesa'; // no cartão não existe receita
     else if (tipo !== atual.tipo) direcao = direcaoDoTipo(tipo);
 
     if (atual.investimentoRef?.destinoId) {

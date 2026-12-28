@@ -55,7 +55,8 @@ const Rotulo = styled.span`
   @media (max-width: 760px) { position: static; order: 1; padding: 0; text-align: left; white-space: nowrap; }
 `;
 const Pilha = styled.span`
-  display: flex; flex-direction: column-reverse; gap: 2px; width: min(44px, 62%); height: calc(var(--parte) * 1%); min-height: ${(p) => (p.$vazia ? 0 : '3px')};
+  /* Sem encolher: o valor em cima ocupa espaço, e a coluna mais alta ficava do tamanho das outras. */
+  flex-shrink: 0; display: flex; flex-direction: column-reverse; gap: 2px; width: min(44px, 62%); height: calc(var(--parte) * 1%); min-height: ${(p) => (p.$vazia ? 0 : '3px')};
   border-radius: 5px 5px 0 0; overflow: hidden; transform-origin: bottom; animation: ${subir} ${DUR_CSS.slow} ${EASE_CSS.out};
   i { min-height: 0; min-width: 0; }
   @media (max-width: 760px) {

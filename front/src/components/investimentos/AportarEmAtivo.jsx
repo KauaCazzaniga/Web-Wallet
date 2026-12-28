@@ -7,8 +7,10 @@ import { useState } from 'react';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';
 import Dialogo, { Acoes } from '../base/Dialogo';
+import Dinheiro from '../base/Dinheiro';
 import { Erro, Nota } from '../base/Texto';
 import { aportarAtivo } from '../../services/investments';
+import { erroDeValor, lerReais } from '../../utils/dinheiro';
 
 export default function AportarEmAtivo({ ativo, aoSalvar, aoFechar }) {
   const [valor, setValor] = useState('');
@@ -18,11 +20,11 @@ export default function AportarEmAtivo({ ativo, aoSalvar, aoFechar }) {
 
   const salvar = async (evento) => {
     evento.preventDefault();
-    if (!(Number(valor) > 0)) { setErro('Digite um valor maior que zero.'); return; }
+    if (erroDeValor(valor)) { setErro(erroDeValor(valor)); return; }
     setSalvando(true);
     setFalha('');
     try {
-      aoSalvar(await aportarAtivo(ativo.id, Number(valor)));
+      aoSalvar(await aportarAtivo(ativo.id, lerReais(valor)));
     } catch (e) {
       setFalha(e?.response?.data?.erro || 'Não foi possível registrar o aporte. Tente de novo.');
       setSalvando(false);
@@ -33,7 +35,7 @@ export default function AportarEmAtivo({ ativo, aoSalvar, aoFechar }) {
     <Dialogo titulo={`Aportar em ${ativo.nome}`} aoFechar={aoFechar} bloqueado={salvando}>
       <form noValidate onSubmit={salvar} style={{ display: 'grid', gap: 16 }}>
         <Campo rotulo="Valor (R$)" erro={erro}>
-          <input autoFocus type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0,00" value={valor} onChange={(e) => { setErro(''); setValor(e.target.value); }} />
+          <Dinheiro autoFocus value={valor} onChange={(e) => { setErro(''); setValor(e.target.value); }} />
         </Campo>
         <Nota>Entra nos lançamentos deste mês como transferência: não conta como gasto.</Nota>
         {falha && <Erro role="alert">{falha}</Erro>}

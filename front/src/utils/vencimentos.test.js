@@ -55,6 +55,11 @@ describe('o que mais cai no mês', () => {
     expect(cair()).toEqual(['Fatura Banco Azul 2026-03-15', 'Música 2026-03-20']);
     expect(cair({ mes: '2026-04' })).toEqual(['Música 2026-04-20']);
   });
+  it('a assinatura conta da data informada: dia 31 não vira 28, e a que ainda não começou não aparece', () => {
+    const fim = { ...assinatura, next_charge_date: '2026-03-31T00:00:00.000Z', cobra_desde: '2026-01-31T00:00:00.000Z' };
+    expect(cair({ assinaturas: [fim], contas: [] })).toEqual(['Música 2026-03-31']);
+    expect(cair({ assinaturas: [{ ...assinatura, cobra_desde: '2026-05-20', next_charge_date: '2026-05-20' }], contas: [], mes: '2026-04' })).toEqual([]);
+  });
   it('não promete o que já passou, a pausada, nem fatura zerada', () => {
     expect(cair({ hoje: '2026-03-21' })).toEqual([]);
     expect(cair({ assinaturas: [{ ...assinatura, status: 'pausado' }], contas: [{ ...cartao, fatura: { ...cartao.fatura, valor: 0 } }] })).toEqual([]);

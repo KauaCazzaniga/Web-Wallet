@@ -30,7 +30,7 @@ function Endereco() {
 export const renderizar = (tela, { rota = '/', auth = {} } = {}) => render(
   <MemoryRouter initialEntries={[rota]}>
     <ThemeProvider>
-      <AuthContext.Provider value={{ user: { _id: ANA.id, name: ANA.nome, email: ANA.email }, authenticated: true, loading: false, logout: vi.fn(), ...auth }}>
+      <AuthContext.Provider value={{ user: { _id: ANA.id, name: ANA.nome, email: ANA.email }, authenticated: true, logout: vi.fn(), ...auth }}>
         <FinanceProvider userKey="ana">
           <EspacoProvider>
             <AvisoProvider>{tela}<Endereco /></AvisoProvider>

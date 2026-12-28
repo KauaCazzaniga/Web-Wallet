@@ -58,7 +58,7 @@ export default function SeusAvisos() {
   return (
     <Painel aria-labelledby="seus-avisos">
       <TituloSecao id="seus-avisos">Os seus avisos</TituloSecao>
-      <Nota>Cada um escolhe os seus. Saem de manhã, nos dias marcados em cada vencimento.</Nota>
+      <Nota>Cada um escolhe os seus. Saem de manhã, nos dias marcados em cada vencimento, e no dia seguinte se ele venceu sem ser marcado como pago.</Nota>
       {falhou && <AvisoFalha onTentar={carregar}>Não foi possível carregar os seus avisos.</AvisoFalha>}
       {avisos && (
         <Linhas>

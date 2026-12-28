@@ -47,6 +47,15 @@ describe('EditarLancamento', () => {
     expect(aoSalvar).toHaveBeenCalledWith({ tipo: 'despesa', categoria: 'Outros' });
   });
 
+  it('o dinheiro que voltou é marcado como devolução, com a categoria do gasto', async () => {
+    const { user, aoSalvar } = montar({ ...compra, tipo: 'receita', direcao: 'entrada', categoria: 'Outros' });
+    await user.selectOptions(screen.getByLabelText('Tipo'), 'Devolução de um gasto');
+    expect(screen.getByText('Diminui o gasto da categoria, no mês em que o dinheiro voltou.')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Categoria'), 'Lazer');
+    await salvar(user);
+    expect(aoSalvar).toHaveBeenCalledWith({ tipo: 'despesa', direcao: 'entrada', categoria: 'Lazer' });
+  });
+
   it('salvar sem mudar nada apenas fecha', async () => {
     const { user, aoSalvar, aoFechar } = montar();
     await salvar(user);

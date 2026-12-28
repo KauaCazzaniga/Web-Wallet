@@ -128,7 +128,7 @@ describe('status das conexões', () => {
     const { _body } = await status();
     expect(_body.precisaSincronizar).toBe(true);
     expect(_body.conexoes).toHaveLength(2);
-    expect(Object.keys(_body.conexoes[0]).sort()).toEqual(['dadosDe', 'erro', 'id', 'nome', 'status', 'ultimaSincronizacao']);
+    expect(Object.keys(_body.conexoes[0]).sort()).toEqual(['dadosDe', 'erro', 'id', 'nome', 'status', 'ultimaSincronizacao', 'usuario_id']);
     expect(_body.conexoes[0].status).toBe('nunca');
     expect(JSON.stringify(_body)).not.toContain('item-1');
   });
@@ -444,7 +444,7 @@ describe('GET /contas', () => {
       await sincronizar();
       const corpo = await listar();
       expect(corpo.totalFaturas).toBe(100);
-      expect(corpo.contas[0]).toMatchObject({ saldo: 250, fatura: { vencimento: '2027-01-10', valor: 100, futuras: 150 } });
+      expect(corpo.contas[0]).toMatchObject({ saldo: 250, fatura: { vencimento: '2027-01-10', valor: 100, total: 100, pago: 0, futuras: 150 } });
 
       // Excluir do app não cancela a cobrança: a fatura continua a do banco.
       lancamentos().find((l) => l.idExterno === 'c1').deletadoEm = new Date();

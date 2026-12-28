@@ -61,3 +61,21 @@ describe('normalizeApiBaseUrl', () => {
         expect(normalizeApiBaseUrl('//meu-host/api/')).toBe('//meu-host/api');
     });
 });
+
+describe('entrada recusada', () => {
+    it('401 avisa que a entrada terminou, também na leitura por IA; outra falha não', async () => {
+        const { default: api } = await import('./api');
+        const { aoPerderSessao } = await import('../utils/sessao');
+        localStorage.setItem('@WebWallet:token', 'meu');
+        const avisar = vi.fn();
+        const parar = aoPerderSessao(avisar);
+        const responder = (status) => (config) => Promise.reject(Object.assign(new Error('x'), { config, response: { status } }));
+
+        await expect(api.get('/contas', { adapter: responder(502) })).rejects.toThrow();
+        expect(avisar).not.toHaveBeenCalled();
+        await expect(api.post('/ai/groq', {}, { adapter: responder(401) })).rejects.toThrow();
+        expect(avisar).toHaveBeenCalledTimes(1);
+        parar();
+        localStorage.clear();
+    });
+});

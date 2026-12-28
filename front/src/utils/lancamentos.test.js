@@ -54,6 +54,6 @@ describe('valor e nota', () => {
   });
   it('explica o que não é gasto', () => {
     expect([l({}), l({ direcao: 'entrada' }), l({ tipo: 'receita' }), l({ tipo: 'transferencia' })].map(notaDoTipo))
-      .toEqual(['', 'Estorno', 'Receita', 'Transferência enviada, não conta']);
+      .toEqual(['', '', 'Receita', 'Transferência enviada, não conta']);
   });
 });

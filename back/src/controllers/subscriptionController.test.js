@@ -35,6 +35,7 @@ describe('RP-14 — assinaturas', () => {
     const { _body } = await chamar('listar');
     expect(_body.map((s) => [s.nome, dia(s.next_charge_date)])).toEqual([['Seguro', '2026-12-28'], ['Netflix', '2027-01-05']]);
     expect(dia(banco.docs(Subscription)[0].next_charge_date)).toBe('2026-10-05');
+    expect(_body.map((s) => dia(s.cobra_desde))).toEqual(['2026-12-28', '2026-10-05']); // a informada, para contar os meses
   });
 
   it('não existe mais rota para lançar cobrança', () => {

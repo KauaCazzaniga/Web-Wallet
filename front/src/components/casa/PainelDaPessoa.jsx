@@ -22,10 +22,13 @@ const Nome = styled(TituloSecao)`
 `;
 const Aviso = styled.p`&& { margin: var(--e2) 0 0; font-size: var(--t-mini); font-weight: 700; color: var(--negativo); }`;
 
+const faturaDe = ({ valor, pago, vencimento }) => (pago > 0 && !valor
+  ? `fatura de ${fmtCurrency(pago)} paga`
+  : `fatura de ${fmtCurrency(valor)}, vence em ${diaPorExtenso(vencimento, diaHoje())}`);
 const detalheDe = (c) => {
   const tipo = c.tipo === 'cartao' ? 'Cartão' : c.tipo === 'poupanca' ? 'Poupança' : 'Conta';
   const valor = c.tipo === 'cartao'
-    ? (c.fatura ? `fatura de ${fmtCurrency(c.fatura.valor)}, vence em ${diaPorExtenso(c.fatura.vencimento, diaHoje())}` : '')
+    ? (c.fatura ? faturaDe(c.fatura) : '')
     : fmtCurrency(c.saldo);
   return [`${tipo}${c.numeroFinal ? ` ••${c.numeroFinal}` : ''}`, valor].filter(Boolean).join(', ');
 };

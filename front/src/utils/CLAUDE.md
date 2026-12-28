@@ -12,11 +12,12 @@ receita, é despesa": é assim que transferência vira gasto.
 | Export | Descrição |
 |--------|-----------|
 | `ehReceita` / `ehDespesa` / `ehTransferencia` | Teste do `tipo` |
-| `ehEstorno(tx)` | Despesa que entra: devolução no cartão (RP-20) |
+| `ehEstorno(tx)` | Despesa que entra: devolução de um gasto (RP-20), do cartão ou marcada pela pessoa |
+| `TIPO_DEVOLUCAO` / `movimentoDoTipo(tipo)` | O tipo dos formulários e os campos que ele vira na API |
 | `valorComoDespesa(tx)` | Peso nas despesas, **com sinal**: estorno abate. Toda soma de gasto usa esta função, nunca `tx.valor` |
 | `direcaoDe(tx)` | `'entrada'`, `'saida'` ou `null`; dado antigo sem `direcao` deriva do tipo |
 | `calcularTotais(txs)` | `{ receitas, despesas, resultado }`, sem transferências |
-| `rotuloTipo(tx)` | Receita, Despesa, Estorno, Aporte, Resgate, Transferência enviada/recebida |
+| `rotuloTipo(tx)` | Receita, Despesa, Devolução, Aporte, Resgate, Transferência enviada/recebida |
 | `CATEGORIA_TRANSFERENCIA` | `'Transferência'` |
 
 ### `mes.js`
@@ -26,7 +27,8 @@ As contas da tela Mês, todas puras.
 | Export | Regra |
 |--------|-------|
 | `limiteDaCasa(limites)` | O limite único do mês; sem ele, a soma dos limites por categoria; `null` sem nenhum |
-| `assinaturasPrevistas(...)` | Ativas que ainda vão cair **neste** mês. A que já caiu (pelo nome, ou por valor igual a até 5 dias) sai da lista, e cada lançamento paga uma assinatura só |
+| `assinaturasPrevistas(...)` | Ativas que ainda vão cair **neste** mês, nunca antes de `cobra_desde`. A que já caiu (pelo nome com valor próximo, ou por valor igual a até 5 dias) sai da lista, e cada lançamento paga uma assinatura só. Nome curto casa só como palavra inteira ("Max" não é "Maxi") |
+| `reservarMural(...)` | O que sobra guardando as contas do mural ainda não pagas até o fim do mês. Lembrete não vira gasto (CV-1) |
 | `quantoDaParaGastar(...)` | `limite − gasto − previsto`; `porDia` arredonda para baixo e só existe no mês atual com sobra |
 | `montarEhDaCasa(contas)` | **É da casa:** gasto fixo, categoria `Casa` e tudo que sai de conta conjunta. A tela explica isso em uma frase |
 | `montarEhDe(pessoaId, contas)` | Filtro por pessoa; conta conjunta é das duas (EC-5) |
@@ -38,7 +40,7 @@ Com filtro por pessoa, a tela não compara com o limite: ele é da casa.
 
 ### `assinaturas.js`
 
-`resumirAssinaturas` (por mês, por ano e por pessoa, só ativas), `custoPorMes` (anual / 12), `categoriaPeloNome` e
+As datas de cobrança são de `vencimentos.cobrancasEntre`. `resumirAssinaturas` (por mês, por ano e por pessoa, só ativas), `custoPorMes` (anual / 12), `categoriaPeloNome` e
 `tipoDoServico`.
 
 ### `vencimentos.js`
@@ -47,6 +49,16 @@ O calendário inteiro em funções puras: `ocorrencias` (dias em que cai, CV-3),
 os sem valor à parte), `tambemCaem` (assinaturas e faturas), `semanasDoMes`, `quandoVence` e `descreverAvisos`.
 **`ocorrencias` tem uma gêmea em `back/src/utils/vencimentos.js`**, que decide e-mail e iPhone: as duas mudam juntas, e as suítes
 usam os mesmos casos.
+
+### `dinheiro.js`
+
+`lerReais` (texto → número, com **ponto de milhar**: "7.000" são sete mil), `paraCampo` e `erroDeValor`. Todo campo de valor usa
+`components/base/Dinheiro`, que é texto com teclado de número: `type="number"` lia "7.000" como 7.
+
+### `sessao.js`
+
+A entrada guardada no aparelho: `lerSessao`, `guardarSessao`, `apagarSessao`, `tokenVencido` e `aoPerderSessao`. Fica fora de
+`services/api` porque as telas também a usam, e os testes trocam aquele módulo inteiro.
 
 ### `encontro.js`
 
@@ -81,16 +93,17 @@ pendente depois do login ou à rota pedida.
 
 Regras do modal de edição: `tiposPermitidos` (o sentido do dinheiro de lançamento do banco é
 fixo), `aplicarTipo`/`aplicarCategoria` (tipo e categoria se acompanham, RP-10) e
-`montarAlteracoes` (só os campos que mudaram, RP-7).
+`montarAlteracoes` (só os campos que mudaram, RP-7). O que entrou pode ser devolução de um gasto; no cartão, nunca receita.
 
 ### `duplicatas.js`
 
 `marcarDuplicatas(doPdf, jaLancadas, chavesImportadas)`: dia, valor e direção iguais, contando um para um
-contra lançamentos de qualquer origem. Dois cafés de mesmo valor no dia, com um já lançado, marcam um só.
+contra lançamentos de qualquer origem. Dois cafés de mesmo valor no dia, com um já lançado, marcam um só. Linha igual a outra do
+mesmo arquivo também vem desmarcada, com outro motivo em `avisoDuplicata`.
 
 ### `contas.js`
 
-`rotuloConta` ("Nome ••1234"), `separarContas`, `resumirContas` (disponível e faturas, sem somar os dois), `formatarMomento` e `resumirSincronizacao`
+`bancosParados` (2 dias ou mais sem novidade), `rotuloConta` ("Nome ••1234"), `separarContas`, `resumirContas` (disponível e faturas, sem somar os dois), `formatarMomento` e `resumirSincronizacao`
 (mensagem única para o resultado de várias conexões).
 
 ### `carregarPagina.js`
@@ -128,6 +141,12 @@ Lê o texto do extrato: primeiro o parser local; a IA só entra quando ele não 
 Fluxo da IA: até 120 linhas = 1 chamada; acima disso, lotes de 90 (no Gemini, 600 ms entre eles).
 Gemini com 503 tenta mais uma vez; qualquer outra falha passa ao próximo. Se todos falharem, vale o que o parser
 local achou; sem nada, mensagem amigável.
+
+**Compras iguais no mesmo dia são duas.** O parser não tira linha repetida: quem aponta é `marcarDuplicatas`, e a pessoa decide.
+
+**Ano.** Extrato que escreve só "28/12" e "03/01" passa por `descobrirAnos`: na virada, cada mês fica no seu ano. A referência é a
+maior data completa do texto que não esteja no futuro. Vale também para a leitura por IA, que recebe só as linhas e não teria de onde
+tirar o ano.
 
 **Corte de seção (Santander).** `construirBlocosTransacao` para de coletar ao encontrar,
 **depois** que a movimentação começou (há ao menos um bloco), um cabeçalho de seção

@@ -9,7 +9,7 @@ import Avatar from '../base/Avatar';
 import IconeCategoria from '../base/IconeCategoria';
 import { Valor } from '../base/Texto';
 import { resolveCatDisplay } from '../dashboard/dashboardUtils';
-import { ehDespesa } from '../../utils/movimentos';
+import { ehDespesa, ehEstorno } from '../../utils/movimentos';
 import { notaDoTipo, valorComSinal } from '../../utils/lancamentos';
 import { rotuloConta } from '../../utils/contas';
 import { comMouse, linhaViva, onda, pousar } from '../../motion/efeitos';
@@ -77,6 +77,7 @@ export default function LinhaLancamento({ lancamento, pessoa, conta, aoTrocarCat
   const [aoAbrir] = useState(categoria);
   const nome = resolveCatDisplay(categoria).label;
   const detalhes = [
+    ehEstorno(lancamento) && 'Devolução',
     conta ? rotuloConta(conta) : lancamento.origem === 'pdf' ? 'Importado de PDF' : lancamento.origem === 'manual' ? 'Lançado à mão' : '',
     parcela && `parcela ${parcela.numero} de ${parcela.total}`,
     situacao === 'pendente' && 'pendente',
@@ -93,7 +94,7 @@ export default function LinhaLancamento({ lancamento, pessoa, conta, aoTrocarCat
             {categoria === 'Outros' ? 'Definir categoria' : nome}
           </Etiqueta>
         ) : null}
-        {nota && !ehDespesa(lancamento) && <Nota>{nota}</Nota>}
+        {nota && <Nota>{nota}</Nota>}
       </Categoria>
       <Quanto>{valorComSinal(lancamento)}</Quanto>
       {acoes && <Botoes>{acoes}</Botoes>}
