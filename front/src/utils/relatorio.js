@@ -1,19 +1,12 @@
 // Util: relatorio
 // Responsabilidade: as contas da tela Relatórios: quanto, em quê e quem, por mês e no período, e a
 //   comparação de um mês com o anterior.
-// Depende de: utils/mes (divisão e categorias), utils/movimentos
+// Depende de: utils/mes (divisão, categorias e meses), utils/movimentos
 
-import { dividirGastos, montarCategorias, montarEhDe } from './mes';
+import { dividirGastos, montarCategorias, montarEhDe, somarMeses } from './mes';
 import { calcularTotais } from './movimentos';
 
 const centavos = (v) => Math.round((Number(v) || 0) * 100) / 100;
-
-/** "YYYY-MM" deslocado em `n` meses. */
-export const somarMeses = (mes, n) => {
-  const [a, m] = mes.split('-').map(Number);
-  const d = new Date(a, m - 1 + n, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
 
 /** Os `n` meses que terminam em `fim`, do mais antigo para o mais recente. */
 export const mesesAte = (fim, n) => Array.from({ length: n }, (_, i) => somarMeses(fim, i - n + 1));

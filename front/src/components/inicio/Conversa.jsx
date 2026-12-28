@@ -3,7 +3,6 @@
 //   rolagem, a pergunta chega, alguém digita e a resposta aparece.
 // Depende de: components/inicio (base, cenas, exemplo), components/base/Avatar, dashboardUtils (fmtCurrency)
 
-import React from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import Avatar from '../base/Avatar';
 import { EASE_CSS } from '../../motion/tokens';

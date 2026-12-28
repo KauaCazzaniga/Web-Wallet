@@ -11,7 +11,6 @@ const router = express.Router();
 router.use(authMiddleware, resolverEspaco);
 
 router.get('/meses', walletController.listarMeses);
-router.get('/total-investido', walletController.totalInvestido);
 router.get('/dashboard', walletController.obterDashboard);
 router.post('/iniciar', validate(schemas.iniciarMes), walletController.iniciarMes);
 router.post('/transacao', validate(schemas.transacao), walletController.adicionarTransacao);

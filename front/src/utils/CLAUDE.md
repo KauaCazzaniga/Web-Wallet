@@ -32,7 +32,7 @@ As contas da tela Mês, todas puras.
 | `montarEhDe(pessoaId, contas)` | Filtro por pessoa; conta conjunta é das duas (EC-5) |
 | `dividirGastos(...)` | `{ total, casa, so, pago }`; casa + `so` de cada uma é sempre o total |
 | `montarCategorias(...)` | Uma linha por categoria; oculta vai para "Outras categorias", para a soma continuar fechando |
-| `opcoesDeMes`, `nomeDoMes`, `fraseDoMes` | Navegação entre meses e a frase principal |
+| `opcoesDeMes`, `nomeDoMes`, `somarMeses`, `fraseDoMes` | Navegação entre meses e a frase principal |
 
 Com filtro por pessoa, a tela não compara com o limite: ele é da casa.
 
@@ -114,20 +114,20 @@ texto; o limite do mês sai em `limiteDoMes`, fora de `metas`.
 |--------|-------|
 | `montarRelatorio(...)` | `{ linhas, total, media }`. Usa `dividirGastos` e `montarCategorias` de `mes.js`: Relatórios e Mês nunca dão números diferentes. Mês sem dados fica fora de tudo |
 | `comparar(agora, antes)` | `{ valor, percentual }`; percentual `null` sobre base zero ou negativa |
-| `mesesAte`, `somarMeses`, `listarNomesDeMeses` | Meses do período e nomes para frase |
+| `mesesAte`, `listarNomesDeMeses` | Meses do período e nomes para frase (`somarMeses` é de `mes.js`) |
 | `valorCurto`, `marcasDoEixo` | "R$ 1,2 mil" e marcas redondas. Só para eixo e topo de coluna |
 
-### `geminiParser.js`
+### `bankStatementParser.js`
 
-Parser de extratos bancários via IA com fallback multi-provider.
+Lê o texto do extrato: primeiro o parser local; a IA só entra quando ele não reconhece o suficiente.
 
 | Export | Descrição |
 |--------|-----------|
-| `parseBankStatement(texto, apiKey?)` | Sanitiza, batcheia e chama Gemini → Groq → Mistral |
-| `GEMINI_SYSTEM_PROMPT` | Prompt fixo do parser |
+| `parseBankStatement(texto)` | Parser local e, se preciso, Gemini → Groq → Mistral, sempre pelo proxy `/api/ai/*` |
 
-Fluxo: sanitização → ≤ 60 linhas = 1 chamada / > 60 = chunks de 50 com 6 s de delay.
-Erro 429: aguarda 15 s, 1 retry. Falha final: mensagem amigável.
+Fluxo da IA: até 120 linhas = 1 chamada; acima disso, lotes de 90 (no Gemini, 600 ms entre eles).
+Gemini com 503 tenta mais uma vez; qualquer outra falha passa ao próximo. Se todos falharem, vale o que o parser
+local achou; sem nada, mensagem amigável.
 
 **Corte de seção (Santander).** `construirBlocosTransacao` para de coletar ao encontrar,
 **depois** que a movimentação começou (há ao menos um bloco), um cabeçalho de seção

@@ -4,7 +4,7 @@
 //   sem mudar `data-tema` nem a preferência salva. Define também a cor da barra do navegador.
 // Depende de: styles/tokens, styles/paleta, EspacoContext, styled-components
 
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { createGlobalStyle } from 'styled-components';
 import { useCorDaCasa } from '../contexts/EspacoContext';
 import { cssDaPaletaPublica, paletaPublica } from './paleta';

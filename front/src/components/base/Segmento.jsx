@@ -2,7 +2,6 @@
 // Responsabilidade: escolher uma entre poucas opções, todas à vista (pessoa, formato, cor).
 // Depende de: tokens (variáveis CSS), motion/efeitos, motion/useDeslizar
 
-import React from 'react';
 import styled from 'styled-components';
 import { comMouse, onda } from '../../motion/efeitos';
 import { DUR_CSS } from '../../motion/tokens';

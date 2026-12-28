@@ -46,7 +46,7 @@ export const resolverCategoria = (categoria) => {
 };
 
 const REGRAS = [
-  // Gastos fixos (mais específicos primeiro para evitar conflito com Moradia/Lazer)
+  // Gastos fixos (mais específicos primeiro para evitar conflito com Casa e Lazer)
   { categoria: 'gastos_fixos.aluguel', termos: ['aluguel', 'financiamento imovel', 'financiamento imóvel', 'prestacao imovel', 'prestação imóvel', 'iptu'] },
   { categoria: 'gastos_fixos.energia', termos: ['energia eletrica', 'energia elétrica', 'conta de luz', 'cpfl', 'enel', 'cemig', 'celesc', 'copel', 'light'] },
   { categoria: 'gastos_fixos.agua', termos: ['agua e esgoto', 'água e esgoto', 'saneamento', 'sabesp', 'copasa', 'casan', 'embasa'] },

@@ -3,7 +3,7 @@
 //   aberta recarrega sozinha.
 // Depende de: components/base, SeletorDestinoInvestimento, services/lancamentos, AvisoContext
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';

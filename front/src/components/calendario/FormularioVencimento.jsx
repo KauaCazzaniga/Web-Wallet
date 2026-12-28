@@ -2,7 +2,7 @@
 // Responsabilidade: pôr um vencimento no mural, mudar ou tirar um próprio. O que repete muda em todos os meses.
 // Depende de: components/base, services/vencimentos, utils/vencimentos
 
-import React, { useId, useState } from 'react';
+import { useId, useState } from 'react';
 import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';

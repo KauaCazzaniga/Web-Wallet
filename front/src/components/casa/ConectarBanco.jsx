@@ -3,7 +3,7 @@
 //   teste e remoção. O segredo só existe no formulário aberto: nenhuma resposta o traz de volta.
 // Depende de: services/espaco, components/base
 
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { Link2, Plus } from 'lucide-react';
 import Botao from '../base/Botao';

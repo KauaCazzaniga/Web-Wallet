@@ -18,8 +18,6 @@ const ultimasTentativas = new Map();
 /** Só para testes. */
 export const limparTentativas = () => ultimasTentativas.clear();
 
-const CONTAS_VAZIAS = { contas: [], totalDisponivel: 0, totalCartoes: 0, totalFaturas: 0 };
-
 /** Traduz a falha de uma conexão. 409 e tempo esgotado significam "ainda rodando". */
 function classificarFalha(erro) {
   if (erro?.response?.status === 409) return 'ocupada';
@@ -31,17 +29,15 @@ function classificarFalha(erro) {
  * @param {{ onSincronizado?: Function }} opcoes - chamado quando há dados novos para reler
  *   (as telas limpam o cache de extratos, que recarrega o mês em silêncio)
  * @returns {{ disponivel: boolean, configurado: boolean, conexoes: object[], contas: object[],
- *   totalDisponivel: number, totalCartoes: number, carregandoContas: boolean, erroContas: boolean,
- *   sincronizando: boolean, conexaoAtual: string|null, mensagem: string,
+ *   carregandoContas: boolean, erroContas: boolean, sincronizando: boolean, mensagem: string,
  *   sincronizarAgora: Function, recarregarContas: Function, verificar: Function }}
  */
 export function useSincronizacaoBancaria({ onSincronizado } = {}) {
   const [status, setStatus] = useState(null);
-  const [resumoContas, setResumoContas] = useState(CONTAS_VAZIAS);
+  const [contas, setContas] = useState([]);
   const [carregandoContas, setCarregandoContas] = useState(true);
   const [erroContas, setErroContas] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
-  const [conexaoAtual, setConexaoAtual] = useState(null);
   const [mensagem, setMensagem] = useState('');
 
   const montadoRef = useRef(false);
@@ -56,12 +52,7 @@ export function useSincronizacaoBancaria({ onSincronizado } = {}) {
     try {
       const dados = await listarContas();
       if (!montadoRef.current) return;
-      setResumoContas({
-        contas: Array.isArray(dados?.contas) ? dados.contas : [],
-        totalDisponivel: Number(dados?.totalDisponivel) || 0,
-        totalCartoes: Number(dados?.totalCartoes) || 0,
-        totalFaturas: Number(dados?.totalFaturas) || 0,
-      });
+      setContas(Array.isArray(dados?.contas) ? dados.contas : []);
       setErroContas(false);
     } catch {
       if (montadoRef.current) setErroContas(true);
@@ -87,7 +78,6 @@ export function useSincronizacaoBancaria({ onSincronizado } = {}) {
     for (const conexao of conexoes) {
       // Saiu da tela: a conexão em curso termina no servidor, as próximas não começam.
       if (!montadoRef.current) break;
-      setConexaoAtual(conexao.id);
       ultimasTentativas.set(conexao.id, Date.now());
       try {
         const resposta = await sincronizarConexao(conexao.id, { forcarColeta });
@@ -113,7 +103,6 @@ export function useSincronizacaoBancaria({ onSincronizado } = {}) {
     ]);
     if (!montadoRef.current) return;
     setMensagem(resumirSincronizacao(resultados));
-    setConexaoAtual(null);
     setSincronizando(false);
   }, [lerStatus, recarregarContas]);
 
@@ -155,11 +144,10 @@ export function useSincronizacaoBancaria({ onSincronizado } = {}) {
     disponivel: Boolean(status?.disponivel),
     configurado: Boolean(status?.configurado),
     conexoes,
-    ...resumoContas,
+    contas,
     carregandoContas,
     erroContas,
     sincronizando,
-    conexaoAtual,
     mensagem,
     sincronizarAgora,
     recarregarContas,

@@ -2,7 +2,7 @@
 // Responsabilidade: lançamentos agrupados por dia, do mais recente para o mais antigo.
 // Depende de: LinhaLancamento, EspacoContext, utils/lancamentos
 
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
 import LinhaLancamento from './LinhaLancamento';

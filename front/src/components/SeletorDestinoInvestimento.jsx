@@ -3,7 +3,7 @@
 //   devolver { novoDestino }.
 // Depende de: components/base, services/investments (TIPOS_INVESTIMENTO), constants/investimentos
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import Campo from './base/Campo';
 import { Nota } from './base/Texto';

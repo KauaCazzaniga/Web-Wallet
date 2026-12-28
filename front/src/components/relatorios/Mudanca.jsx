@@ -2,7 +2,6 @@
 // Responsabilidade: quanto um valor mudou, em palavras: "R$ 40,00 a mais". Sem cor de certo ou errado.
 // Depende de: utils/relatorio (`comparar`)
 
-import React from 'react';
 import { fmtCurrency } from '../dashboard/dashboardUtils';
 
 /** @param {{ mudanca: { valor: number, percentual: number|null }|null, comPercentual?: boolean }} props */

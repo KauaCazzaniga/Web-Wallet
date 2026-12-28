@@ -3,7 +3,7 @@
 //   o relógio vai da manhã à noite com a rolagem, e as duas cores se encontram na linha de baixo quando ela termina.
 // Depende de: components/inicio (base, useCinema), motion/rolagem, react-router-dom
 
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import styled from 'styled-components';
 import { animarNaRolagem } from '../../motion/rolagem';

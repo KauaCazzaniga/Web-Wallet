@@ -3,7 +3,7 @@
 //   conseguir um. O convite não é gasto aqui: continua guardado até o aceite.
 // Depende de: AuthContext, utils/convite, components/entrada
 
-import React, { useContext, useState } from 'react';
+import { useContext, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import Botao from '../components/base/Botao';
 import Campo from '../components/base/Campo';

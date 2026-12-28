@@ -116,7 +116,7 @@ const SECTION_STOP_PATTERNS = [
 const encerraSecaoDeMovimentacao = (linha = '') =>
   SECTION_STOP_PATTERNS.some((pattern) => pattern.test(normalizarEspacos(linha)));
 
-export const GEMINI_SYSTEM_PROMPT = `Voce e um parser especializado em extratos bancarios brasileiros.
+const GEMINI_SYSTEM_PROMPT = `Voce e um parser especializado em extratos bancarios brasileiros.
 Sua unica funcao e extrair transacoes e retornar JSON valido.
 Nunca explique. Nunca adicione texto fora do JSON.
 

@@ -3,7 +3,7 @@
 //   dentro do dia; no celular, só a marca de cor. Tocar em um dia mostra o que há nele.
 // Depende de: components/base, utils/vencimentos, utils/pessoas, motion
 
-import React, { useRef } from 'react';
+import { useRef } from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import Botao, { BotaoIcone } from '../base/Botao';

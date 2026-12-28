@@ -3,7 +3,7 @@
 //   também para os meses seguintes (RP-13).
 // Depende de: services/metas, FinanceContext (categorias visíveis), AvisoContext, components/base
 
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';

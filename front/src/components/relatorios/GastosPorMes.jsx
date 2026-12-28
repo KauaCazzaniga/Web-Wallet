@@ -3,7 +3,6 @@
 //   colunas viram linhas, com o valor ao lado. Escolher um mês faz a tela inteira falar dele.
 // Depende de: utils/relatorio (marcas e valor curto), utils/pessoas, motion
 
-import React from 'react';
 import styled, { keyframes } from 'styled-components';
 import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
 import { rotularCompetencia } from '../../utils/aportes';

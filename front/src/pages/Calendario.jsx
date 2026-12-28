@@ -3,7 +3,7 @@
 //   daqui entra nos gastos (CV-1). As contas ficam em utils/vencimentos.
 // Depende de: services/vencimentos, services/subscriptionService, services/pluggy, EspacoContext, components/calendario
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import styled from 'styled-components';
 import { CreditCard, Plus, Repeat } from 'lucide-react';

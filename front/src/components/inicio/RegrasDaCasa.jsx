@@ -4,7 +4,6 @@
 //   Ao lado cresce uma planta, uma folha por regra.
 // Depende de: components/inicio (base, cenas)
 
-import React from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import { EASE_CSS } from '../../motion/tokens';
 import { aoMexer, Largura } from './base';

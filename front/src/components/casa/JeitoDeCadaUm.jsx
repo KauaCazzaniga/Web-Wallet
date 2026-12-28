@@ -2,7 +2,6 @@
 // Responsabilidade: cor (ou tom da cor da casa) e formato de quem está usando (EC-11), com o da outra pessoa à vista.
 // Depende de: EspacoContext, AvisoContext, components/base
 
-import React from 'react';
 import styled from 'styled-components';
 import { LayoutGrid, List } from 'lucide-react';
 import Avatar from '../base/Avatar';

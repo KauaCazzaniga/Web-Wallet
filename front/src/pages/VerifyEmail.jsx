@@ -3,7 +3,7 @@
 //   enviado; vindo do login, a pessoa pede o envio primeiro.
 // Depende de: AuthContext, components/entrada
 
-import React, { useContext, useState } from 'react';
+import { useContext, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Botao from '../components/base/Botao';
 import { Erro, TituloTela } from '../components/base/Texto';

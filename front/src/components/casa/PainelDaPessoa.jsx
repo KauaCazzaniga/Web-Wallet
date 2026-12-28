@@ -2,7 +2,7 @@
 // Responsabilidade: as contas e os cartões de uma pessoa, na cor dela. A dona marca o que é dos dois.
 // Depende de: components/base, services/espaco, utils/contas
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import { CreditCard, Landmark } from 'lucide-react';
 import Avatar from '../base/Avatar';

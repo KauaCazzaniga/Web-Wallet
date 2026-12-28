@@ -76,6 +76,6 @@ Quatro escolhas independentes, cada uma num lugar:
 - Alvo de toque: 44 px. Animar só `transform` e `opacity`; barra é `scaleX`.
 - Resposta ao mouse e ao toque vem de `motion/efeitos.js` (`onda`, `linhaViva`, `comMouse`); não recriar por tela.
   Dentro de painel colorido, a linha acesa usa `--realce`, que o `Painel` define.
-- Tailwind está instalado e não é usado. Props de estilo são transientes (`$aberto`).
+- Não usar Tailwind. Props de estilo são transientes (`$aberto`).
 - Os nomes antigos (`--dash-*`, `--rel-*`, `--cfg-*`, `--btn-*`) e o `AppContainer` não existem mais: o tema chega só por estas
   variáveis, sem `isDark` no componente.

@@ -2,7 +2,6 @@
 // Responsabilidade: um ativo, com a dona à vista. Só ela edita, aporta e exclui (EC-4).
 // Depende de: components/base, utils/investimentos
 
-import React from 'react';
 import styled from 'styled-components';
 import { ArrowUpRight, Pencil, Trash2 } from 'lucide-react';
 import Avatar from '../base/Avatar';

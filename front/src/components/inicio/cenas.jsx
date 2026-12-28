@@ -4,7 +4,6 @@
 //   As partes marcadas com `data-entra` chegam com a rolagem; dentro de um `data-mexe`, reagem ao mouse e ao toque.
 // Depende de: components/inicio/base (aoMexer), tokens (variáveis CSS)
 
-import React from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import { EASE_CSS } from '../../motion/tokens';
 import { aoMexer } from './base';

@@ -3,7 +3,7 @@
 //   código. Cada mudança sai na hora por `aoMudar`; guardar é de quem usa.
 // Depende de: components/base, utils/cor, styles/paleta (degradês), motion/tokens
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled, { css } from 'styled-components';
 import Campo from '../base/Campo';
 import { Nota } from '../base/Texto';

@@ -2,7 +2,7 @@
 // Responsabilidade: com que conta a pessoa entrou e o caminho para trocar a senha.
 // Depende de: AuthContext, components/base
 
-import React, { useContext } from 'react';
+import { useContext } from 'react';
 import { Link } from 'react-router-dom';
 import Botao from '../base/Botao';
 import Painel from '../base/Painel';

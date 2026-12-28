@@ -3,7 +3,6 @@
 //   escolhido, com o quanto mudou em relação ao mês anterior.
 // Depende de: components/base, utils/pessoas, utils/relatorio (categorias prontas)
 
-import React from 'react';
 import styled from 'styled-components';
 import IconeCategoria from '../base/IconeCategoria';
 import { Item, Lista } from '../base/Lista';

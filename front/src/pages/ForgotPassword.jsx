@@ -3,7 +3,7 @@
 //   quem quer trocá-la com a sessão aberta (Configurações).
 // Depende de: AuthContext, AvisoContext, components/entrada
 
-import React, { useContext, useState } from 'react';
+import { useContext, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Botao from '../components/base/Botao';
 import { Erro, TituloTela } from '../components/base/Texto';

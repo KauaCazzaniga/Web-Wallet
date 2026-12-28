@@ -3,7 +3,7 @@
 //   inferior. Define o título da aba.
 // Depende de: components/base/Navegacao, styles/tokens
 
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import styled from 'styled-components';
 import Navegacao from './Navegacao';
 import { LARGURA } from '../../styles/tokens';

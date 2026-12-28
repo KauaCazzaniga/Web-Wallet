@@ -3,7 +3,7 @@
 //   utils/assinaturas.
 // Depende de: services/subscriptionService, EspacoContext, components/assinaturas
 
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { Plus } from 'lucide-react';
 import Avatar from '../components/base/Avatar';

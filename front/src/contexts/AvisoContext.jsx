@@ -4,7 +4,7 @@
 //   Um aviso por vez; o tempo para enquanto a pessoa está com o mouse ou o foco nele.
 // Depende de: motion/tokens, styled-components
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { X } from 'lucide-react';
 import { DUR_CSS, EASE_CSS } from '../motion/tokens';

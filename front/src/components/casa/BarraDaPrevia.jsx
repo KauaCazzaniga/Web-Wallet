@@ -3,7 +3,7 @@
 //   embaixo, acima da navegação do celular e atrás das janelas, e abre espaço para não cobrir o fim da página.
 // Depende de: EspacoContext, AvisoContext, components/base
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled, { createGlobalStyle, css, keyframes } from 'styled-components';
 import Botao from '../base/Botao';
 import { SoLeitor } from '../base/Texto';

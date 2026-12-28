@@ -4,7 +4,6 @@
 //   emoji que ela escolheu.
 // Depende de: lucide-react, FinanceContext (visibleCatIcons), utils/mes (grupos)
 
-import React from 'react';
 import {
   ArrowLeftRight, Banknote, Building2, Car, CreditCard, Droplet, Flame, GraduationCap, HeartPulse, House, KeyRound,
   Layers, Lightbulb, Package, PawPrint, Receipt, ReceiptText, Repeat, Shield, ShieldCheck, Shirt, ShoppingBag,

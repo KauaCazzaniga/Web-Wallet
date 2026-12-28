@@ -10,7 +10,7 @@
 
 import { contraste, garantirContraste, hexDeHsl, hexDeOklch, normalizarCor, oklchDe } from '../utils/cor';
 import { TOM_NA_CASA } from '../utils/pessoas';
-import { JEITOS, NEUTROS, PESSOAS, PUBLICO, TINTA, cssDaMistura, cssDoPublico, kebab, paraCss } from './tokens';
+import { JEITOS, NEUTROS, PESSOAS, TINTA, cssDaMistura, cssDoPublico, kebab, paraCss } from './tokens';
 
 /** Croma a partir do qual a cor tinge o fundo por inteiro. Abaixo disso tinge menos: cinza dá um site cinza. */
 const CROMA_CHEIO = 0.08;

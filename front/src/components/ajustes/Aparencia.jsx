@@ -2,7 +2,7 @@
 // Responsabilidade: tema claro ou escuro, por aparelho. A cor da casa e o jeito de cada pessoa ficam em Nossa casa.
 // Depende de: ThemeContext, components/base
 
-import React, { useContext } from 'react';
+import { useContext } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { Caminho } from '../base/Lista';
 import Painel from '../base/Painel';

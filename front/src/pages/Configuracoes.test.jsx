@@ -9,7 +9,7 @@ import { competenciaHoje, formatarCompetencia } from '../components/dashboard/da
 import { esquecerExtratos } from '../services/extratos';
 import { ANA, BIA, ESPACO, SOZINHA, erroHttp, renderizar, simularApi } from '../testes/renderizar';
 import { rotularCompetencia } from '../utils/aportes';
-import { somarMeses } from '../utils/relatorio';
+import { somarMeses } from '../utils/mes';
 import Configuracoes from './Configuracoes';
 
 vi.mock('../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() } }));

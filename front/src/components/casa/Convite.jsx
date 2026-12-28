@@ -2,7 +2,7 @@
 // Responsabilidade: convidar a outra pessoa. O link aparece uma única vez, logo depois de criado.
 // Depende de: services/espaco, EspacoContext, utils/convite, components/base
 
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import styled from 'styled-components';
 import { Copy, UserPlus } from 'lucide-react';
 import Botao from '../base/Botao';

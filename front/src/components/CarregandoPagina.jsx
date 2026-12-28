@@ -2,7 +2,6 @@
 // Responsabilidade: estado de espera enquanto o código de uma rota é baixado
 // Depende de: styled-components, tokens (variáveis CSS)
 
-import React from 'react';
 import styled, { keyframes } from 'styled-components';
 
 const aparecer = keyframes`

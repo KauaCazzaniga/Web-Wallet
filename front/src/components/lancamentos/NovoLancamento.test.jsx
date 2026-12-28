@@ -1,7 +1,6 @@
 // Testes: NovoLancamento
 // Domínio: lançamento à mão — valor positivo, data até hoje, mês da data e aporte com destino (RW-1).
 
-import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

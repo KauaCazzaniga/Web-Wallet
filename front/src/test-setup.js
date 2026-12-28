@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { configure } from '@testing-library/react';
+import { vi } from 'vitest';
 
 // O padrão de 1 s do findBy* estoura com a máquina ocupada, sem haver defeito na tela.
 configure({ asyncUtilTimeout: 5000 });

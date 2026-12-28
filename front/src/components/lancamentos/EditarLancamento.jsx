@@ -3,7 +3,7 @@
 //   desmarcar transferência. Envia só o que mudou (ver utils/edicaoTransacao).
 // Depende de: components/base, OpcoesDeCategoria, utils/edicaoTransacao
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';

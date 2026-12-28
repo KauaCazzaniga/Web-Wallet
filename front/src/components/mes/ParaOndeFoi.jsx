@@ -3,7 +3,6 @@
 //   jeito de quem está usando. Cada categoria leva aos lançamentos dela.
 // Depende de: utils/mes (montarCategorias), utils/pessoas, components/base, motion/efeitos, motion/ponteiro (luz)
 
-import React from 'react';
 import { Link } from 'react-router-dom';
 import styled, { css, keyframes } from 'styled-components';
 import IconeCategoria from '../base/IconeCategoria';

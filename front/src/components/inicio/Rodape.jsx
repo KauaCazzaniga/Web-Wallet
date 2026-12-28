@@ -2,7 +2,6 @@
 // Responsabilidade: a assinatura da marca e o lembrete de que o cadastro é por convite.
 // Depende de: components/inicio/base
 
-import React from 'react';
 import styled from 'styled-components';
 import { Largura } from './base';
 

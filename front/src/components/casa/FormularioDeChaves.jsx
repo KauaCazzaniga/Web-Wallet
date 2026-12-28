@@ -3,7 +3,7 @@
 //   guardar. O segredo sai da memória ao fechar e nunca volta para a tela.
 // Depende de: services/espaco, components/base
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';

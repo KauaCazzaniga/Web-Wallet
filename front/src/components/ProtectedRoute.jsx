@@ -4,7 +4,7 @@
 //   todas as telas de dentro; em Nossa casa, ela é a do próprio painel, com o teclado por perto.
 // Depende de: AuthContext, react-router-dom, components/casa/BarraDaPrevia
 
-import React, { useContext } from 'react';
+import { useContext } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../contexts/AuthContext';
 import CarregandoPagina from './CarregandoPagina';

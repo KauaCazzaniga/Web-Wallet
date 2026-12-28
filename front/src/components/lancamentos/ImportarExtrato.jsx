@@ -2,7 +2,7 @@
 // Responsabilidade: botão que escolhe um PDF, lê, abre a revisão e grava o que ficou marcado.
 // Depende de: services/importacao, RevisarExtrato, FinanceContext, AvisoContext
 
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { FileUp } from 'lucide-react';
 import Botao from '../base/Botao';
 import RevisarExtrato from './RevisarExtrato';

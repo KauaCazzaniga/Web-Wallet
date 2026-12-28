@@ -2,7 +2,7 @@
 // Responsabilidade: desfazer a casa (EC-13), explicando antes o que muda para cada um.
 // Depende de: services/espaco, EspacoContext, FinanceContext, components/base
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Dialogo, { Acoes } from '../base/Dialogo';

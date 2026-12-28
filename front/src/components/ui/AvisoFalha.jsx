@@ -3,7 +3,6 @@
 //   não há nada carregado e acompanha os últimos dados quando há. Nunca mostrar zero no lugar dele.
 // Depende de: styled-components, lucide-react. Herda a cor do texto: serve às quatro páginas.
 
-import React from 'react';
 import styled from 'styled-components';
 import { AlertTriangle } from 'lucide-react';
 

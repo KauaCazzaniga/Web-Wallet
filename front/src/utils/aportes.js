@@ -2,12 +2,11 @@
 // Responsabilidade: derivar aportes de investimento a partir do ledger — as transações
 //   com categoria 'Investimentos' são a única fonte da verdade (Abordagem A). Nenhum
 //   consumidor deve inferir aporte de metadados do ativo (`mesInicio`, `valor`).
-// Depende de: utils/movimentos (direcaoDe)
+// Depende de: utils/movimentos (direcaoDe, CATEGORIA_INVESTIMENTO)
 
-import { direcaoDe } from './movimentos';
+import { CATEGORIA_INVESTIMENTO, direcaoDe } from './movimentos';
 
-/** Categoria de primeira classe que marca uma transação como aporte de investimento. */
-export const CATEGORIA_INVESTIMENTO = 'Investimentos';
+export { CATEGORIA_INVESTIMENTO };
 
 /** Quantos meses de aporte a tela Investimentos mostra. */
 export const MESES_EVOLUCAO = 6;

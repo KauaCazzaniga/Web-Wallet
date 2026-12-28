@@ -13,9 +13,8 @@ vi.mock('../services/api', () => ({
 const extrato = (...ids) => ({ data: { transacoes: ids.map((_id) => ({ _id, data_hora: '2026-05-10', valor: 1 })), limites: { Pet: 5 } } });
 const ids = (result) => result.current.transacoesMes.map((t) => t._id);
 const notify = vi.fn();
-const onMesesChanged = vi.fn();
 const montar = (mes = '2026-05') => renderHook(
-  (props) => useTransactions(props.mes, { notify, onMesesChanged }), { initialProps: { mes } },
+  (props) => useTransactions(props.mes, { notify }), { initialProps: { mes } },
 );
 
 beforeEach(() => {
@@ -38,7 +37,7 @@ describe('useTransactions', () => {
     api.get.mockRejectedValue(new Error('rede'));
     const { result } = montar();
     await waitFor(() => expect(result.current.erro).toBe(true));
-    expect(result.current).toMatchObject({ temDados: false, limites: null, initialLoading: false });
+    expect(result.current).toMatchObject({ temDados: false, limites: null, loadingMes: false });
     api.get.mockResolvedValue(extrato('a'));
     await act(() => result.current.fetchMesSelecionado());
     expect(result.current).toMatchObject({ erro: false, temDados: true });

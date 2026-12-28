@@ -2,7 +2,7 @@
 // Responsabilidade: quanto a casa tem investido, de quem é cada ativo e quanto foi aportado por mês.
 // Depende de: services/investments, EspacoContext, components/investimentos, utils/investimentos
 
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { Plus } from 'lucide-react';
 import Avatar from '../components/base/Avatar';

@@ -134,8 +134,8 @@ As rotas `/investments/goals*` continuam no backend, mas o frontend não as usa 
 
 - **Não criar instâncias Axios avulsas** — importar sempre esta instância para
   que o interceptor de autenticação funcione.
-- Chamadas à API Gemini/Groq/Mistral (parsing de PDF) **não passam por aqui** —
-  são feitas diretamente em `geminiParser.js` com chaves do `.env` do frontend.
+- Chamadas ao Gemini/Groq/Mistral (leitura de PDF) saem de `utils/bankStatementParser.js` por esta instância, pelo proxy
+  `/ai/*`: a chave de IA fica só no servidor.
 - Se o backend mudar de porta, alterar **apenas** o `baseURL` aqui.
 - Não adicionar lógica de retry neste arquivo — tratar erros em cada chamada
   individualmente ou em utils dedicados.

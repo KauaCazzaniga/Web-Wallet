@@ -3,7 +3,7 @@
 //   O endereço aparece uma vez só, enquanto a janela está aberta (CV-6).
 // Depende de: components/base, services/vencimentos, AvisoContext
 
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import styled from 'styled-components';
 import { CalendarPlus, Copy } from 'lucide-react';
 import Botao from '../base/Botao';

@@ -144,7 +144,6 @@ de antes; o armazenamento mudou. Spec: `docs/superpowers/specs/2026-12-26-pluggy
 | `obterExtrato` | GET /extrato/:competencia | `{ competencia, resumo, transacoes, limites, limites_gastos }` |
 | `deletarTransacao` | DELETE …/transacao/:id | Marca `deletadoEm` |
 | `listarMeses` | GET /meses | Meses com lançamento visível, inclusive futuros |
-| `totalInvestido` | GET /total-investido?ate= | Aporte **líquido** (saída soma, entrada subtrai) |
 | `definirLimites` | PUT /:competencia/limites | Grava o `Orcamento` do mês e devolve os limites finais. `somenteNovos: true` só acrescenta categorias ausentes |
 
 - **RP-9** `receitas` e `despesas` ignoram `transferencia`. **Não há saldo encadeado**:

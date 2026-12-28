@@ -4,7 +4,7 @@
 //   abriu e trava a rolagem da página. No celular sobe da borda de baixo.
 // Depende de: motion/tokens, components/base/Botao
 
-import React, { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styled, { keyframes } from 'styled-components';
 import { X } from 'lucide-react';

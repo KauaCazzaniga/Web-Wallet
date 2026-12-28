@@ -2,7 +2,7 @@
 // Responsabilidade: uma assinatura, com a dona à vista. Só a dona edita, pausa e exclui (EC-4).
 // Depende de: components/base, utils/assinaturas, utils/lancamentos
 
-import React, { createElement } from 'react';
+import { createElement } from 'react';
 import styled from 'styled-components';
 import { Clapperboard, Cloud, Music, Palette, Pause, Pencil, Play, Repeat, Sparkles, Trash2 } from 'lucide-react';
 import Avatar from '../base/Avatar';

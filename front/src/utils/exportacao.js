@@ -1,12 +1,12 @@
 // Util: exportacao
 // Responsabilidade: o conteúdo dos arquivos baixados em Configurações: planilha (CSV) e cópia completa (JSON).
-// Depende de: utils/movimentos, utils/relatorio, utils/transaction, utils/categorizador, constants/gastosFixos
+// Depende de: utils/movimentos, utils/mes, utils/transaction, utils/categorizador, constants/gastosFixos
 
 import { LIMITE_DO_MES } from '../components/dashboard/dashboardUtils';
 import { GASTOS_FIXOS_PREFIX, labelCategoria } from '../constants/gastosFixos';
 import { resolverCategoria } from './categorizador';
+import { somarMeses } from './mes';
 import { rotuloTipo } from './movimentos';
-import { somarMeses } from './relatorio';
 import { dataCivil } from './transaction';
 
 /** Meses de `de` até `ate`, com os dois. */

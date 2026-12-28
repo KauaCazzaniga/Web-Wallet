@@ -11,7 +11,8 @@ export const TIPO_TRANSFERENCIA = 'transferencia';
 /** Categoria padrão de uma transferência entre contas ou pagamento de fatura. */
 export const CATEGORIA_TRANSFERENCIA = 'Transferência';
 
-const CATEGORIA_INVESTIMENTO = 'Investimentos';
+/** Categoria de primeira classe que marca uma transação como aporte de investimento. */
+export const CATEGORIA_INVESTIMENTO = 'Investimentos';
 
 /** Arredonda para 2 casas antes de qualquer exibição/soma monetária. */
 const roundTo = (valor) => Math.round((Number(valor) || 0) * 100) / 100;

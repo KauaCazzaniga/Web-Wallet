@@ -6,7 +6,6 @@
 // `--ax`/`--ay`: posição do primeiro disco, em partes do próprio tamanho; o segundo é o espelho. O recorte anda com um
 // disco e o miolo anda ao contrário, em dobro: por isso os `data-disco` precisam da mesma animação, no mesmo tempo.
 
-import React from 'react';
 import styled from 'styled-components';
 
 const Par = styled.div`

@@ -4,7 +4,7 @@
 //   lugar da outra pessoa e o convite. Passar o mouse ou tocar numa parte realça a parte e o valor dela.
 // Depende de: utils/encontro (geometria), utils/pessoas, components/base
 
-import React, { useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import styled, { keyframes } from 'styled-components';
 import Botao from '../base/Botao';

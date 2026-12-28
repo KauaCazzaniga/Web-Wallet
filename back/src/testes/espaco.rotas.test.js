@@ -100,14 +100,12 @@ describe('EC-3 — leitura', () => {
     expect((await pedir(ANA, 'GET', `/wallet/extrato/2026-05?${query}`)).status).toBe(403);
   });
 
-  it('totais do mês, aportes e meses somam só as pessoas do espaço', async () => {
+  it('totais do mês e lista de meses somam só as pessoas do espaço', async () => {
     juntar(banco);
     banco.semear(Lancamento, {
       usuario_id: TERCEIRO, origem: 'manual', data_hora: '2026-09-01', competencia: '2026-09', tipo: 'despesa', direcao: 'saida', valor: 1, categoria: 'x', descricao: 'x',
     });
     expect((await pedir(BIA, 'GET', '/wallet/extrato/2026-05')).body.resumo.total_despesas).toBe(130);
-    expect((await pedir(BIA, 'GET', '/wallet/total-investido')).body.total).toBe(130);
-    expect((await pedir(TERCEIRO, 'GET', '/wallet/total-investido')).body.total).toBe(7);
     expect((await pedir(BIA, 'GET', '/wallet/meses')).body.meses).toEqual(['2026-05']);
   });
 

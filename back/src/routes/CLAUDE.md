@@ -18,13 +18,11 @@ Rota protegida (via `authMiddleware`): `GET /api/auth/me`.
 
 ### `walletRoutes.js`
 Todas as rotas protegidas por `authMiddleware` e `resolverEspaco` (via `router.use`).
-Prefixo montado em `server.js`: `/api/wallet`. `/meses`, `/total-investido`, `/dashboard` e `/extrato` aceitam
-`?membro=<id>`.
+Prefixo montado em `server.js`: `/api/wallet`. `/meses`, `/dashboard` e `/extrato` aceitam `?membro=<id>`.
 
 | Método | Caminho | Middleware extra | Controller |
 |--------|---------|-----------------|-----------|
 | GET | `/meses` | — | `listarMeses` |
-| GET | `/total-investido` | — | `totalInvestido` |
 | GET | `/dashboard` | — | `obterDashboard` |
 | POST | `/iniciar` | — | `iniciarMes` |
 | POST | `/transacao` | — | `adicionarTransacao` |
@@ -118,8 +116,8 @@ CRUD de assinaturas em `/api/subscriptions`. A listagem aceita `?membro=`. A rot
 
 ## Regras
 
-- **Rotas estáticas antes de rotas com parâmetro** — `/meses` e `/total-investido`
-  devem vir antes de `/:competencia/...` para não serem capturadas como parâmetro.
+- **Rotas estáticas antes de rotas com parâmetro** — `/meses` deve vir antes de
+  `/:competencia/...` para não ser capturada como parâmetro.
 - Qualquer nova rota que acesse dados de uma transação específica deve passar
   por `verifyTransactionOwnership` (ou `verifyTransactionEdit`, no `PATCH`).
 - Rota que lê dados da casa: `router.use(authMiddleware, resolverEspaco)`, nessa ordem.

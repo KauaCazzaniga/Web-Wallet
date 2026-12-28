@@ -6,7 +6,7 @@
 //   só na memória: vale em todas as telas até guardar ou cancelar, e recarregar a página a descarta.
 // Depende de: AuthContext, services/espaco, utils/pessoas, utils/cor
 
-import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AuthContext } from './AuthContext';
 import { obterEspaco, salvarCorDaCasa, salvarPreferencias } from '../services/espaco';
 import { normalizarCor } from '../utils/cor';

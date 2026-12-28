@@ -2,7 +2,7 @@
 // Responsabilidade: quanto gastamos, em quê e quem, em vários meses. As contas ficam em utils/relatorio.
 // Depende de: services/extratos, services/pluggy (contas conjuntas), components/relatorios
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styled from 'styled-components';
 import Casca from '../components/base/Casca';
 import Botao from '../components/base/Botao';
@@ -21,9 +21,9 @@ import { useEspaco } from '../contexts/EspacoContext';
 import { marcaTexto } from '../motion/efeitos';
 import { aoLimparExtratos, carregarMeses } from '../services/extratos';
 import { listarContas } from '../services/pluggy';
-import { nomeDoMes } from '../utils/mes';
+import { nomeDoMes, somarMeses } from '../utils/mes';
 import { marcaDe } from '../utils/pessoas';
-import { listarNomesDeMeses, mesesAte, montarRelatorio, somarMeses } from '../utils/relatorio';
+import { listarNomesDeMeses, mesesAte, montarRelatorio } from '../utils/relatorio';
 
 const PERIODOS = [{ valor: '3', nome: '3 meses' }, { valor: '6', nome: '6 meses' }, { valor: '12', nome: '12 meses' }];
 /** Até onde dá para voltar no seletor. */

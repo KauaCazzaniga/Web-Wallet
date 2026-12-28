@@ -3,7 +3,7 @@
 //   de cada um.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import api from '../services/api';
@@ -109,7 +109,8 @@ describe('Contas de cada um', () => {
   it('só a dona marca a conta como conjunta; a do outro diz que é, sem controle', async () => {
     const contas = [conta('A', ANA.id), conta('B', BIA.id, { conjunta: true })];
     const { chamadas, user } = montar({
-      'GET /contas': () => ({ contas }),
+      // Lista nova a cada resposta, como na API: a mesma referência não redesenharia a tela.
+      'GET /contas': () => ({ contas: [...contas] }),
       'PATCH /contas/A': ({ conjunta }) => { contas[0] = { ...contas[0], conjunta }; return {}; },
     });
     const minhas = within(await screen.findByRole('region', { name: 'Contas de Ana' }));

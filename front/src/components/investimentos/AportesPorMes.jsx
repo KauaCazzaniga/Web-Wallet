@@ -2,7 +2,6 @@
 // Responsabilidade: quanto foi investido em cada mês, lido dos lançamentos e nunca do ativo.
 // Depende de: components/base, utils/aportes
 
-import React from 'react';
 import styled from 'styled-components';
 import { Item, Lista, Secao } from '../base/Lista';
 import { Nota, TituloSecao, Valor } from '../base/Texto';

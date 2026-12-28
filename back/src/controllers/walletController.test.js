@@ -227,14 +227,6 @@ describe('roteamento de aportes (RW-1 a RW-6, RP-10, RP-11)', () => {
     expect(cofrinho().valorAtual).toBe(100);
     expect(lancamentos()).toHaveLength(1);
   });
-
-  it('total investido é líquido e respeita o mês limite', async () => {
-    aporte({ valor: 100 });
-    aporte({ valor: 30, direcao: 'entrada' });
-    aporte({ valor: 500, competencia: '2026-07' });
-    expect((await chamar('totalInvestido', { query: { ate: '2026-05' } }))._body).toEqual({ total: 70 });
-    expect((await chamar('totalInvestido'))._body).toEqual({ total: 570 });
-  });
 });
 
 describe('edição', () => {

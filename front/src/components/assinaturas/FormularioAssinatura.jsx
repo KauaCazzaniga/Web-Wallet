@@ -2,7 +2,7 @@
 // Responsabilidade: criar ou editar uma assinatura própria. Pausar e excluir ficam na lista.
 // Depende de: components/base, utils/assinaturas, services/subscriptionService
 
-import React, { useId, useState } from 'react';
+import { useId, useState } from 'react';
 import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';

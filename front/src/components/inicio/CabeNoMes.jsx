@@ -4,7 +4,7 @@
 //   No celular, o resultado, o calendário e as sugestões cabem juntos em uma tela: tocar mostra o efeito nos dois.
 // Depende de: components/inicio (base, exemplo), components/base (Avatar, Segmento, Texto), dashboardUtils (fmtCurrency)
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import { comMouse, comMovimento } from '../../motion/efeitos';
 import { DUR_CSS, EASE_CSS } from '../../motion/tokens';

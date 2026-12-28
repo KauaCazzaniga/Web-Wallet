@@ -47,7 +47,7 @@ export const LIMITE_DO_MES = '__total__';
  * `Investimentos` **não**: aporte é transferência de patrimônio (o dinheiro continua sendo
  * do usuário), não consumo. Contá-lo inflaria o gasto do mês e faria o orçamento estourar
  * quanto mais a pessoa investe. O acompanhamento do aporte é a meta de investimento
- * (`MetaInvestimentoCard`), não um limite de gasto.
+ * (`investimentos/MetaDoMes`), não um limite de gasto.
  *
  * `Transferência` também não: o dinheiro só trocou de conta.
  *

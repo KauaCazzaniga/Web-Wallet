@@ -2,7 +2,6 @@
 // Responsabilidade: uma linha lida do PDF: incluir ou não, tipo, categoria e destino do aporte.
 // Depende de: OpcoesDeCategoria, SeletorDestinoInvestimento, utils/lancamentos
 
-import React from 'react';
 import styled from 'styled-components';
 import OpcoesDeCategoria from './OpcoesDeCategoria';
 import SeletorDestinoInvestimento from '../SeletorDestinoInvestimento';

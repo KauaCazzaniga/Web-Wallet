@@ -4,7 +4,6 @@
 //   É noite: a lua sobe na janela e as duas canecas se encostam.
 // Depende de: components/inicio (base, cenas), react-router-dom
 
-import React from 'react';
 import { Link } from 'react-router-dom';
 import styled from 'styled-components';
 import { Cheio, Largura } from './base';

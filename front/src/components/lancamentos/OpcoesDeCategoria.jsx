@@ -3,7 +3,6 @@
 //   pela pessoa. Mantém a categoria atual quando ela não está mais entre as opções.
 // Depende de: FinanceContext
 
-import React from 'react';
 import { useFinance } from '../../context/FinanceContext';
 import { GASTOS_FIXOS_PREFIX } from '../../constants/gastosFixos';
 import { resolveCatDisplay } from '../dashboard/dashboardUtils';

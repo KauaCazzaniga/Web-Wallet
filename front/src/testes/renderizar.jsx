@@ -3,7 +3,6 @@
 // Responsabilidade: montar uma tela nova com os contextos do app e duas pessoas fictícias. A API é
 //   sempre simulada pelo teste (`vi.mock('../services/api', ...)`).
 
-import React from 'react';
 import { vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';

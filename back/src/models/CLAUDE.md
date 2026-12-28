@@ -218,7 +218,7 @@ idempotente **e barata quando não há o que fazer**, porque cold start acontece
   está ausente, então rodar repetidas vezes é seguro. Usa `updateMany` com pipeline de
   agregação (`[{ $set: { saldoBase: '$valorAtual' } }]`) para copiar campo-a-campo.
 - Transações legadas com `categoria: 'Investimentos'` **sem** `investimentoRef` **não são
-  tocadas** — preservadas como histórico genérico (ainda contam em `totalInvestido`).
+  tocadas** — preservadas como histórico genérico.
 
 ## Reparo `saldoBase` de ativos criados via formulário (mesmo `runMigrations()`, idempotente)
 

@@ -3,7 +3,6 @@
 //   e o jeito de cada um.
 // Depende de: EspacoContext, hooks/useSincronizacaoBancaria, components/casa
 
-import React from 'react';
 import styled, { css } from 'styled-components';
 import Casca from '../components/base/Casca';
 import { TituloTela } from '../components/base/Texto';

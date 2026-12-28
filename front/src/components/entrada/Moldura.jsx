@@ -3,7 +3,7 @@
 //   a marca, os dois círculos do Encontro e um painel com o conteúdo. Define o título da aba.
 // Depende de: components/base, motion/tokens, tokens (variáveis CSS)
 
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import styled, { keyframes } from 'styled-components';
 import Painel from '../base/Painel';
 import { DUR_CSS, EASE_CSS } from '../../motion/tokens';

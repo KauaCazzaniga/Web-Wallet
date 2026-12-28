@@ -3,7 +3,6 @@
 //   vencer.
 // Depende de: hooks/useMesSelecionado (retorno), components/base
 
-import React from 'react';
 import styled from 'styled-components';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { BotaoIcone } from '../base/Botao';

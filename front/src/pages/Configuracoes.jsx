@@ -3,7 +3,7 @@
 //   components/ajustes. Limites ficam em Mês; cor, formato, bancos e convite, em Nossa casa.
 // Depende de: components/ajustes, components/base
 
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import styled from 'styled-components';
 import Aparencia from '../components/ajustes/Aparencia';

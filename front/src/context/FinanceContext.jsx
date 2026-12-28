@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CAT_ICONS, CATS as ALL_CATS, competenciaHoje } from '../components/dashboard/dashboardUtils';
 import { GASTOS_FIXOS } from '../constants/gastosFixos';
 import {

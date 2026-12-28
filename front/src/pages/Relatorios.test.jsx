@@ -7,7 +7,8 @@ import userEvent from '@testing-library/user-event';
 import api from '../services/api';
 import { esquecerExtratos, limparExtratos, obterExtrato } from '../services/extratos';
 import { ESPACO, SOZINHA, renderizar, simularApi } from '../testes/renderizar';
-import { listarNomesDeMeses, somarMeses } from '../utils/relatorio';
+import { somarMeses } from '../utils/mes';
+import { listarNomesDeMeses } from '../utils/relatorio';
 import { competenciaHoje } from '../components/dashboard/dashboardUtils';
 import Relatorios from './Relatorios';
 

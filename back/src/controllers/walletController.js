@@ -373,26 +373,6 @@ module.exports = {
         }
     },
 
-    /** Aporte líquido acumulado: transferências `Investimentos`, saída soma e entrada subtrai. */
-    async totalInvestido(req, res) {
-        try {
-            await connectDB();
-            const { ate } = req.query;
-            const lancamentos = await Lancamento.find({
-                ...(await ledger.filtroDaLeitura(req)),
-                tipo: 'transferencia',
-                categoria: CATEGORIA_INVESTIMENTOS,
-                ...VISIVEL,
-                ...(competenciaEhValida(ate) ? { competencia: { $lte: ate } } : {}),
-            }).select('direcao valor').lean();
-            return res.status(200).json({
-                total: sanitizarValor(lancamentos.reduce((soma, l) => soma + contribuicao(l), 0)),
-            });
-        } catch {
-            return res.status(500).json({ erro: 'Erro ao calcular total investido.' });
-        }
-    },
-
     async listarMeses(req, res) {
         try {
             await connectDB();

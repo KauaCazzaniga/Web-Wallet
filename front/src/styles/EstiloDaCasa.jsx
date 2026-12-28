@@ -3,7 +3,7 @@
 //   dentro, as de fora, a espera e a de erro. Sem cor escolhida não publica nada, e o site é o original.
 // Depende de: styles/paleta, EspacoContext, ThemeContext, react-router-dom, styled-components
 
-import React, { useContext, useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { createGlobalStyle } from 'styled-components';
 import { useCorDaCasa } from '../contexts/EspacoContext';

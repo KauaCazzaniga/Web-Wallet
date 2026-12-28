@@ -17,9 +17,8 @@ const SEM_EXCLUSAO = { open: false, id: null };
 /**
  * @param {string} mesSelecionado - "YYYY-MM" do mês ativo
  * @param {{ notify: Function }} opts
- * @returns {{ transacoesMes, limites, temDados, erro, initialLoading, loadingMes, saving,
- *             delConfirm, fetchMesSelecionado, editTransaction,
- *             requestDelete, cancelDelete, confirmDelete }}
+ * @returns {{ transacoesMes, limites, temDados, erro, loadingMes, saving, delConfirm,
+ *             fetchMesSelecionado, editTransaction, requestDelete, cancelDelete, confirmDelete }}
  *          `erro`: a última carga do mês falhou. `temDados`: há extrato do mês para mostrar, ainda
  *          que seja o anterior à falha. `limites` é null enquanto não houver dados.
  */
@@ -27,7 +26,6 @@ export function useTransactions(mesSelecionado, { notify }) {
   // { mes, extrato }: guardar o mês junto impede mostrar os números de um mês sob o nome de outro.
   const [carregado, setCarregado] = useState(null);
   const [erro, setErro] = useState(false);
-  const [initialLoading, setInitialLoading] = useState(true);
   const [loadingMes, setLoadingMes] = useState(false);
   const [saving, setSaving] = useState(false);
   const [delConfirm, setDelConfirm] = useState(SEM_EXCLUSAO);
@@ -59,10 +57,7 @@ export function useTransactions(mesSelecionado, { notify }) {
       setErro(true);
       return false;
     } finally {
-      if (atual()) {
-        setInitialLoading(false);
-        setLoadingMes(false);
-      }
+      if (atual()) setLoadingMes(false);
     }
   }, [mesSelecionado]);
 
@@ -144,7 +139,6 @@ export function useTransactions(mesSelecionado, { notify }) {
     limites: extrato?.limites || null,
     temDados: Boolean(extrato),
     erro,
-    initialLoading,
     loadingMes,
     saving,
     delConfirm,

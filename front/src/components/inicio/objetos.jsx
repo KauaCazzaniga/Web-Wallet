@@ -3,7 +3,6 @@
 //   Tudo é decorativo. Cada peça reage ao mouse e ao toque quando está dentro de um `data-mexe`.
 // Depende de: components/inicio/base (aoMexer), tokens (variáveis CSS)
 
-import React from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import { EASE_CSS } from '../../motion/tokens';
 import { fmtCurrency } from '../dashboard/dashboardUtils';

@@ -3,7 +3,6 @@
 //   presa, só os textos (os círculos são os pires da mesa); fora dela, o bloco inteiro, já pronto.
 // Depende de: components/inicio (base, Discos, exemplo)
 
-import React from 'react';
 import styled, { css } from 'styled-components';
 import { Aviso, Conta, Largura } from './base';
 import Discos from './Discos';

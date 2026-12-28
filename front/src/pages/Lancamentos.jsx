@@ -3,7 +3,7 @@
 //   excluir os próprios, e importar extrato.
 // Depende de: hooks (useMesSelecionado, useTransactions, useTrocaDeCategoria), components/lancamentos
 
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import styled from 'styled-components';
 import { Pencil, Trash2 } from 'lucide-react';

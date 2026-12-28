@@ -3,7 +3,7 @@
 //   valor. As ações da dona ficam em `acoes`.
 // Depende de: components/base, utils/lancamentos, utils/contas, motion/efeitos
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled, { css } from 'styled-components';
 import Avatar from '../base/Avatar';
 import IconeCategoria from '../base/IconeCategoria';

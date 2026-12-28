@@ -3,7 +3,7 @@
 //   que ainda vai cair. As contas ficam em utils/mes.
 // Depende de: hooks (useMesSelecionado, useTransactions, useSincronizacaoBancaria), components/mes
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import styled, { keyframes } from 'styled-components';
 import { ArrowDownLeft, ArrowUpRight, Equal, LayoutGrid, List } from 'lucide-react';

@@ -2,7 +2,7 @@
 // Responsabilidade: entrar. Quem veio de um convite volta a ele; quem veio de uma tela, à tela pedida.
 // Depende de: AuthContext, utils/convite, components/entrada
 
-import React, { useContext, useState } from 'react';
+import { useContext, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import Botao from '../components/base/Botao';
 import { Erro, Nota, TituloTela } from '../components/base/Texto';

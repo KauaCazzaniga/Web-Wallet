@@ -3,7 +3,7 @@
 //   nomeado e nenhum arquivo sai incompleto.
 // Depende de: services (extratos, investments, subscriptionService, api), utils/exportacao, EspacoContext
 
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { Download } from 'lucide-react';
 import Botao from '../base/Botao';

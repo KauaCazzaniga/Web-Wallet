@@ -123,15 +123,16 @@ describe('de quem é cada gasto', () => {
 });
 
 describe('gasto por categoria', () => {
-  it('a soma das linhas é o total, com contas fixas juntas e ocultas em "Outras categorias"', () => {
+  it('a soma das linhas é o total das despesas, com contas fixas e assinaturas juntas e ocultas em "Outras categorias"', () => {
     const transacoes = [
       gasto(100), gasto(50, { categoria: 'gastos_fixos.agua' }), gasto(70, { categoria: 'gastos_fixos.gas', usuario_id: 'b' }),
       gasto(20, { categoria: 'Pet' }), gasto(5, { categoria: 'Salário' }), gasto(9, { categoria: 'assinaturas.filmes' }),
+      gasto(3, { categoria: 'assinaturas.musica' }), gasto(900, { tipo: 'receita', direcao: 'entrada', categoria: 'Salário' }),
     ];
     const linhas = montarCategorias({ transacoes, ocultas: ['Pet'] });
-    expect(linhas.map((l) => [l.nome, l.gasto])).toEqual([['Contas fixas', 120], ['Compras', 100], ['Outras categorias', 25], ['Assinaturas', 9]]);
+    expect(linhas.map((l) => [l.nome, l.gasto])).toEqual([['Contas fixas', 120], ['Compras', 100], ['Outras categorias', 25], ['Assinaturas', 12]]);
     expect(linhas[0].porPessoa).toEqual({ a: 50, b: 70 });
-    expect(linhas.reduce((s, l) => s + l.gasto, 0)).toBe(254);
+    expect(linhas.reduce((s, l) => s + l.gasto, 0)).toBe(257);
   });
 
   it('compara com o limite e mostra a categoria com limite ainda sem gasto', () => {

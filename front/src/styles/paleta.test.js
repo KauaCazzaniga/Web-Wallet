@@ -2,7 +2,7 @@
 // por uma grade do cubo RGB inteiro, além das prontas e dos extremos.
 import { describe, it, expect } from 'vitest';
 import { contraste, hexDe, oklchDe, rgbDe } from '../utils/cor';
-import { CORES_DA_CASA, COR_INICIAL, NEUTROS, PUBLICO, TINTA, cssDoPublico } from './tokens';
+import { CORES_DA_CASA, COR_INICIAL, PUBLICO, TINTA, cssDoPublico } from './tokens';
 import { ajusteDaCor, amostraDe, cssDaPaleta, cssDaPaletaPublica, distanciaEntre, paletaDaCasa, paletaPublica } from './paleta';
 
 const DEGRAUS = [0, 23, 46, 70, 93, 116, 139, 162, 185, 209, 232, 255];

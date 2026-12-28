@@ -372,7 +372,7 @@ module.exports = {
                 percentualSugestao,
                 sugestaoMensal: sugestaoMensal(rendaMensal, percentualSugestao),
             });
-        } catch (err) {
+        } catch {
             return res.status(500).json({ erro: 'Erro ao obter configuração de investimento.' });
         }
     },

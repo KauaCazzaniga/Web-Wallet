@@ -253,7 +253,7 @@ const arredondar = (valor) => Math.round((Number(valor) || 0) * 100) / 100;
 /**
  * Parcelas datadas de um ativo: o `saldoBase` rende desde o **dia 1 de `mesInicio`** e cada
  * transação vinculada rende a partir da **sua própria data** (RR-2). Saque entra com sinal
- * negativo (RR-5), na mesma convenção de `contribuicaoTransacao`.
+ * negativo (RR-5), na mesma convenção de `utils/lancamentos.contribuicao`.
  *
  * Não existe `rendimentoBase` (RR-1.1): o rendimento já acumulado de um ativo antigo é
  * reconstruído pela própria curva a partir do `saldoBase`. Um campo informado à mão seria

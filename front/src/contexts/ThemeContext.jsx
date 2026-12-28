@@ -2,7 +2,7 @@
 // Contexto: ThemeContext
 // Responsabilidade: tema claro (padrão) ou escuro. As cores ficam em styles/tokens.
 
-import React, { createContext, useLayoutEffect, useMemo, useState } from 'react';
+import { createContext, useLayoutEffect, useMemo, useState } from 'react';
 
 export const ThemeContext = createContext({
   themeMode: 'light',

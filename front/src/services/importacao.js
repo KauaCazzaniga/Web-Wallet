@@ -54,7 +54,7 @@ export const lerExtrato = async (arquivo, importadas) => {
   // O leitor de PDF é pesado: só é baixado aqui, quando alguém importa um extrato.
   const [{ extractTextFromPdf }, { parseBankStatement }] = await Promise.all([
     import('../utils/pdfExtractor'),
-    import('../utils/geminiParser'),
+    import('../utils/bankStatementParser'),
   ]).catch(() => {
     throw new Error('Não foi possível abrir o leitor de PDF. Recarregue a página e tente de novo.');
   });

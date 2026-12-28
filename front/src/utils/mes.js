@@ -204,7 +204,8 @@ export const montarCategorias = ({ transacoes, limites = null, ocultas = [] }) =
 
 // ── Meses ───────────────────────────────────────────────────────────────────
 
-const somarMeses = (mes, n) => {
+/** "YYYY-MM" deslocado em `n` meses. */
+export const somarMeses = (mes, n) => {
   const [a, m] = mes.split('-').map(Number);
   const d = new Date(a, m - 1 + n, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;

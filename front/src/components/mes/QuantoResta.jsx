@@ -3,7 +3,6 @@
 //   barra do limite, dividida por pessoa, com o que ainda vai cair hachurado.
 // Depende de: utils/mes (contas prontas), utils/pessoas, components/base
 
-import React from 'react';
 import styled, { keyframes } from 'styled-components';
 import Botao from '../base/Botao';
 import { marcaTexto } from '../../motion/efeitos';

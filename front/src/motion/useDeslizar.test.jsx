@@ -1,5 +1,4 @@
 // A marca do Segmento desliza da opção anterior até a nova, e só quando a pessoa aceita movimento.
-import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { useDeslizar } from './useDeslizar';

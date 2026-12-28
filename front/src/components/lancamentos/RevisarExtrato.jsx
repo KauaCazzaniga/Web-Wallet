@@ -3,7 +3,7 @@
 //   destino de cada aporte.
 // Depende de: components/base, LinhaDoExtrato, services/importacao (semDestino)
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import { TriangleAlert } from 'lucide-react';
 import Botao from '../base/Botao';

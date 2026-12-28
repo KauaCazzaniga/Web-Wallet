@@ -4,7 +4,7 @@
 // Depende de: components/inicio, tokens (variáveis CSS). As cores e a barra do navegador vêm de styles/EstiloPublico,
 //   montado na rota.
 
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pagina, Pular } from '../components/inicio/base';
 import Topo from '../components/inicio/Topo';
 import Abertura from '../components/inicio/Abertura';

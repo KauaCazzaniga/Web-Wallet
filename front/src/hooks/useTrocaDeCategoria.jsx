@@ -3,7 +3,7 @@
 //   (EC-10). Devolve o diálogo pronto para a tela renderizar.
 // Depende de: services/lancamentos, AvisoContext, DialogoCategoria
 
-import React, { useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import DialogoCategoria from '../components/lancamentos/DialogoCategoria';
 import { useAviso } from '../contexts/AvisoContext';
 import { ensinarCategoria, esquecerRegra, trocarCategoria } from '../services/lancamentos';

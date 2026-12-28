@@ -3,7 +3,7 @@
 //   endereço assim que é lido (utils/convite).
 // Depende de: AuthContext, EspacoContext, services/espaco, utils/convite
 
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import Botao from '../components/base/Botao';

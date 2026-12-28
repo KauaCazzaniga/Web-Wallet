@@ -1,6 +1,6 @@
 // Serviço: extratos
-// Responsabilidade: extrato de cada mês, com um cache único para todas as telas (Dashboard,
-//   Relatórios, Investimentos e Configurações). Pedidos iguais em andamento são compartilhados.
+// Responsabilidade: extrato de cada mês, com um cache único para todas as telas (Mês,
+//   Lançamentos, Relatórios, Investimentos e Configurações). Pedidos iguais em andamento são compartilhados.
 // Depende de: api.js
 //
 // O cache pertence a quem está logado: trocar o token descarta tudo. Falha nunca é guardada nem vira

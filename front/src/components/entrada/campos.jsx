@@ -3,7 +3,7 @@
 //   gerenciador de senhas precisam para preencher sozinhos.
 // Depende de: components/base
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import { Eye, EyeOff } from 'lucide-react';
 import { BotaoIcone } from '../base/Botao';
@@ -16,12 +16,12 @@ const ComBotao = styled.div`
 `;
 const Codigo = styled.input`&& { font: 500 24px / 1.2 var(--f-titulo); letter-spacing: 0.24em; }`;
 
-export function CampoEmail({ valor, aoMudar, ...resto }) {
+export function CampoEmail({ valor, aoMudar }) {
   return (
-    <Campo rotulo="E-mail" dica={resto.dica} erro={resto.erro}>
+    <Campo rotulo="E-mail">
       <input
         type="email" autoComplete="username" inputMode="email" autoCapitalize="none" required
-        autoFocus={resto.autoFocus} value={valor} onChange={(e) => aoMudar(e.target.value)}
+        value={valor} onChange={(e) => aoMudar(e.target.value)}
       />
     </Campo>
   );
@@ -43,8 +43,8 @@ function EntradaDeSenha({ valor, aoMudar, autoComplete, minLength, ...doCampo })
   );
 }
 
-export function CampoSenha({ rotulo = 'Senha', dica, erro, ...entrada }) {
-  return <Campo rotulo={rotulo} dica={dica} erro={erro}><EntradaDeSenha {...entrada} /></Campo>;
+export function CampoSenha({ rotulo = 'Senha', dica, ...entrada }) {
+  return <Campo rotulo={rotulo} dica={dica}><EntradaDeSenha {...entrada} /></Campo>;
 }
 
 export function CampoCodigo({ valor, aoMudar, dica }) {

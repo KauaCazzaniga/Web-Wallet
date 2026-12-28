@@ -135,7 +135,7 @@ async function runMigrations() {
         // roteamento de aportes. Guarda { saldoBase: { $exists: false } } garante
         // que rodar repetidas vezes é seguro (só escreve quando o campo está ausente).
         // Transações legadas 'Investimentos' sem investimentoRef NÃO são tocadas
-        // (preservadas como histórico genérico; ainda contam em totalInvestido).
+        // (preservadas como histórico genérico).
         const [g, i] = await Promise.all([
             Goal.updateMany(
                 { saldoBase: { $exists: false } },

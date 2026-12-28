@@ -21,5 +21,5 @@ export const REGRAS_DE_CACHE = [
   },
 ];
 
-/** Pesados e de uso eventual: baixados quando a tela pede, não na instalação do app. */
-export const FORA_DA_INSTALACAO = ['**/vendor-pdf-*.js', '**/vendor-charts-*.js'];
+/** Pesado e de uso eventual: baixado quando a tela pede, não na instalação do app. */
+export const FORA_DA_INSTALACAO = ['**/vendor-pdf-*.js'];

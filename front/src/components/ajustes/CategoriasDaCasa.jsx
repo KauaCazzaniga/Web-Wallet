@@ -2,7 +2,7 @@
 // Responsabilidade: as categorias criadas na casa, com quem criou. Só quem criou renomeia ou remove.
 // Depende de: FinanceContext, EspacoContext, AvisoContext, components/ajustes
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import Botao, { BotaoIcone } from '../base/Botao';

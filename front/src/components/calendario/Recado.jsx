@@ -3,7 +3,6 @@
 //   edita (CV-2 e CV-4).
 // Depende de: components/base, utils/vencimentos, utils/pessoas
 
-import React from 'react';
 import styled, { css } from 'styled-components';
 import { Check, Pencil } from 'lucide-react';
 import Avatar from '../base/Avatar';

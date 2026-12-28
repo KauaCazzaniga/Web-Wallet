@@ -12,14 +12,9 @@ a tela parecer amadora mesmo tendo animação.
 
 | Export | Uso |
 |--------|-----|
-| `DUR` | `{ tap: 0.10, fast: 0.16, base: 0.26, slow: 0.42 }` em segundos; as telas usam `DUR_CSS` |
-| `EASE` | `{ out: [0.16,1,0.3,1], inOut: [0.65,0,0.35,1] }` em bezier; as telas usam `EASE_CSS` |
-| `SPRING` | `{ press: {420/28}, soft: {180/22} }` — já com `type: 'spring'` embutido |
-| `STAGGER` | `0.055` — intervalo da entrada escalonada |
-| `REVEAL_Y` | `12` — deslocamento vertical da entrada |
-| `DUR_CSS` / `EASE_CSS` | espelho em string para `styled-components` |
-| `atraso(indice)` | atraso escalonado de um item |
-| `transicao(dur, ease)` | objeto `transition` de tempo fixo |
+| `DUR` | `{ tap: 0.10, fast: 0.16, base: 0.26, slow: 0.42 }` em segundos; só para movimento em JavaScript (`useDeslizar`) |
+| `DUR_CSS` | as mesmas durações em CSS: é o que as telas usam |
+| `EASE_CSS` | curvas em CSS: `out`, `inOut` e `mola` |
 
 ### `useReducedMotion.js`
 `prefers-reduced-motion` do sistema, reativo. Implementado com **`useSyncExternalStore`**,

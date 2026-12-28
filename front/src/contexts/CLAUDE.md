@@ -9,7 +9,7 @@ Diferente de `context/` (dados financeiros), aqui ficam os contextos transversai
 
 Provider: `AuthProvider` — deve envolver toda a aplicação em `App.jsx`.
 
-Hook de acesso: `useAuth()`
+Acesso: `useContext(AuthContext)`.
 
 | Export | Tipo | Descrição |
 |--------|------|-----------|

@@ -3,7 +3,7 @@
 //   são dois.
 // Depende de: components/base, FinanceContext (categorias visíveis), EspacoContext
 
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import styled from 'styled-components';
 import Dialogo from '../base/Dialogo';
 import IconeCategoria from '../base/IconeCategoria';

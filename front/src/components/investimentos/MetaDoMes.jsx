@@ -3,7 +3,7 @@
 //   é dado pessoal. As cores são as inversas das de um limite de gasto (RM-4).
 // Depende de: components/base, services/investments, utils/investimentos
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';

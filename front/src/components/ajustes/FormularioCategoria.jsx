@@ -2,7 +2,7 @@
 // Responsabilidade: criar uma categoria da casa ou trocar o nome de uma que a pessoa criou.
 // Depende de: FinanceContext, AvisoContext, components/base
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';

@@ -3,7 +3,6 @@
 //   da fenda com a rolagem, os totais contam até o valor final, e ele inclina com o mouse.
 // Depende de: components/inicio (base, exemplo)
 
-import React from 'react';
 import styled from 'styled-components';
 import { EASE_CSS } from '../../motion/tokens';
 import { Aviso, Conta, Largura, Numero } from './base';

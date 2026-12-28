@@ -3,7 +3,6 @@
 // Responsabilidade: a tipografia da página, a largura, os dois botões e o valor que conta.
 // Depende de: components/base/Botao, motion, tokens (variáveis CSS)
 
-import React from 'react';
 import styled, { css } from 'styled-components';
 import Botao from '../base/Botao';
 import { SoLeitor } from '../base/Texto';

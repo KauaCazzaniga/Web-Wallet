@@ -3,7 +3,6 @@
 //   nunca seja a única pista.
 // Depende de: utils/pessoas, motion/tokens
 
-import React from 'react';
 import styled from 'styled-components';
 import { DUR_CSS, EASE_CSS } from '../../motion/tokens';
 import { corDe } from '../../utils/pessoas';

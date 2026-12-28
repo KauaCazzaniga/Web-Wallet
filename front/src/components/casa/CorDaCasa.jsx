@@ -3,7 +3,7 @@
 //   telas; só vale para os dois depois de salvar, na barra que acompanha a pessoa (BarraDaPrevia).
 // Depende de: EspacoContext, ThemeContext, components/base, styles (CORES_DA_CASA e amostras)
 
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { Check } from 'lucide-react';
 import Painel from '../base/Painel';

@@ -4,7 +4,7 @@
 //   Sem movimento, é a mesa posta e, abaixo dela, os círculos já prontos.
 // Depende de: components/inicio (base, objetos, Discos, Soma, exemplo, useCinema, useCenaPresa), react-router-dom
 
-import React, { useRef } from 'react';
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import styled, { css, keyframes } from 'styled-components';
 import { EASE_CSS } from '../../motion/tokens';

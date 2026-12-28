@@ -2,7 +2,6 @@
 // Responsabilidade: a comparação entre os meses, em tabela no computador e em lista no celular.
 // Depende de: components/base, react-router-dom (cada mês abre a tela Mês)
 
-import React from 'react';
 import { Link } from 'react-router-dom';
 import styled from 'styled-components';
 import { linhaViva } from '../../motion/efeitos';

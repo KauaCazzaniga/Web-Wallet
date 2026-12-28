@@ -3,7 +3,7 @@
 //   `APORTE_ATIVO_PAUSADO` desligado (RP-12).
 // Depende de: components/base, services/investments
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import Botao from '../base/Botao';
 import Campo from '../base/Campo';
 import Dialogo, { Acoes } from '../base/Dialogo';

@@ -3,7 +3,7 @@
 //   `aria-describedby` e `aria-invalid` daqui.
 // Depende de: tokens (variáveis CSS)
 
-import React, { cloneElement, useId } from 'react';
+import { cloneElement, useId } from 'react';
 import styled from 'styled-components';
 
 const Grupo = styled.div`

@@ -10,7 +10,6 @@ const connectDB = require('../config/database');
 const {
     stringObrigatoria,
     valorPositivo,
-    valorNaoNegativo,
     corHexEhValida,
     prazoEhValido,
     competenciaEhValida,

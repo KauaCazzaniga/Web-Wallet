@@ -2,7 +2,7 @@
 // Responsabilidade: as regras "usar sempre para" da casa (EC-10), com a opção de esquecer cada uma.
 // Depende de: services/lancamentos, AvisoContext, components/base
 
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Botao from '../base/Botao';
 import Dialogo from '../base/Dialogo';
 import IconeCategoria from '../base/IconeCategoria';

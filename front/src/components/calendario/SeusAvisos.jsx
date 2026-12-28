@@ -2,7 +2,7 @@
 // Responsabilidade: como quem está logado é avisado: e-mail e aparelhos ligados. Cada pessoa cuida do seu (CV-5 e CV-6).
 // Depende de: components/base, services/vencimentos, AvisoContext
 
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { CalendarPlus, Mail, Smartphone } from 'lucide-react';
 import Botao from '../base/Botao';

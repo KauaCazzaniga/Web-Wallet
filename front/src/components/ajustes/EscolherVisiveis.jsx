@@ -3,7 +3,6 @@
 //   lançamentos já feitos não mudam.
 // Depende de: FinanceContext, components/base
 
-import React from 'react';
 import styled from 'styled-components';
 import Botao from '../base/Botao';
 import Dialogo, { Acoes } from '../base/Dialogo';

@@ -3,7 +3,6 @@
 //   foram atualizados, o botão de atualizar e o banco que falhou.
 // Depende de: hooks/useSincronizacaoBancaria (retorno), utils/contas, EspacoContext, components/base
 
-import React from 'react';
 import { Link } from 'react-router-dom';
 import styled from 'styled-components';
 import { RefreshCw } from 'lucide-react';

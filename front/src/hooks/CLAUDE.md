@@ -6,10 +6,10 @@ Responsabilidade: hooks reutilizáveis de lógica de estado e efeitos.
 
 ### `useTransactions.js`
 
-Extrato do mês selecionado e CRUD de transações. Recebe `mesSelecionado` ("YYYY-MM") e
-`{ notify, onMesesChanged }`. O cache não é dele: fica em `services/extratos`, compartilhado entre telas.
+Extrato do mês selecionado, edição e exclusão (criar é de `services/lancamentos`). Recebe `mesSelecionado`
+("YYYY-MM") e `{ notify }`. O cache não é dele: fica em `services/extratos`, compartilhado entre telas.
 
-- `clearCache()` é o `limparExtratos()` do serviço: invalida **todos** os meses, porque editar a data ou
+- Toda mutação chama o `limparExtratos()` do serviço: invalida **todos** os meses, porque editar a data ou
   sincronizar o banco mexe em mais de um. O hook recarrega sozinho quando outra tela o chama.
 - Guarda o mês junto do extrato: números de um mês nunca aparecem sob o nome de outro, e só vale a
   resposta do pedido mais recente.
@@ -22,9 +22,8 @@ Extrato do mês selecionado e CRUD de transações. Recebe `mesSelecionado` ("YY
 | `transacoesMes` | Transações do mês, por data decrescente |
 | `limites` | Metas do servidor para o mês; `null` sem dados |
 | `temDados` / `erro` | Há extrato para mostrar / a última carga falhou |
-| `initialLoading` / `loadingMes` / `saving` | Primeira carga / troca de mês / gravação em curso |
+| `loadingMes` / `saving` | Carga do mês / gravação em curso |
 | `fetchMesSelecionado({ silent?, skipCache? })` | Recarrega; devolve se conseguiu |
-| `addTransaction(form)` | `form.data` ("YYYY-MM-DD") define a competência |
 | `editTransaction(id, changes)` | PATCH parcial |
 | `requestDelete` / `cancelDelete` / `confirmDelete` / `delConfirm` | Exclusão com confirmação |
 
@@ -32,7 +31,7 @@ Não existe mais "Excluir tudo", nem na tela nem no backend.
 
 ### `useSincronizacaoBancaria.js`
 
-Lê `/pluggy/status`, sincroniza e mantém os saldos das contas. Consumido por Mês, Lançamentos e
+Lê `/pluggy/status`, sincroniza e mantém as contas da casa (os totais são de `resumirContas`, em `utils/contas`). Consumido por Mês, Lançamentos e
 Nossa casa, que passam `limparExtratos` em `onSincronizado`: as telas abertas recarregam sozinhas.
 
 - Ao abrir, sincroniza só se `precisaSincronizar`, em segundo plano e **uma conexão por vez**.
@@ -63,4 +62,4 @@ Leva para o servidor, uma vez por abertura, as importações que versões antiga
 
 - **Extrato só por `services/extratos`** (ou por este hook): GET direto em `/wallet/extrato` repete
   requisições e perde o aviso de falha.
-- Handler externo que muda lançamentos chama `clearCache()` antes de recarregar.
+- Quem muda lançamentos fora deste hook chama `limparExtratos()`: as telas abertas recarregam sozinhas.

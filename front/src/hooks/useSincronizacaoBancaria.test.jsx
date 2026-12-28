@@ -11,7 +11,7 @@ vi.mock('../services/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 
 const conexao = (id) => ({ id, nome: `Banco ${id}`, status: 'ok', ultimaSincronizacao: null, erro: null });
 const CONTAS = {
-  contas: [{ _id: 'c1', nome: 'Conta', tipo: 'corrente', saldo: 10.5 }], totalDisponivel: 10.5, totalCartoes: 0,
+  contas: [{ _id: 'c1', nome: 'Conta', tipo: 'corrente', saldo: 10.5 }],
 };
 const falha = (status) => Object.assign(new Error('falha'), { response: { status } });
 
@@ -44,7 +44,7 @@ describe('sincronização ao abrir', () => {
 
   it('só carrega os saldos quando os dados estão em dia', async () => {
     const { result } = montar();
-    await waitFor(() => expect(result.current.totalDisponivel).toBe(10.5));
+    await waitFor(() => expect(result.current.contas).toEqual(CONTAS.contas));
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -63,7 +63,7 @@ describe('sincronização ao abrir', () => {
     unmount();
 
     const volta = montar();
-    await waitFor(() => expect(volta.result.current.totalDisponivel).toBe(10.5));
+    await waitFor(() => expect(volta.result.current.contas).toEqual(CONTAS.contas));
     expect(api.post).toHaveBeenCalledOnce();
   });
 });
@@ -92,7 +92,7 @@ describe('sincronizar agora', () => {
     let rodada;
     act(() => { rodada = result.current.sincronizarAgora(); });
     expect(api.post).toHaveBeenCalledOnce();
-    expect(result.current.conexaoAtual).toBe('a');
+    expect(api.post.mock.calls[0][0]).toBe('/pluggy/conexoes/a/sincronizar');
 
     await act(async () => { recusar(falha(502)); await rodada; });
     expect(api.post).toHaveBeenCalledTimes(2);
@@ -132,7 +132,7 @@ describe('acesso (RP-15) e falhas', () => {
   it('sem banco próprio, mostra as contas da casa e não sincroniza', async () => {
     status = { disponivel: false, configurado: false, precisaSincronizar: true, conexoes: [] };
     const { result } = montar();
-    await waitFor(() => expect(result.current.totalDisponivel).toBe(10.5));
+    await waitFor(() => expect(result.current.contas).toEqual(CONTAS.contas));
     expect(chamadas('/pluggy/status')).toBe(1);
     expect(result.current.disponivel).toBe(false);
     expect(api.post).not.toHaveBeenCalled();

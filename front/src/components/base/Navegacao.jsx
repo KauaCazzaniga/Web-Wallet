@@ -4,7 +4,7 @@
 // Depende de: react-router-dom, AuthContext, ThemeContext, EspacoContext, components/base, NovoLancamento,
 //   motion/efeitos
 
-import React, { createElement, useContext, useEffect, useRef, useState } from 'react';
+import { createElement, useContext, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import styled, { css, keyframes } from 'styled-components';
 import {
