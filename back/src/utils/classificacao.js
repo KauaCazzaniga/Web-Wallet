@@ -6,7 +6,7 @@
 
 'use strict';
 
-const { tipoDoBanco, CATEGORIA_INVESTIMENTOS, CATEGORIA_TRANSFERENCIA } = require('./lancamentos');
+const { ehCategoriaDeTransferencia, tipoDoBanco, CATEGORIA_INVESTIMENTOS, CATEGORIA_TRANSFERENCIA } = require('./lancamentos');
 const { normalizarDescricao, sugerirCategoria } = require('./categorizador');
 const cat = require('./categoriasPluggy');
 
@@ -15,6 +15,8 @@ const DIAS_FATURA = 5;
 const DIAS_CICLO = 20;
 const DIAS_ENTRE_CONTAS = 2;
 const DIAS_REEMBOLSO = 90;
+/** O estorno de débito não diz a loja; mais longe que isso, valor igual é coincidência. */
+const DIAS_ESTORNO_SEM_NOME = 10;
 /** Menos que isso não identifica ninguém. */
 const MIN_CONTRAPARTE = 5;
 
@@ -119,8 +121,44 @@ const mesmaContraparte = (a, b) => {
 };
 
 /**
+ * RP-20: o próprio banco diz que devolveu ("Pix devolvido", "Estorno", "Reembolso de pagamento"). Quem recebeu um
+ * Pix com essa palavra no texto só recebeu.
+ */
+const ehDevolucaoDoBanco = ({ bruto, texto }) => bruto.direcao === 'entrada' && RE_REEMBOLSO.test(texto)
+    && !/\brecebid[oa]\b/.test(texto);
+
+/** Mais recente primeiro. O ID desempata, para a ordem de leitura não mudar o resultado. */
+const porMaisRecente = (a, b) => b.bruto.dia.localeCompare(a.bruto.dia)
+    || String(a.idExterno).localeCompare(String(b.idExterno));
+
+/**
+ * RP-20: o pagamento que cada devolução desfaz, para ela abater a mesma categoria: o último, antes dela, para o
+ * mesmo nome. Sem nome, o de mesmo valor em poucos dias, um para um.
+ * @returns {Map<string, object>} idExterno da devolução → pagamento
+ */
+const acharPagamentosDevolvidos = (devolucoes, pagamentos) => {
+    const usados = new Set();
+    const origens = new Map();
+    for (const devolucao of [...devolucoes].sort((a, b) => porMaisRecente(b, a))) {
+        const semNome = contraparte(devolucao).length < MIN_CONTRAPARTE;
+        const [origem] = pagamentos
+            .filter((p) => String(p.contaId) === String(devolucao.contaId) && p.bruto.dia <= devolucao.bruto.dia
+                && (semNome
+                    ? !usados.has(p) && centavos(p) === centavos(devolucao)
+                        && distanciaEmDias(p, devolucao) <= DIAS_ESTORNO_SEM_NOME
+                    : centavos(p) >= centavos(devolucao) && mesmaContraparte(p, devolucao)
+                        && distanciaEmDias(p, devolucao) <= DIAS_REEMBOLSO))
+            .sort(porMaisRecente);
+        if (origem) { usados.add(origem); origens.set(devolucao.idExterno, origem); }
+    }
+    return origens;
+};
+
+/**
  * RP-19: reembolso integral anula o pagamento, 1:1, pelo pagamento anterior mais próximo. Exige
- * mesma conta, valor e contraparte; reembolso parcial ou sem nome continua receita.
+ * mesma conta, valor e contraparte; o parcial ou sem nome só abate o gasto (RP-20).
+ *
+ * @returns {Set<object>} pagamentos anulados
  */
 const casarReembolsos = (candidatos, marcar) => {
     const porValor = agruparPorValor(candidatos.filter((l) => l.bruto.direcao === 'saida'));
@@ -138,6 +176,7 @@ const casarReembolsos = (candidatos, marcar) => {
             .sort((a, b) => b.bruto.dia.localeCompare(a.bruto.dia));
         if (pagamento) { usados.add(pagamento); marcar(pagamento); marcar(reembolso); }
     }
+    return usados;
 };
 
 /**
@@ -184,7 +223,8 @@ const casarEntreContas = (candidatos, marcar) => {
  * transferência pode estar em outro banco. O que o usuário excluiu continua participando: o
  * fato existe no banco, e apagar uma perna não transforma a outra em receita.
  *
- * @param {Array<{ idExterno, contaId, bruto }>} lancamentos
+ * @param {Array<{ idExterno, contaId, bruto, categoriaEscolhida?: string }>} lancamentos - `categoriaEscolhida` é
+ *   a que a pessoa deu à mão, que a devolução daquele pagamento acompanha
  * @param {Map<string, { tipo: string, conexaoId: *, usuario_id?: * }>} contas - por contaId
  * @param {Set<string>} [ignorarPares] - idExterno dos que o usuário já classificou à mão
  * @returns {Map<string, { tipo: string, direcao: string, categoria: string }>} por idExterno
@@ -194,6 +234,7 @@ const classificar = (lancamentos, contas, ignorarPares = new Set()) => {
         idExterno: l.idExterno,
         contaId: l.contaId,
         bruto: l.bruto,
+        categoriaEscolhida: l.categoriaEscolhida,
         texto: normalizarDescricao(l.bruto.descricao),
         conta: contas.get(String(l.contaId)),
     }));
@@ -238,17 +279,31 @@ const classificar = (lancamentos, contas, ignorarPares = new Set()) => {
     );
 
     // RP-19, antes da RP-5: o que foi reembolsado não pode sobrar como par de outra conta.
-    casarReembolsos(daConta.filter(livre), marcar);
+    const anulados = casarReembolsos(daConta.filter(livre), marcar);
 
     // RP-5
     casarEntreContas(daConta.filter((i) => livre(i) && pareceTransferencia(i)), marcar);
 
+    // RP-20: o que o banco devolveu abate o gasto, na categoria do pagamento. Devolução de transferência é transferência.
+    const devolucoes = new Set(daConta.filter((i) => !transferencias.has(i.idExterno) && ehDevolucaoDoBanco(i)));
+    const origens = acharPagamentosDevolvidos(
+        devolucoes, daConta.filter((i) => i.bruto.direcao === 'saida' && !anulados.has(i)),
+    );
+    for (const devolucao of devolucoes) {
+        const origem = origens.get(devolucao.idExterno);
+        const categoria = origem && (transferencias.get(origem.idExterno) || origem.categoriaEscolhida);
+        if (ehCategoriaDeTransferencia(categoria)) marcar(devolucao, categoria);
+    }
+
     return new Map(itens.map((item) => {
         const categoriaTransferencia = transferencias.get(item.idExterno);
+        const abateGasto = item.conta?.tipo === 'cartao' || devolucoes.has(item);
+        const origem = origens.get(item.idExterno) || item;
         return [item.idExterno, {
-            tipo: categoriaTransferencia ? 'transferencia' : tipoDoBanco(item.bruto.direcao, item.conta?.tipo === 'cartao'),
+            tipo: categoriaTransferencia ? 'transferencia' : tipoDoBanco(item.bruto.direcao, abateGasto),
             direcao: item.bruto.direcao,
-            categoria: categoriaTransferencia || cat.categoriaDoApp(item.bruto.categoriaId, item.texto),
+            categoria: categoriaTransferencia || (origem !== item && origem.categoriaEscolhida)
+                || cat.categoriaDoApp(origem.bruto.categoriaId, origem.texto),
         }];
     }));
 };

@@ -151,7 +151,8 @@ de antes; o armazenamento mudou. Spec: `docs/superpowers/specs/2026-12-26-pluggy
 
 - **RP-9** `receitas` e `despesas` ignoram `transferencia`. **Não há saldo encadeado**:
   `saldo_inicial` é sempre 0 e `saldo_atual === resultado`. O resumo é calculado na leitura.
-- **RP-20 Devolução de um gasto** é `tipo: 'despesa'` com `direcao: 'entrada'`. No cartão é automática (estorno); fora dele, a
+- **RP-20 Devolução de um gasto** é `tipo: 'despesa'` com `direcao: 'entrada'`. No cartão é automática (estorno). Na conta,
+  também, quando o banco diz que devolveu ("Pix devolvido", "Estorno", "Reembolso"), mas "Pix recebido" nunca é. O resto a
   pessoa marca, ao lançar ou editar. Abate da categoria e das
   despesas, nunca é receita. Toda soma de gasto usa `utils/lancamentos.valorComoDespesa` (gêmea de
   `valorComoDespesa` em `front/src/utils/movimentos.js`), nunca `valor` direto.
@@ -237,7 +238,9 @@ trava (RP-16) → lê item, contas e lançamentos → grava contas → concilia 
 - **Classificação (RP-4 a RP-6, RP-19 e RP-20)** roda sobre **todos** os lançamentos da Pluggy do usuário, porque o par
   pode estar em outra conexão. Usa `bruto` (fatos do banco), nunca os campos editáveis. Na conta,
   descrição que diz fatura e cartão vence a categoria do banco (Mercado Pago manda "Serviços"). Pagamento reembolsado por inteiro
-  na mesma conta sai de receitas e despesas (RP-19).
+  na mesma conta sai de receitas e despesas (RP-19). Devolução parcial abate o gasto na categoria do pagamento, inclusive a que a
+  pessoa deu a ele: o último do mesmo nome em 90 dias ou, sem nome, o de mesmo valor em 10. Como tudo é reclassificado a
+  cada sincronização, a regra alcança os meses passados sem migração.
 - **RP-17** `providerId` vem null, então o casamento é por assinatura (dia, direção, valor, descrição
   crua e parcela), 1:1. Contas: banco + tipo + HMAC do número, com o nome desempatando.
 - **Privacidade** Documento, titular e contas de terceiros são lidos em memória e descartados em

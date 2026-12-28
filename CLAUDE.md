@@ -189,7 +189,8 @@ All routes except `/`, `/api/auth/register`, `/api/auth/login`, forgot/reset req
   Pix entre as duas pessoas do espaço é transferência, comprovado por documento em memória (EC-8).
   Pagamento reembolsado por inteiro na mesma conta se anula com o reembolso (RP-19).
   Crédito no cartão que não é pagamento é **estorno** (RP-20): `despesa` com `direcao: 'entrada'`, que
-  abate da categoria e nunca conta como receita. Fora do cartão, a pessoa marca a devolução ao lançar ou editar. A fatura inclui o que a pessoa excluiu do app.
+  abate da categoria e nunca conta como receita. Na conta, vale o mesmo para o que o banco chama de devolução ("Pix devolvido",
+  "Estorno", "Reembolso de pagamento"), na categoria do pagamento original; o resto a pessoa marca ao lançar ou editar. A fatura inclui o que a pessoa excluiu do app.
   Regras RP-0 a RP-19 (a RP-20 está aqui e em `controllers/CLAUDE.md`): `docs/superpowers/specs/2026-12-26-pluggy-etapa1-design.md`.
 - **Investment** (`/api/investments`) — `tipo ∈ TIPOS_VALIDOS`. Invariants: `rendimento ≥ 0`,
   `mesInicio` in `YYYY-MM`. `valor` é **projeção derivada** (`saldoBase + Σ aportes vinculados`):

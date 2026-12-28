@@ -365,7 +365,10 @@ const gravarLancamentos = async (usuario_id, contas, leituras, contexto) => {
     });
     const fatosDe = (l) => {
         const recebido = recebidoDoGravado.get(String(l._id));
-        return { idExterno: String(l._id), contaId: l.contaId, bruto: (recebido || l).bruto };
+        return {
+            idExterno: String(l._id), contaId: l.contaId, bruto: (recebido || l).bruto,
+            categoriaEscolhida: l.categoriaEditada ? l.categoria : undefined,
+        };
     };
     const fatos = [...vigentes.map(fatosDe), ...inseridos];
     const classes = classificar(

@@ -421,6 +421,40 @@ describe('EC-9 — uma sincronização por vez no espaço', () => {
   });
 });
 
+describe('RP-20 — devolução do banco na sincronização', () => {
+  const loja = (id, type, amount, dia, description) => pix(id, type, null, null, { amount, description, date: `${dia}T15:00:00.000Z` });
+
+  beforeEach(async () => {
+    mundo[ITEM_ANA].transacoes = [
+      loja('p', 'DEBIT', -400, '2026-08-03', 'PIX ENVIADO   LOJA EXEMPLO'),
+      loja('d', 'CREDIT', 150, '2026-08-11', 'PIX DEVOLVIDO   LOJA EXEMPLO'),
+    ];
+    await casal();
+    await sincronizar(ANA);
+  });
+  const gastoDeAgosto = async () => (await pedir(BIA, 'GET', '/wallet/extrato/2026-08')).body;
+
+  it('abate o gasto e não conta como receita, para as duas pessoas', async () => {
+    const { total_receitas, total_despesas } = (await gastoDeAgosto()).resumo;
+    expect([total_receitas, total_despesas]).toEqual([0, 250]);
+  });
+
+  it('corrige sozinha o mês passado que foi gravado como receita', async () => {
+    Object.assign(lancamento('d'), { tipo: 'receita', categoria: 'Outros' });
+    await sincronizar(ANA);
+    expect(lancamento('d')).toMatchObject({ tipo: 'despesa', direcao: 'entrada' });
+  });
+
+  it('acompanha a categoria dada ao pagamento, e o que a pessoa escolheu para ela vence', async () => {
+    Object.assign(lancamento('p'), { categoria: 'Casa', categoriaEditada: true });
+    await sincronizar(ANA);
+    expect(lancamento('d').categoria).toBe('Casa');
+    Object.assign(lancamento('d'), { tipo: 'receita', tipoEditado: true, categoria: 'Outros' });
+    await sincronizar(ANA);
+    expect(lancamento('d')).toMatchObject({ tipo: 'receita', categoria: 'Outros' });
+  });
+});
+
 describe('EC-10 — categoria aprendida na sincronização', () => {
   it('vale para lançamentos novos das duas pessoas e a sincronização não a desfaz', async () => {
     await casal();

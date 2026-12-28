@@ -72,10 +72,10 @@ const tipoDaDirecao = (direcao) => (direcao === 'entrada' ? 'receita' : 'despesa
 const direcaoDoTipo = (tipo) => (tipo === 'receita' ? 'entrada' : 'saida');
 
 /**
- * Tipo de um movimento do banco que não é transferência. No cartão não existe receita: o que entra
- * é estorno, uma despesa com direção de entrada (RP-20).
+ * Tipo de um movimento do banco que não é transferência. No cartão, e no que o banco chama de devolução, não
+ * existe receita: o que entra é uma despesa com direção de entrada (RP-20).
  */
-const tipoDoBanco = (direcao, doCartao) => (doCartao ? 'despesa' : tipoDaDirecao(direcao));
+const tipoDoBanco = (direcao, abateGasto) => (abateGasto ? 'despesa' : tipoDaDirecao(direcao));
 
 /**
  * RP-20: quanto um lançamento pesa nas despesas, com sinal. Estorno e devolução abatem. Toda soma de

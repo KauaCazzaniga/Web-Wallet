@@ -83,7 +83,7 @@ const montarCenarios = (assinar) => {
             const hoje = hojeCivil();
             await acrescentar([
                 { conta: 'conta-ana-itau', dia: somarDias(hoje, -1), texto: 'Pix enviado Marcenaria Exemplo', valor: 400, categoria: '05000000' },
-                { conta: 'conta-ana-itau', dia: hoje, texto: 'Pix recebido Marcenaria Exemplo', valor: 150, categoria: '05000000', entra: true },
+                { conta: 'conta-ana-itau', dia: hoje, texto: 'Pix devolvido Marcenaria Exemplo', valor: 150, categoria: '05000000', entra: true },
             ], ANA);
             return `A Marcenaria devolveu ${reais(150)} dos ${reais(400)} pagos por Ana.`;
         },

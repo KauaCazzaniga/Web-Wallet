@@ -15,6 +15,7 @@ const MAX_NOME = 60;
 /** Descrevem a operação ou ligam nomes: não dizem quem é a outra ponta. */
 const PALAVRAS_DE_OPERACAO = new Set(`pix ted doc tef transferencia transf enviado enviada recebido recebida
     pagamento pagto pgto pag boleto compra compras debito credito cartao no na em via qr code qrcode
+    devolvido devolvida devolucao estorno reembolso
     lancamento realizado realizada efetuado efetuada visa mastercard elo electron parcela
     cpf cnpj agencia conta banco`.split(/\s+/));
 const LIGACOES = new Set(['de', 'do', 'da', 'dos', 'das', 'e', 'para', 'com', 'a', 'o']);

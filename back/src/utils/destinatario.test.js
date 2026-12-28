@@ -23,7 +23,12 @@ describe('EC-10 — destinatário de um lançamento', () => {
     expect(d.chave).toBe('carlos lima');
   });
 
-  it.each(['Pix enviado', 'Pagamento 123456', '', null, 'TED 99'])('sem ninguém reconhecível devolve null: %s', (descricao) => {
+  it('a devolução é do mesmo destinatário do pagamento', () => {
+    expect(['PIX DEVOLVIDO LOJA EXEMPLO', 'Reembolso de pagamento com Pix Loja Exemplo'].map((d) => destinatarioDe(d).chave))
+      .toEqual(['loja exemplo', 'loja exemplo']);
+  });
+
+  it.each(['Pix enviado', 'Pagamento 123456', '', null, 'TED 99', 'ESTORNO LANCAMENTO VISA ELECTRON 24/11'])('sem ninguém reconhecível devolve null: %s', (descricao) => {
     expect(destinatarioDe(descricao)).toBeNull();
   });
 });
